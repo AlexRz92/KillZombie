@@ -220,7 +220,7 @@ func _update_zombies(delta: float) -> void:
 			z.pos = player_pos + Vector2.RIGHT.rotated(ang) * 620.0
 			continue
 		var sp: float = z.speed * z.wob * (0.4 if z.slow > 0.0 else 1.0)
-		var dir := to_p / max(dist, 0.001)
+		var dir: Vector2 = to_p / maxf(dist, 0.001)
 		z.pos += dir * sp * delta + z.kb * delta
 		z.kb = z.kb.move_toward(Vector2.ZERO, 700.0 * delta)
 		if dist < z.r + 12.0 and hurt_cd <= 0.0:
