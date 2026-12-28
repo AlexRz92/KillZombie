@@ -80,7 +80,7 @@ var xp_bar: ProgressBar
 var boss_panel: Control
 var boss_bar: ProgressBar
 var boss_name: Label
-var skill_row: HBoxContainer
+var skill_row: HFlowContainer
 var joy_draw: Control
 var overlay: Control
 var tex := {}
@@ -663,7 +663,7 @@ func _hit(z: Dictionary, dmg: float, knock: Vector2, can_crit := true) -> void:
 	if is_crit:
 		dmg *= 2.0
 	z.hp -= dmg
-	z.flash = 1.0
+	z.flash = 0.6 if z.boss else 1.0
 	z.kb += knock * (0.15 if z.boss else 1.0)
 	if is_crit:
 		_text(z.pos + Vector2(randf_range(-10, 10), -50), str(int(dmg)) + "!", Color("#ffae2a"), 30)
@@ -829,7 +829,7 @@ func _update_fx(delta: float) -> void:
 
 
 func _text(p: Vector2, s: String, c: Color, size: int) -> void:
-	if texts.size() < 80:
+	if texts.size() < 36 or (size >= 26 and texts.size() < 50):
 		texts.append({"pos": p, "s": s, "c": c, "size": size, "t": 0.0, "vx": randf_range(-20, 20)})
 
 
@@ -1112,7 +1112,7 @@ func _draw_zombie(z: Dictionary) -> void:
 	var p: Vector2 = z.pos + Vector2(0, bob)
 	_spr(z.tex, p, sc, z.face, rot, mod, 1.0, sq)
 	if z.flash > 0.0:
-		_spr(z.wtex, p, sc, z.face, rot, Color(1, 1, 1, z.flash * 0.85), 1.0, sq)
+		_spr(z.wtex, p, sc, z.face, rot, Color(1, 1, 1, z.flash * (0.35 if z.boss else 0.75)), 1.0, sq)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if not z.boss and z.hp < z.maxhp:
 		var h: float = z.tex.get_size().y * sc
@@ -1260,10 +1260,13 @@ func _build_hud() -> void:
 	boss_panel.add_child(boss_bar)
 
 	# abajo: habilidades
-	skill_row = UI.hbox(6)
+	skill_row = HFlowContainer.new()
+	skill_row.add_theme_constant_override("h_separation", 6)
+	skill_row.add_theme_constant_override("v_separation", 6)
 	skill_row.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	skill_row.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	skill_row.offset_left = 10
-	skill_row.offset_top = -66
+	skill_row.offset_top = -60
 	skill_row.offset_bottom = -12
 	skill_row.offset_right = -10
 	skill_row.mouse_filter = Control.MOUSE_FILTER_IGNORE

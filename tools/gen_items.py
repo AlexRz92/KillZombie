@@ -430,11 +430,11 @@ def grass_tile():
     d = ImageDraw.Draw(blobs)
     for _ in range(26):
         x, y, r = rnd.randint(0, size), rnd.randint(0, size), rnd.randint(30, 80)
-        col = hexc('#79cf55', 255) if rnd.random() < 0.55 else hexc('#62b545', 255)
+        col = hexc('#71c64e', 255) if rnd.random() < 0.55 else hexc('#67bc48', 255)
         for ox in (-size, 0, size):
             for oy in (-size, 0, size):
                 d.ellipse([x - r + ox, y - r * 0.7 + oy, x + r + ox, y + r * 0.7 + oy], fill=col)
-    blobs = blobs.filter(ImageFilter.GaussianBlur(10))
+    blobs = blobs.filter(ImageFilter.GaussianBlur(22))
     img = Image.alpha_composite(img, blobs)
     d = ImageDraw.Draw(img)
     for _ in range(140):
