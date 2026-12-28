@@ -57,12 +57,11 @@ jobs:
         run: |
           ./godot --headless --editor --quit || true
           ./godot --headless --editor --quit || true
-          mkdir -p shots
-          for h in knight barbarian mage; do
-            mkdir -p shots/$h
-            SHOT_HERO=$h SHOT_DIR=$(pwd)/shots/$h timeout 400 xvfb-run -a -s "-screen 0 540x960x24" \
-              ./godot --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 540x960 res://test/shots.tscn 2>&1 | grep -vE "^Class|TextServer" | tail -15 || true
-          done
+          mkdir -p shots/knight shots/mage
+          SHOT_HERO=knight SHOT_DIR=$(pwd)/shots/knight timeout 900 xvfb-run -a -s "-screen 0 540x960x24" \
+            ./godot --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 540x960 res://test/shots.tscn 2>&1 | grep -vE "^Class|TextServer" | tail -60 || true
+          SHOT_HERO=mage SHOT_ONLY=game SHOT_DIR=$(pwd)/shots/mage timeout 600 xvfb-run -a -s "-screen 0 540x960x24" \
+            ./godot --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 540x960 res://test/shots.tscn 2>&1 | grep -vE "^Class|TextServer" | tail -30 || true
           ls -laR shots
       - uses: actions/upload-artifact@v4
         with:

@@ -1,9 +1,8 @@
 extends Node
-## Saca capturas del menu y de la partida (se usa en GitHub Actions con pantalla virtual).
+## Capturas de todo el juego (se usa en GitHub Actions con pantalla virtual).
+## Variables: SHOT_DIR, SHOT_HERO, SHOT_ONLY ("menu", "game", "slash")
 
 var dir := OS.get_environment("SHOT_DIR")
-var step := 0
-var wait := 0
 var cur: Node
 
 
@@ -11,72 +10,38 @@ func _ready() -> void:
 	if dir == "":
 		dir = "user://shots"
 	DirAccess.make_dir_recursive_absolute(dir)
-	Save.gold = 1234
+	Save.reset_defaults()
+	Save.gold = 5400
+	var hid := OS.get_environment("SHOT_HERO") if OS.get_environment("SHOT_HERO") != "" else "knight"
 	Save.heroes = ["knight", "barbarian", "mage"]
-	Save.hero = OS.get_environment("SHOT_HERO") if OS.get_environment("SHOT_HERO") != "" else "knight"
-	Save.items = [{"type": "espada", "r": 2, "lvl": 7}, {"type": "casco", "r": 1, "lvl": 3}, {"type": "armadura", "r": 3, "lvl": 5},
-		{"type": "guantes", "r": 0, "lvl": 2}, {"type": "botas", "r": 1, "lvl": 4}, {"type": "anillo", "r": 2, "lvl": 1},
-		{"type": "martillo", "r": 3, "lvl": 1}, {"type": "lanza", "r": 1, "lvl": 2}, {"type": "casco", "r": 0, "lvl": 1}]
+	Save.hero = hid
+	Save.hero_data["knight"].lvl = 12
+	Save.hero_data["knight"].free = 3
+	Save.hero_data["knight"].xp = 300
+	Save.hero_data["knight"].pts = {"hp": 6, "atk": 4, "def": 2, "crit": 3, "spd": 1, "cdr": 0}
+	Save.hero_data[hid].lvl = 12
+	Save.hero_data[hid].free = 3
+	Save.best_wave = 14
+	Save.diff_unlocked = 1
+	Save.items = [{"type": "espada", "r": 3, "lvl": 32}, {"type": "casco", "r": 2, "lvl": 22}, {"type": "armadura", "r": 3, "lvl": 31},
+		{"type": "guantes", "r": 1, "lvl": 11}, {"type": "botas", "r": 2, "lvl": 21}, {"type": "anillo", "r": 2, "lvl": 12},
+		{"type": "martillo", "r": 3, "lvl": 5}, {"type": "lanza", "r": 1, "lvl": 9}, {"type": "casco", "r": 0, "lvl": 4},
+		{"type": "botas", "r": 1, "lvl": 14}, {"type": "anillo", "r": 3, "lvl": 20}, {"type": "armadura", "r": 0, "lvl": 3}]
 	Save.equipped = {"arma": 0, "casco": 1, "armadura": 2, "guantes": 3, "botas": 4, "anillo": 5}
-	_make_icon()
-	_load("res://scenes/menu.tscn")
+	await _run()
+	get_tree().quit()
 
 
-var icon_vp: SubViewport
-
-## Icono de la app: caballero atacando a un zombi, render 3D.
-func _make_icon() -> void:
-	icon_vp = SubViewport.new()
-	icon_vp.size = Vector2i(512, 512)
-	icon_vp.own_world_3d = true
-	icon_vp.msaa_3d = Viewport.MSAA_4X
-	icon_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	add_child(icon_vp)
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#ff8a2a")
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#ffe0c0")
-	env.ambient_light_energy = 0.6
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.glow_enabled = true
-	var we := WorldEnvironment.new()
-	we.environment = env
-	icon_vp.add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-35, 40, 0)
-	sun.light_energy = 1.3
-	sun.shadow_enabled = true
-	icon_vp.add_child(sun)
-	var h := Models.character({"model": "Knight", "weapon_r": "items/sword_1handed.gltf", "weapon_l": "items/shield_badge_color.gltf"}, true)
-	icon_vp.add_child(h.root)
-	h.root.position = Vector3(-0.7, 0, 0.3)
-	h.root.rotation.y = 0.9
-	h.anim.play("Melee_1H_Attack_Slice_Horizontal")
-	h.anim.seek(0.35, true)
-	h.anim.pause()
-	var z := Models.character({"model": "Barbarian", "tex": "zombie_barbarian", "hide": ["BearHat"]}, true)
-	icon_vp.add_child(z.root)
-	z.root.position = Vector3(1.3, 0, -0.9)
-	z.root.rotation.y = -0.9
-	z.anim.play("Skeletons_Walking")
-	z.anim.seek(0.4, true)
-	z.anim.pause()
-	var cam := Camera3D.new()
-	cam.fov = 38
-	cam.transform = Transform3D(Basis(), Vector3(0.3, 2.4, 5.8)).looking_at(Vector3(0.3, 1.15, 0))
-	icon_vp.add_child(cam)
+func frames(n: int) -> void:
+	for i in range(n):
+		await get_tree().process_frame
 
 
-func _load(path: String) -> void:
-	if cur:
-		cur.queue_free()
-	cur = load(path).instantiate()
-	add_child(cur)
-	wait = 0
-
-
-func _shot(name: String) -> void:
+func shot(name: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		await get_tree().process_frame
+		return
+	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	if img == null:
 		return
@@ -84,69 +49,155 @@ func _shot(name: String) -> void:
 	print("captura: ", name)
 
 
-func _process(_d: float) -> void:
-	wait += 1
-	match step:
-		0:
-			if wait == 30 and icon_vp:
-				var img := icon_vp.get_texture().get_image()
-				if img:
-					img.save_png(dir.path_join("icon.png"))
-				icon_vp.queue_free()
-				icon_vp = null
-			if wait == 40:
-				_shot("1_menu")
-				cur._show_item(6)
-			if wait == 70:
-				_shot("2_objeto")
-				step = 1
-				_load("res://test/shot_game.tscn")
-		1:
-			if wait == 200:
-				_shot("3_partida")
-			if wait == 260:
-				_shot("4_partida")
-				cur.hold_levelup = true
-				cur.xp = cur.xp_next
-			if wait == 300:
-				_shot("5_nivel")
-				cur.hold_levelup = false
-				cur._pick(cur.choices[0])
-				cur.time = 119.9
-			if wait == 312 and cur.boss != null:
-				cur.boss.pos = cur.pos + Vector2(2, -6)
-			if wait == 420:
-				_shot("6_jefe")
-				if cur.boss != null: cur._hit(cur.boss, 1e9, Vector2.ZERO, false)
-			if wait == 425:
-				cur.time = 239.9
-			if wait == 432 and cur.boss != null:
-				cur.boss.pos = cur.pos + Vector2(-1.5, -7)
-			if wait == 560:
-				_shot("7_jefe2")
-				if cur.boss != null: cur._hit(cur.boss, 1e9, Vector2.ZERO, false)
-			if wait == 565:
-				cur.time = 359.9
-			if wait == 572 and cur.boss != null:
-				cur.boss.pos = cur.pos + Vector2(1.5, -7)
-			if wait == 700:
-				_shot("8_jefe3")
-				cur._end(false)
-			if wait == 740:
-				_shot("9_resultado")
-				step = 2
-				Engine.time_scale = 1.0
-				_load("res://test/shot_slash.tscn")
-		2:
-			if wait == 40:
-				cur.setup()
-			for k in [43, 45, 47, 50]:
-				if wait == k:
-					_shot("10_alcance_%d" % k)
-			if wait == 60:
-				var n := 0
-				for z in cur.enemies:
-					if z.hp < 99999.0:
-						n += 1
-				print("golpeados: ", n, " de ", cur.enemies.size())
-				get_tree().quit()
+func load_scene(path: String) -> Node:
+	if cur and is_instance_valid(cur):
+		cur.queue_free()
+		await get_tree().process_frame
+	cur = load(path).instantiate()
+	add_child(cur)
+	return cur
+
+
+func _run() -> void:
+	var only := OS.get_environment("SHOT_ONLY")
+	if only == "" or only == "menu":
+		await _menu_phase()
+	if only == "" or only == "game":
+		await _game_phase()
+	if only == "" or only == "slash":
+		await _slash_phase()
+
+
+func _menu_phase() -> void:
+	# carga con iconos 3D
+	var ld: Node = load("res://scenes/loading.tscn").instantiate()
+	add_child(ld)
+	await frames(18)
+	await shot("01_loading_a")
+	await frames(40)
+	await shot("01_loading_b")
+	await ld.finished
+	await frames(3)
+	print("iconos listos: ", Icons.tex.size())
+	await _icon_sheet()
+	var m: Node = await load_scene("res://scenes/menu.tscn")
+	await frames(40)
+	await shot("02_home")
+	m._change_hero(1)
+	await frames(30)
+	await shot("02b_home_otro")
+	m._change_hero(-1)
+	m.sel_item = 0
+	m._goto("gear")
+	await frames(25)
+	await shot("03_equipo")
+	m.sel_item = 6
+	m._fill_gear()
+	await frames(10)
+	await shot("03b_equipo_arma")
+	m._goto("hero")
+	await frames(25)
+	await shot("04_heroe")
+	m._goto("shop")
+	await frames(25)
+	await shot("05_tienda")
+	m._buy_chest("gold")
+	await frames(25)
+	await shot("06_cofre_a")
+	await frames(60)
+	await shot("06_cofre_b")
+	m._close_overlay()
+	m._popup_levelup(13, 2)
+	await frames(15)
+	await shot("07_nivel_personaje")
+	m._close_overlay()
+	m._popup_settings()
+	await frames(10)
+	await shot("08_ajustes")
+
+
+func _icon_sheet() -> void:
+	var c := Control.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var bg := ColorRect.new()
+	bg.color = Color("#241a46")
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.add_child(bg)
+	var g := GridContainer.new()
+	g.columns = 6
+	g.add_theme_constant_override("h_separation", 6)
+	g.add_theme_constant_override("v_separation", 6)
+	g.position = Vector2(8, 8)
+	c.add_child(g)
+	var names: Array = Icons.tex.keys()
+	names.sort()
+	var UIs := preload("res://scripts/ui.gd")
+	var i := 0
+	for n in names:
+		var fr := UIs.ui_image("ui_slot_%d" % (i % 4), Vector2(84, 84))
+		fr.stretch_mode = TextureRect.STRETCH_SCALE
+		var ic := UIs.icon(n, 84)
+		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+		fr.add_child(ic)
+		g.add_child(fr)
+		i += 1
+	add_child(c)
+	await frames(6)
+	await shot("00_iconos")
+	c.queue_free()
+
+
+func _game_phase() -> void:
+	var g: Node = await load_scene("res://test/shot_game.tscn")
+	await frames(30)
+	await shot("10_inicio_oleada")
+	await frames(110)
+	await shot("11_combate")
+	# subida de nivel
+	g.xp = g.xp_next
+	await frames(14)
+	await shot("12_nivel")
+	g._pick(g.choices[0])
+	# cada poder nuevo por separado
+	var plan := {"tornado": 22, "poison": 30, "quake": 12, "arrows": 22, "dragon": 10, "bolt": 8, "frost": 8, "meteor": 40, "fire": 20, "aura": 20}
+	for id in plan.keys():
+		g.skills = {"slash": 1}
+		g.skills[id] = 3
+		g.timers[id] = 0.0
+		g.tornados.clear()
+		g.fire_reset()
+		g._refresh_skills()
+		await frames(plan[id])
+		await shot("20_poder_" + id)
+	# jefe
+	g.skills = {"slash": 3, "fire": 3, "bolt": 3, "aura": 2}
+	g._refresh_skills()
+	g.wave_state = "break"
+	g.wave = 3
+	g.break_t = 0.0
+	await frames(110)
+	await shot("30_jefe")
+	g._show_pause()
+	await frames(8)
+	await shot("31_pausa")
+	g._close_overlay()
+	g.state = "play"
+	g.wave = 19
+	g._end(true)
+	await frames(15)
+	await shot("32_resultados")
+
+
+func _slash_phase() -> void:
+	var g: Node = await load_scene("res://test/shot_slash.tscn")
+	await frames(40)
+	g.setup()
+	await frames(5)
+	await shot("40_alcance_a")
+	await frames(3)
+	await shot("40_alcance_b")
+	var n := 0
+	for z in g.enemies:
+		if z.hp < 99999.0:
+			n += 1
+	print("golpeados: ", n, " de ", g.enemies.size())

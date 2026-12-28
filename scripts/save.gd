@@ -1,5 +1,5 @@
 extends Node
-## Progreso permanente: oro, inventario y equipo. Se guarda en user://save.json
+## Progreso permanente: oro, inventario, equipo, personajes con nivel y puntos. Se guarda en user://save.json
 
 const Data = preload("res://scripts/data.gd")
 const PATH := "user://save.json"
@@ -9,28 +9,61 @@ var items: Array = []        # [{type, r, lvl}]
 var equipped := {}           # slot -> indice en items (o -1)
 var best_time := 0.0
 var best_kills := 0
+var best_wave := 0
 var games := 0
 var hero := "knight"
 var heroes: Array = ["knight"]
+var hero_data := {}          # id -> {lvl, xp, free, pts{stat: puntos}}
+var pity := {}               # id de cofre -> aperturas sin premio mayor
+var difficulty := 0
+var diff_unlocked := 0
 var music_on := true
 var sfx_on := true
 
 # Resultado de la ultima partida (para mostrar en el menu)
 var last_loot: Array = []
+var last_run := {}
 
 
 func _ready() -> void:
 	load_game()
 
 
+func _new_hero_entry() -> Dictionary:
+	var pts := {}
+	for k in Data.POINT_ORDER:
+		pts[k] = 0
+	return {"lvl": 1, "xp": 0, "free": 0, "pts": pts}
+
+
 func reset_defaults() -> void:
-	gold = 150
+	gold = 250
 	items = [{"type": "espada", "r": 0, "lvl": 1}, {"type": "botas", "r": 0, "lvl": 1}]
 	equipped = {}
 	for s in Data.SLOTS:
 		equipped[s] = -1
 	equipped["arma"] = 0
 	equipped["botas"] = 1
+	hero = "knight"
+	heroes = ["knight"]
+	difficulty = 0
+	diff_unlocked = 0
+	hero_data = {}
+	pity = {}
+	best_time = 0.0
+	best_kills = 0
+	best_wave = 0
+	games = 0
+	for id in Data.HEROES.keys():
+		hero_data[id] = _new_hero_entry()
+
+
+func hdata(id := "") -> Dictionary:
+	if id == "":
+		id = hero
+	if not hero_data.has(id):
+		hero_data[id] = _new_hero_entry()
+	return hero_data[id]
 
 
 func load_game() -> void:
@@ -57,9 +90,31 @@ func load_game() -> void:
 		hero = "knight"
 	best_time = float(d.get("best_time", 0.0))
 	best_kills = int(d.get("best_kills", 0))
+	best_wave = int(d.get("best_wave", 0))
 	games = int(d.get("games", 0))
+	difficulty = clampi(int(d.get("difficulty", 0)), 0, 2)
+	diff_unlocked = clampi(int(d.get("diff_unlocked", 0)), 0, 2)
+	difficulty = mini(difficulty, diff_unlocked)
 	music_on = bool(d.get("music_on", true))
 	sfx_on = bool(d.get("sfx_on", true))
+	var pt = d.get("pity", {})
+	if typeof(pt) == TYPE_DICTIONARY:
+		for k in pt.keys():
+			pity[str(k)] = int(pt[k])
+	var hd = d.get("hero_data", {})
+	if typeof(hd) == TYPE_DICTIONARY:
+		for id in hd.keys():
+			if not Data.HEROES.has(str(id)) or typeof(hd[id]) != TYPE_DICTIONARY:
+				continue
+			var e := _new_hero_entry()
+			e.lvl = clampi(int(hd[id].get("lvl", 1)), 1, Data.HERO_MAX_LEVEL)
+			e.xp = maxi(0, int(hd[id].get("xp", 0)))
+			e.free = maxi(0, int(hd[id].get("free", 0)))
+			var pp = hd[id].get("pts", {})
+			if typeof(pp) == TYPE_DICTIONARY:
+				for k in Data.POINT_ORDER:
+					e.pts[k] = clampi(int(pp.get(k, 0)), 0, Data.POINT_STATS[k].max)
+			hero_data[str(id)] = e
 	var its = d.get("items", [])
 	if typeof(its) == TYPE_ARRAY and its.size() > 0:
 		items = []
@@ -86,8 +141,16 @@ func save_game() -> void:
 	if f == null:
 		return
 	f.store_string(JSON.stringify({"gold": gold, "items": items, "equipped": equipped, "best_time": best_time,
-		"best_kills": best_kills, "games": games, "hero": hero, "heroes": heroes, "music_on": music_on, "sfx_on": sfx_on}))
+		"best_kills": best_kills, "best_wave": best_wave, "games": games, "hero": hero, "heroes": heroes,
+		"hero_data": hero_data, "pity": pity, "difficulty": difficulty, "diff_unlocked": diff_unlocked, "music_on": music_on, "sfx_on": sfx_on}))
 
+
+func reset_progress() -> void:
+	reset_defaults()
+	save_game()
+
+
+# ------------------------------------------------------------------ EQUIPO
 
 func equipped_item(slot: String) -> Variant:
 	var i: int = equipped.get(slot, -1)
@@ -141,27 +204,66 @@ func upgrade(index: int) -> bool:
 	return true
 
 
-## Estadisticas del heroe a partir del equipo.
-func hero_stats() -> Dictionary:
-	var st := {"atk": 10.0, "hp": 100.0, "def": 0.0, "crit": 0.05, "spd": 0.0, "cdr": 0.0, "atkp": 0.0}
-	var hb: Dictionary = Data.HEROES[hero].bonus
-	for k in hb.keys():
-		st[k] += hb[k]
-	for s in Data.SLOTS:
-		var it = equipped_item(s)
-		if it == null:
-			continue
-		var ist := Data.item_stats(it)
-		for k in ist.keys():
-			st[k] += ist[k]
-	st["atk"] *= 1.0 + st["atkp"]
-	st["cdr"] = minf(st["cdr"], 0.5)
-	return st
+# ------------------------------------------------------------------ COFRES
+
+## Compra y abre un cofre. Devuelve {} si falta oro.
+func buy_chest(id: String) -> Dictionary:
+	var ch: Dictionary = {}
+	for c in Data.CHESTS:
+		if c.id == id:
+			ch = c
+	if ch.is_empty() or gold < ch.cost:
+		return {}
+	gold -= ch.cost
+	var cnt: int = int(pity.get(id, 0)) + 1
+	var forced: bool = ch.pity > 0 and cnt >= ch.pity
+	var it := Data.random_item(ch.odds, ch.pity_min if forced else 0)
+	if ch.pity > 0:
+		pity[id] = 0 if it.r >= ch.pity_min else cnt
+	add_item(it)
+	save_game()
+	return {"item": it, "forced": forced and it.r == ch.pity_min}
 
 
-func power() -> int:
-	var st := hero_stats()
-	return int(st.atk * 8.0 + st.hp * 1.5 + st.def * 20.0 + st.crit * 400.0)
+# ------------------------------------------------------------------ PERSONAJE
+
+## Suma experiencia a un personaje. Devuelve {from, to, points}.
+func add_hero_xp(id: String, xp: int) -> Dictionary:
+	var e := hdata(id)
+	var from: int = e.lvl
+	e.xp += xp
+	while e.lvl < Data.HERO_MAX_LEVEL and e.xp >= Data.hero_xp_need(e.lvl):
+		e.xp -= Data.hero_xp_need(e.lvl)
+		e.lvl += 1
+		e.free += 1
+	if e.lvl >= Data.HERO_MAX_LEVEL:
+		e.xp = 0
+	return {"from": from, "to": e.lvl, "points": e.lvl - from}
+
+
+func spend_point(stat: String, id := "") -> bool:
+	var e := hdata(id)
+	if e.free <= 0 or e.pts[stat] >= Data.POINT_STATS[stat].max:
+		return false
+	e.free -= 1
+	e.pts[stat] += 1
+	save_game()
+	return true
+
+
+func reset_points(id := "") -> bool:
+	var e := hdata(id)
+	var spent := 0
+	for k in Data.POINT_ORDER:
+		spent += e.pts[k]
+	if spent == 0 or gold < Data.RESET_POINTS_COST:
+		return false
+	gold -= Data.RESET_POINTS_COST
+	for k in Data.POINT_ORDER:
+		e.pts[k] = 0
+	e.free += spent
+	save_game()
+	return true
 
 
 func unlock_hero(id: String) -> bool:
@@ -175,6 +277,58 @@ func unlock_hero(id: String) -> bool:
 	return true
 
 
-func armor_rarity() -> int:
-	var it = equipped_item("armadura")
-	return it.r if it != null else 0
+## Estadisticas del heroe: base + bono del personaje + puntos + equipo.
+func hero_stats(id := "") -> Dictionary:
+	if id == "":
+		id = hero
+	var st := {"atk": 10.0, "hp": 100.0, "def": 0.0, "crit": 0.05, "spd": 0.0, "cdr": 0.0, "atkp": 0.0}
+	var hb: Dictionary = Data.HEROES[id].bonus
+	for k in hb.keys():
+		st[k] += hb[k]
+	var e := hdata(id)
+	for k in Data.POINT_ORDER:
+		st[k] += Data.POINT_STATS[k].per * e.pts[k]
+	for s in Data.SLOTS:
+		var it = equipped_item(s)
+		if it == null:
+			continue
+		var ist := Data.item_stats(it)
+		for k in ist.keys():
+			st[k] += ist[k]
+	st["atk"] *= 1.0 + st["atkp"]
+	st["cdr"] = minf(st["cdr"], 0.5)
+	return st
+
+
+func power(id := "") -> int:
+	var st := hero_stats(id)
+	return int(st.atk * 8.0 + st.hp * 1.5 + st.def * 20.0 + st.crit * 400.0 + st.cdr * 300.0 + st.spd * 200.0)
+
+
+# ------------------------------------------------------------------ EFECTOS VISUALES DEL EQUIPO
+
+func weapon_item() -> Variant:
+	return equipped_item("arma")
+
+
+## Nivel (0-4) de los efectos del cuerpo: suma de los niveles de las 5 piezas no-arma.
+func body_tier() -> int:
+	var sum := 0
+	for s in Data.SLOTS:
+		if s == "arma":
+			continue
+		var it = equipped_item(s)
+		if it != null:
+			sum += Data.gear_tier(it)
+	return clampi(sum / 4, 0, 4)
+
+
+func body_rarity() -> int:
+	var r := 0
+	for s in Data.SLOTS:
+		if s == "arma":
+			continue
+		var it = equipped_item(s)
+		if it != null:
+			r = maxi(r, it.r)
+	return r
