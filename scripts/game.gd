@@ -58,6 +58,10 @@ var shots: Array = []
 var eshots: Array = []
 var pickups: Array = []
 var timed: Array = []    # meteoros y golpes con retraso
+var sweeps: Array = []   # cortes en curso
+var swing_rev := false
+var hitstop_cd := 0.0
+var aura_em: CPUParticles3D
 var spawn_acc := 0.0
 var boss_idx := 0
 var boss = null
@@ -225,6 +229,8 @@ func _process(delta: float) -> void:
 		_update_spawns(delta)
 		_update_enemies(delta)
 		_update_skills(delta)
+		_update_sweeps(delta)
+		hitstop_cd = maxf(0.0, hitstop_cd - delta)
 		_update_shots(delta)
 		_update_eshots(delta)
 		_update_pickups(delta)
@@ -394,7 +400,8 @@ func _spawn_boss() -> void:
 	boss_panel.visible = true
 	Sfx.play("roar")
 	shake = 1.6
-	fx.ring("fx_shock", p, 4.0, Color(1, 0.4, 0.3), 0.6)
+	fx.ring(p, 4.5, Color(1, 0.35, 0.25), 0.6)
+	fx.flash_light(Vector3(p.x, 2, p.y), Color(1, 0.3, 0.2), 6.0, 9.0, 0.5)
 	_banner("¡JEFE: %s!" % b.name.to_upper(), Color("#ff4a5a"))
 
 
@@ -502,7 +509,7 @@ func _boss_ai(z: Dictionary, dir: Vector2, dist: float, delta: float) -> Vector2
 				z.pt = 1.0
 				c.anim.play(z.attack, 0.15, 0.9)
 				z.act = 1.4
-				fx.warn(z.pos, 5.0, 1.0)
+				fx.telegraph(z.pos, 5.0, 1.0)
 				return Vector2.ZERO
 			return dir * sp
 		"necro":
@@ -573,9 +580,12 @@ func _enemy_shot(from: Vector2, dir: Vector2, dmg: float, kind: String, spd := 7
 
 
 func _shockwave(p: Vector2, r: float, dmg: float) -> void:
-	fx.ring("fx_shock", p, r, Color(1, 0.75, 0.45), 0.45)
-	fx.burst(Vector3(p.x, 0.3, p.y), Color(0.75, 0.65, 0.5), 18, r * 2.0, 1.4, 0.8, 1.0)
-	fx.glow(Vector3(p.x, 0.6, p.y), r * 2.5, Color(1.0, 0.6, 0.3, 0.8), 0.35)
+	fx.ring(p, r, Color(1, 0.7, 0.4), 0.45, 0.1, 0.4)
+	fx.burst(Vector3(p.x, 0.3, p.y), Color(0.75, 0.65, 0.5, 0.8), 18, r * 2.0, 1.4, 0.8, 1.0)
+	fx.debris(Vector3(p.x, 0.3, p.y), Color(0.45, 0.38, 0.3), 14, 9.0)
+	fx.spark(Vector3(p.x, 0.8, p.y), r * 2.0, Color(1.0, 0.7, 0.4), 0.2, 4.0)
+	fx.flash_light(Vector3(p.x, 1.5, p.y), Color(1.0, 0.6, 0.3), 5.0, r * 2.5, 0.3)
+	fx.scorch(p, r * 0.7)
 	Sfx.play("boom")
 	shake = 1.8
 	if p.distance_to(pos) < r + 0.3:
@@ -586,7 +596,7 @@ func _explode_bomber(z: Dictionary) -> void:
 	if z.dead:
 		return
 	_kill(z)
-	fx.explosion(z.pos, 2.8)
+	fx.explosion(z.pos, 2.8, Color(1.0, 1.0, 0.5), Color(0.6, 1.0, 0.2))
 	Sfx.play("boom", -3.0)
 	shake = maxf(shake, 0.9)
 	if z.pos.distance_to(pos) < 3.0:
@@ -685,26 +695,31 @@ func _do_main(lv: int) -> bool:
 			var v := Vector2.RIGHT.rotated(a)
 			var node: Node3D
 			if style.proj == "orb":
-				node = _orb_mesh(style.fx, 0.35)
+				node = fx.fireball(0.32, Color(0.95, 0.85, 1.0), style.fx, 2.6)
+				add_child(node)
+				fx.trail(node, Vector3.ZERO, 12, 0.32, Color(0.95, 0.85, 1.0), style.fx, 2.2)
 			else:
 				node = Models.prop("items/arrow_bow.gltf", false)
 				node.scale = Vector3.ONE * 1.3
-			add_child(node)
+				add_child(node)
+				fx.trail(node, Vector3.ZERO, 10, 0.12, Color(1, 1, 0.9), style.fx, 2.0, 0.0)
 			shots.append({"k": style.proj, "node": node, "pos": pos + v * 0.8, "vel": v * style.speed, "life": 1.2,
 				"dmg": _dmg(13.0) * style.mult * mult, "pierce": style.pierce + int(lv >= 4), "hit": {}, "y": 1.5})
+		fx.spark(Vector3(pos.x, 1.5, pos.y) + Vector3(d.x, 0, d.y) * 0.9, 1.4, style.fx, 0.12)
 		Sfx.play("kunai" if style.proj == "arrow" else "frost", -5.0)
 		return true
 	var rng: float = style.range * (1.2 if lv >= 4 else 1.0)
-	var t = _nearest(pos, rng + 1.5)
+	var t = _nearest(pos, rng + 1.2)
 	if t == null:
 		return false
 	var ang: float = (t.pos - pos).angle()
 	_aim(t.pos - pos)
-	_slash_hit(ang, rng, mult)
+	swing_rev = not swing_rev
+	_start_sweep(ang, rng, mult, swing_rev)
 	if lv >= 3 and style.arc < 360.0:
-		_slash_hit(ang + PI, rng, mult * 0.7)
+		_start_sweep(ang + PI, rng, mult * 0.7, not swing_rev)
 	if lv >= 5:
-		timed.append({"t": 0.18, "k": "slash", "ang": ang + 0.4, "rng": rng, "mult": mult * 0.8})
+		timed.append({"t": 0.2, "k": "sweep", "ang": ang, "rng": rng, "mult": mult * 0.8, "rev": not swing_rev})
 	Sfx.play("slash")
 	return true
 
@@ -715,19 +730,63 @@ func _aim(d: Vector2) -> void:
 	htree.set("parameters/shot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 
 
-func _slash_hit(ang: float, rng: float, mult: float) -> void:
-	var half := deg_to_rad(style.arc) / 2.0
-	var dmg: float = _dmg(12.0) * style.mult * mult
-	for z in enemies:
-		if z.dead:
-			continue
-		var d: Vector2 = z.pos - pos
-		if d.length() > rng + z.r:
-			continue
-		if style.arc < 360.0 and absf(angle_difference(ang, d.angle())) > half + 0.25:
-			continue
-		_hit(z, dmg, d.normalized() * style.kb, true)
-	fx.slash(pos, ang, rng, style.fx, style.arc >= 360.0)
+## Corte con barrido: el dibujo y el daño usan el MISMO radio y angulo; cada enemigo
+## recibe el golpe en el instante en que la hoja pasa por encima de él.
+func _start_sweep(ang: float, rng: float, mult: float, rev: bool) -> void:
+	var full: bool = style.arc >= 360.0
+	var half := PI if full else deg_to_rad(style.arc) / 2.0
+	var dur := 0.26 if full else 0.15
+	var e: Dictionary = fx.slash(Vector3(pos.x, 0, pos.y), ang, rng, half, style.fx, dur, full, rev)
+	sweeps.append({"ang": ang, "half": half, "rng": rng, "mult": mult, "t": 0.0, "dur": dur, "hit": {}, "full": full,
+		"rev": rev, "fx": e})
+
+
+func _update_sweeps(delta: float) -> void:
+	var keep: Array = []
+	for s in sweeps:
+		s.t += delta
+		var e: Dictionary = s.fx
+		if is_instance_valid(e.node):
+			e.node.position = Vector3(pos.x, 0, pos.y)
+		var sp: float = clampf(s.t / s.dur, 0.0, 1.0)
+		var prog := 1.0 - pow(1.0 - sp, 2.2)
+		var dmg: float = _dmg(12.0) * float(style.mult) * float(s.mult)
+		for z in enemies:
+			if z.dead or s.hit.has(z.id):
+				continue
+			var d: Vector2 = z.pos - pos
+			var dist := d.length()
+			if dist - z.r * 0.8 > s.rng:
+				continue
+			var tol: float = atan2(z.r, maxf(dist, 0.3)) / (2.0 * s.half)
+			var f: float
+			if s.full:
+				f = fposmod(d.angle() - (s.ang - PI), TAU) / TAU
+			else:
+				f = (angle_difference(s.ang, d.angle()) + s.half) / (2.0 * s.half)
+			if s.rev:
+				f = 1.0 - f
+			if f < -tol or f > 1.0 + tol:
+				continue
+			if f - tol <= prog * 1.05:
+				s.hit[z.id] = true
+				var chest := Vector3(z.pos.x, 1.2 if not z.boss else 2.4, z.pos.y)
+				fx.impact(chest - Vector3(d.x, 0, d.y).normalized() * z.r * 0.5, style.fx, s.hit.size() == 1)
+				_hit(z, dmg, d.normalized() * style.kb, true)
+				if s.hit.size() == 1:
+					_hitstop(0.045)
+					shake = maxf(shake, 0.35)
+		if s.t < s.dur + 0.02:
+			keep.append(s)
+	sweeps = keep
+
+
+func _hitstop(dur: float) -> void:
+	if hitstop_cd > 0.0 or state != "play":
+		return
+	hitstop_cd = 0.22
+	Engine.time_scale = 0.06
+	get_tree().create_timer(dur, true, false, true).timeout.connect(func(): Engine.time_scale = 1.0)
 
 
 func _do_kunai(lv: int) -> bool:
@@ -742,6 +801,7 @@ func _do_kunai(lv: int) -> bool:
 		var node := Models.prop("weapons/dagger_A.gltf", false)
 		node.scale = Vector3.ONE * 0.9
 		add_child(node)
+		fx.trail(node, Vector3.ZERO, 8, 0.1, Color(1, 1, 1), Color(0.6, 0.8, 1.0), 1.8, 0.0)
 		shots.append({"k": "kunai", "node": node, "pos": pos + v * 0.5, "vel": v * 16.0, "dmg": _dmg(8.0) * (1.3 if lv >= 4 else 1.0),
 			"life": 0.9, "pierce": 1 + int(lv >= 3), "hit": {}, "y": 1.3})
 	Sfx.play("kunai", -4.0)
@@ -752,12 +812,21 @@ func _orbit(lv: int) -> void:
 	var n := 2 + int(lv >= 2) + int(lv >= 4) + (2 if lv >= 5 else 0)
 	while orbit_nodes.size() < n:
 		var s := Models.prop("weapons/sword_A.gltf", false)
-		s.scale = Vector3.ONE * 1.5
-		var gl := fx.billboard("fx_glow", Vector3.ZERO, 1.6, Color(1.0, 0.5, 0.1, 0.8))
-		gl.reparent(s, false)
-		gl.position = Vector3(0, 0.5, 0)
 		Models.set_overlay(Models.meshes(s), Models.glow_mat)
 		add_child(s)
+		# hoja envuelta en fuego: estela desde la punta + llamas
+		var tip := Node3D.new()
+		tip.position = Vector3(0, 1.1, 0)
+		s.add_child(tip)
+		var em := fx.emitter(Color(1.0, 0.45, 0.08), 18, 0.35, 0.55, 3.0)
+		tip.add_child(em)
+		var em2 := fx.emitter(Color(1.0, 0.6, 0.1), 10, 0.3, 0.4, 2.0)
+		em2.position = Vector3(0, -0.6, 0)
+		tip.add_child(em2)
+		var gl := fx.billboard("fx_glow", Vector3.ZERO, 2.4, Color(1.0, 0.45, 0.08, 0.9))
+		gl.reparent(tip, false)
+		gl.position = Vector3(0, -0.4, 0)
+		fx.trail(s, Vector3(0, 1.15, 0), 16, 0.55, Color(1.0, 0.95, 0.6), Color(1.0, 0.3, 0.03), 2.4)
 		orbit_nodes.append(s)
 	var rad := 2.7 + (0.7 if lv >= 3 else 0.0)
 	var spd := 3.0 + (1.3 if lv >= 3 else 0.0)
@@ -766,24 +835,34 @@ func _orbit(lv: int) -> void:
 		var a := orbit_ang * spd + TAU * i / n
 		var p := pos + Vector2.RIGHT.rotated(a) * rad
 		var node: Node3D = orbit_nodes[i]
-		node.position = Vector3(p.x, 1.2, p.y)
-		node.basis = (Basis(Vector3.UP, -a) * Basis(Vector3.FORWARD, -PI / 2.0)).scaled(Vector3.ONE * 1.5)
+		node.position = Vector3(p.x, 1.1, p.y)
+		# espada tumbada, la punta apunta en la direccion del giro
+		var fwd := Vector3(-sin(a), 0, cos(a))
+		node.basis = Basis.looking_at(fwd, Vector3.UP) * Basis(Vector3.RIGHT, -PI / 2.0) * Basis(Vector3.UP, PI / 2.0)
+		node.basis = node.basis.scaled(Vector3.ONE * 1.6)
 		for z in enemies:
 			if z.dead:
 				continue
-			if z.pos.distance_to(p) < z.r + 0.7 and time > z.hitcd.get("fire", 0.0):
+			if z.pos.distance_to(p) < z.r + 0.8 and time > z.hitcd.get("fire", 0.0):
 				z.hitcd["fire"] = time + 0.4
+				fx.impact(Vector3(p.x, 1.2, p.y), Color(1.0, 0.5, 0.1))
 				_hit(z, dmg, (z.pos - pos).normalized() * 5.0, false)
 
 
 func _aura(lv: int, delta: float) -> void:
 	var rad := 2.8 + 0.6 * (int(lv >= 2) + int(lv >= 4))
 	if aura_node == null:
-		aura_node = fx.flat("fx_aura", Vector3.ZERO, 1.0, Color(1.0, 0.9, 0.45, 0.9), true)
-	var pul := 1.0 + sin(time * 4.0) * 0.04
+		aura_node = fx.runes(Color(1.0, 0.85, 0.35))
+		aura_em = fx.emitter(Color(1.0, 0.85, 0.35), 16, 1.0, 0.3, 2.0)
+		aura_em.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+		aura_em.emission_ring_axis = Vector3.UP
+		aura_em.emission_ring_height = 0.05
+		aura_em.emission_ring_inner_radius = 0.0
+		fx.add_child(aura_em)
 	aura_node.position = Vector3(pos.x, 0.07, pos.y)
-	aura_node.scale = Vector3.ONE * rad * 2.0 * pul
-	aura_node.rotation.y = time * 0.8
+	aura_node.scale = Vector3.ONE * rad * 2.0
+	aura_em.position = Vector3(pos.x, 0.1, pos.y)
+	aura_em.emission_ring_radius = rad * 0.9
 	aura_t -= delta
 	if aura_t > 0.0:
 		return
@@ -791,6 +870,7 @@ func _aura(lv: int, delta: float) -> void:
 	var dmg := _dmg(4.0) * (1.4 if lv >= 3 else 1.0)
 	for z in enemies:
 		if not z.dead and z.pos.distance_to(pos) < rad + z.r:
+			fx.spark(Vector3(z.pos.x, 1.0, z.pos.y), 1.0, Color(1.0, 0.85, 0.35), 0.14)
 			_hit(z, dmg, Vector2.ZERO, false)
 
 
@@ -803,19 +883,23 @@ func _do_bolt(lv: int) -> bool:
 	for k in range(times):
 		var chain := 3 + (2 if lv >= 2 else 0)
 		var dmg := _dmg(20.0) * (1.4 if lv >= 3 else 1.0)
-		var from := Vector3(pos.x, 2.0, pos.y)
 		var cur = t if k == 0 else _nearest(pos, 12.0, hit)
+		var from := Vector3.ZERO
 		for i in range(chain):
 			if cur == null:
 				break
 			hit[cur.id] = true
 			var to := Vector3(cur.pos.x, 1.2, cur.pos.y)
-			fx.bolt(from if i > 0 else to + Vector3(0, 9, 0), to)
 			if i == 0:
+				fx.bolt(to + Vector3(1.5, 14, -1.5), to)
+				fx.ring(cur.pos, 1.6, Color(0.55, 0.8, 1.0), 0.3, 0.1, 0.4)
+				fx.flash_light(to + Vector3(0, 1.5, 0), Color(0.5, 0.75, 1.0), 5.0, 6.0, 0.2)
+			else:
 				fx.bolt(from, to)
 			_hit(cur, dmg, Vector2.ZERO, false)
 			from = to
 			cur = _nearest(cur.pos, 7.0, hit)
+	shake = maxf(shake, 0.3)
 	Sfx.play("bolt", -3.0)
 	return true
 
@@ -834,9 +918,8 @@ func _do_frost(lv: int) -> bool:
 			_hit(z, dmg, d.normalized() * 7.0, false)
 			z.slow = freeze
 			Models.set_overlay(z.c.meshes, Models.freeze_mat)
-	fx.ring("fx_frost", pos, rad, Color(0.7, 0.9, 1.0, 1.0), 0.5)
-	fx.glow(Vector3(pos.x, 0.5, pos.y), rad * 2.0, Color(0.4, 0.75, 1.0, 0.6), 0.4)
-	fx.burst(Vector3(pos.x, 0.6, pos.y), Color(0.75, 0.92, 1.0), 20, rad * 2.2, 0.5, 0.6, 0.0, "fx_spark", true)
+	fx.frost_nova(pos, rad)
+	shake = maxf(shake, 0.3)
 	Sfx.play("frost")
 	return true
 
@@ -851,12 +934,15 @@ func _do_meteor(lv: int) -> bool:
 		if t == null:
 			break
 		var target: Vector2 = t.pos + Vector2(randf_range(-0.8, 0.8), randf_range(-0.8, 0.8))
-		var ball := _orb_mesh(Color(1.0, 0.45, 0.1), 0.45)
-		var gl := fx.billboard("fx_glow", Vector3.ZERO, 3.0, Color(1.0, 0.55, 0.15, 1.0))
-		gl.reparent(ball, false)
+		var ball := fx.fireball(0.6)
 		add_child(ball)
-		var w := fx.warn(target, rad, 0.65 + 0.18 * i)
-		timed.append({"t": 0.65 + 0.18 * i, "dur": 0.65 + 0.18 * i, "k": "meteor", "pos": target, "r": rad, "node": ball,
+		ball.position = Vector3(target.x + 6.0, 16.0, target.y - 6.0)
+		var em := fx.emitter(Color(1.0, 0.4, 0.05), 24, 0.5, 0.9, 1.0)
+		ball.add_child(em)
+		fx.trail(ball, Vector3.ZERO, 18, 0.7, Color(1.0, 0.9, 0.5), Color(1.0, 0.25, 0.02), 2.4)
+		var dur := 0.75 + 0.18 * i
+		fx.telegraph(target, rad, dur, Color(1.0, 0.45, 0.1, 0.85))
+		timed.append({"t": dur, "dur": dur, "k": "meteor", "pos": target, "r": rad, "node": ball,
 			"dmg": _dmg(40.0) * (1.4 if lv >= 4 else 1.0)})
 	return true
 
@@ -872,6 +958,10 @@ func _do_boomerang(lv: int) -> bool:
 		var node := Models.prop("weapons/axe_A.gltf", false)
 		node.scale = Vector3.ONE * (1.3 if lv >= 3 else 1.0)
 		add_child(node)
+		var tip := Node3D.new()
+		tip.position = Vector3(0, 0.8, 0)
+		node.add_child(tip)
+		fx.trail(tip, Vector3.ZERO, 12, 0.35, Color(1.0, 0.95, 0.8), Color(1.0, 0.7, 0.3), 1.6, 0.0)
 		shots.append({"k": "boom", "node": node, "pos": pos, "vel": Vector2.RIGHT.rotated(a) * (13.0 if lv >= 3 else 10.5),
 			"dmg": _dmg(14.0) * (1.4 if lv >= 4 else 1.0), "life": 2.2, "t": 0.0, "hit": {}, "size": 1.3 if lv >= 3 else 1.0, "y": 1.1})
 	Sfx.play("kunai", -4.0)
@@ -879,29 +969,7 @@ func _do_boomerang(lv: int) -> bool:
 
 
 func _orb_mesh(color: Color, r: float) -> MeshInstance3D:
-	var key := [color, r]
-	if not _mesh_cache.has(key):
-		var sm := SphereMesh.new()
-		sm.radius = r
-		sm.height = r * 2.0
-		sm.radial_segments = 12
-		sm.rings = 6
-		var m := StandardMaterial3D.new()
-		m.albedo_color = color.lightened(0.2)
-		m.emission_enabled = true
-		m.emission = color
-		m.emission_energy_multiplier = 2.2
-		m.rim_enabled = true
-		m.rim = 1.0
-		m.roughness = 0.4
-		sm.material = m
-		_mesh_cache[key] = sm
-	var mi := MeshInstance3D.new()
-	mi.mesh = _mesh_cache[key]
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var gl := fx.billboard("fx_glow", Vector3.ZERO, r * 5.0, Color(color, 0.8))
-	gl.reparent(mi, false)
-	return mi
+	return fx.fireball(r, color.lightened(0.6), color, 2.4)
 
 
 func _hit(z: Dictionary, dmg: float, knock: Vector2, can_crit := true) -> void:
@@ -915,6 +983,13 @@ func _hit(z: Dictionary, dmg: float, knock: Vector2, can_crit := true) -> void:
 	if z.flash <= 0.0:
 		Models.set_overlay(z.c.meshes, Models.boss_flash_mat if z.boss else Models.flash_mat)
 	z.flash = 0.06 if z.boss else 0.09
+	# aplastamiento al recibir el golpe
+	if not z.boss:
+		var m: Node3D = z.c.model
+		var base_s: float = float(Data.MODELS[z.m].get("scale", 1.0))
+		m.scale = Vector3(1.18, 0.82, 1.18) * base_s
+		var tw := m.create_tween()
+		tw.tween_property(m, "scale", Vector3.ONE * base_s, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var hpos := Vector3(z.pos.x + randf_range(-0.3, 0.3), 2.6 if not z.boss else 5.0, z.pos.y)
 	if is_crit:
 		fx.number(hpos, str(int(dmg)) + "!", Color("#ffae2a"), 1.35)
@@ -1079,7 +1154,10 @@ func _update_shots(delta: float) -> void:
 					s.hit[z.id] = true
 					_hit(z, s.dmg, s.vel.normalized() * 3.0, true)
 					if s.k == "orb":
-						fx.glow(Vector3(s.pos.x, 1.4, s.pos.y), 2.0, Color(style.fx, 0.9), 0.25)
+						fx.impact(Vector3(s.pos.x, 1.4, s.pos.y), style.fx, true)
+						fx.ring(s.pos, 1.2, style.fx, 0.25, 0.12, 0.3)
+					else:
+						fx.impact(Vector3(s.pos.x, 1.3, s.pos.y), Color(1, 1, 0.85))
 					s.pierce -= 1
 					if s.pierce <= 0:
 						s.life = 0.0
@@ -1154,8 +1232,8 @@ func _update_timed(delta: float) -> void:
 			t.node.position = start.lerp(Vector3(t.pos.x, 0.5, t.pos.y), pr * pr)
 		if t.t <= 0.0:
 			match t.k:
-				"slash":
-					_slash_hit(t.ang, t.rng, t.mult)
+				"sweep":
+					_start_sweep(t.ang, t.rng, t.mult, t.rev)
 				"meteor":
 					t.node.queue_free()
 					for z in enemies:
@@ -1166,7 +1244,7 @@ func _update_timed(delta: float) -> void:
 							_hit(z, t.dmg, d.normalized() * 9.0, true)
 					fx.explosion(t.pos, t.r)
 					Sfx.play("boom", -4.0)
-					shake = maxf(shake, 0.6)
+					shake = maxf(shake, 0.8)
 	timed = timed.filter(func(t): return t.t > 0.0)
 
 
@@ -1190,8 +1268,7 @@ func _check_level() -> void:
 		level += 1
 		xp_next = int(5 + level * 3.2 + pow(level, 1.55))
 		Sfx.play("levelup")
-		fx.ring("fx_aura", pos, 3.0, Color(0.5, 0.8, 1.0), 0.5)
-		fx.burst(Vector3(pos.x, 1.0, pos.y), Color(0.6, 0.85, 1.0), 20, 4.0, 0.5, 0.7, -3.0, "fx_spark", true)
+		fx.level_up(pos)
 		_build_choices()
 		_show_levelup()
 
@@ -1248,6 +1325,7 @@ func _pick(id: String) -> void:
 
 func _end(win: bool) -> void:
 	state = "end"
+	Engine.time_scale = 1.0
 	joy_on = false
 	if not win:
 		htree.active = false
@@ -1277,6 +1355,15 @@ func _build_hud() -> void:
 	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hud)
+	var vig := ColorRect.new()
+	vig.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vs := Shader.new()
+	vs.code = "shader_type canvas_item;\nvoid fragment() {\n\tvec2 p = UV - 0.5;\n\tfloat v = smoothstep(0.35, 0.85, length(p * vec2(1.0, 0.75)));\n\tCOLOR = vec4(0.05, 0.02, 0.1, v * 0.55);\n}\n"
+	var vm := ShaderMaterial.new()
+	vm.shader = vs
+	vig.material = vm
+	hud.add_child(vig)
 
 	joy_draw = Control.new()
 	joy_draw.set_anchors_preset(Control.PRESET_FULL_RECT)

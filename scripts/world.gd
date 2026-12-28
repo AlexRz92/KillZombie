@@ -191,37 +191,30 @@ func _build_chunk(k: Vector2i) -> Dictionary:
 	var safe := absi(k.x) <= 0 and absi(k.y) <= 0
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _hash(k.x, k.y, 1)
-	var theme := rng.randi() % 5   # 0-2 bosque, 3 cementerio, 4 claro con rocas
-	# arboles
-	var ntrees := 0 if safe else (rng.randi_range(2, 4) if theme < 3 else rng.randi_range(1, 2))
-	for i in range(ntrees):
-		var p := o + Vector2(rng.randf() * CHUNK, rng.randf() * CHUNK)
-		var lst: Array = TREES if theme < 3 else DEAD_TREES
-		var sc := rng.randf_range(0.95, 1.3)
-		var tn := _place(root, lst[rng.randi() % lst.size()], p, rng.randf() * TAU, sc)
-		_add_col(p, 0.55 * sc, cells)
-		tall.append([p, Models.meshes(tn), 0.0, tn])
-	# arbustos y rocas
-	for i in range(rng.randi_range(2, 5)):
-		var p := o + Vector2(rng.randf() * CHUNK, rng.randf() * CHUNK)
-		if safe and p.length() < 5.0:
-			continue
-		if rng.randf() < 0.55:
-			_place(root, BUSHES[rng.randi() % BUSHES.size()], p, rng.randf() * TAU, rng.randf_range(1.3, 2.2), true, true)
-		else:
-			var w := rng.randf_range(1.4, 2.6) if theme == 4 else rng.randf_range(0.8, 1.6)
-			_place(root, ROCKS[rng.randi() % ROCKS.size()], p, rng.randf() * TAU, w, true, true)
-			_add_col(p, 0.42 * w, cells)
-	# cementerio
-	if theme == 3 and not safe:
+	# 0-6 pradera abierta, 7 arboleda, 8 cementerio, 9 rocas
+	var theme := rng.randi() % 10
+	var near := absi(k.x) <= 1 and absi(k.y) <= 1
+	if near and theme >= 7:
+		theme = 0
+	if theme == 7:
+		# arboleda: 2-3 arboles juntos en una esquina de la zona
+		var base := o + Vector2(rng.randf_range(3, 13), rng.randf_range(3, 13))
+		for i in range(rng.randi_range(2, 3)):
+			var p := base + Vector2(rng.randf_range(-2.2, 2.2), rng.randf_range(-2.2, 2.2))
+			var sc := rng.randf_range(0.95, 1.25)
+			var tn := _place(root, TREES[rng.randi() % TREES.size()], p, rng.randf() * TAU, sc)
+			_add_col(p, 0.5 * sc, cells)
+			tall.append([p, Models.meshes(tn), 0.0, tn])
+		for i in range(2):
+			_place(root, BUSHES[rng.randi() % BUSHES.size()], base + Vector2(rng.randf_range(-3, 3), rng.randf_range(-3, 3)), rng.randf() * TAU, rng.randf_range(1.2, 1.8), true, true)
+	elif theme == 8:
 		var base := o + Vector2(rng.randf_range(3, 9), rng.randf_range(3, 9))
 		for gx in range(3):
-			for gz in range(2):
-				if rng.randf() < 0.8:
-					var p := base + Vector2(gx * 2.2, gz * 2.6) + Vector2(rng.randf_range(-0.3, 0.3), 0)
-					_place(root, GRAVES[rng.randi() % GRAVES.size()], p, rng.randf_range(-0.2, 0.2), 0.55)
-					_add_col(p, 0.45, cells)
-		var lp := base + Vector2(-1.5, -1.2)
+			if rng.randf() < 0.75:
+				var p := base + Vector2(gx * 2.4, 0) + Vector2(rng.randf_range(-0.3, 0.3), rng.randf_range(-0.3, 0.3))
+				_place(root, GRAVES[rng.randi() % GRAVES.size()], p, rng.randf_range(-0.2, 0.2), 0.55)
+				_add_col(p, 0.4, cells)
+		var lp := base + Vector2(-1.6, -1.0)
 		var lan := _place(root, "halloween/post_lantern.gltf", lp, 0.0, 0.8)
 		_add_col(lp, 0.25, cells)
 		var gl := Sprite3D.new()
@@ -231,10 +224,28 @@ func _build_chunk(k: Vector2i) -> Dictionary:
 		gl.pixel_size = 0.04
 		gl.position = Vector3(0, 2.6, 0)
 		gl.shaded = false
-		gl.no_depth_test = false
 		lan.add_child(gl)
+		if rng.randf() < 0.5:
+			var tp := base + Vector2(6.5, 1.5)
+			var tn2 := _place(root, DEAD_TREES[rng.randi() % DEAD_TREES.size()], tp, rng.randf() * TAU, 1.0)
+			_add_col(tp, 0.4, cells)
+			tall.append([tp, Models.meshes(tn2), 0.0, tn2])
+	elif theme == 9:
+		var p := o + Vector2(rng.randf_range(3, 13), rng.randf_range(3, 13))
+		var w := rng.randf_range(1.6, 2.4)
+		_place(root, ROCKS[rng.randi() % ROCKS.size()], p, rng.randf() * TAU, w, true, true)
+		_add_col(p, 0.42 * w, cells)
+	# piedritas y arbustos bajos decorativos (sin choque)
+	for i in range(rng.randi_range(1, 3)):
+		var p := o + Vector2(rng.randf() * CHUNK, rng.randf() * CHUNK)
+		if safe and p.length() < 5.0:
+			continue
+		if rng.randf() < 0.5:
+			_place(root, BUSHES[rng.randi() % BUSHES.size()], p, rng.randf() * TAU, rng.randf_range(0.7, 1.1), true, true)
+		else:
+			_place(root, ROCKS[rng.randi() % ROCKS.size()], p, rng.randf() * TAU, rng.randf_range(0.35, 0.6), false, true)
 	# detalles pequeños
-	for i in range(rng.randi_range(1, 4)):
+	for i in range(rng.randi_range(0, 2)):
 		var p := o + Vector2(rng.randf() * CHUNK, rng.randf() * CHUNK)
 		if safe and p.length() < 4.0:
 			continue
