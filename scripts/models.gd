@@ -16,6 +16,7 @@ var _mats := {}
 var flash_mat: StandardMaterial3D
 var freeze_mat: StandardMaterial3D
 var glow_mat: StandardMaterial3D
+var boss_flash_mat: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -26,6 +27,8 @@ func _ready() -> void:
 	flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	freeze_mat = flash_mat.duplicate()
 	freeze_mat.albedo_color = Color(0.2, 0.5, 1.0, 0.32)
+	boss_flash_mat = flash_mat.duplicate()
+	boss_flash_mat.albedo_color = Color(1, 0.85, 0.8, 0.18)
 	glow_mat = flash_mat.duplicate()
 	glow_mat.albedo_color = Color(1.0, 0.45, 0.1, 0.35)
 

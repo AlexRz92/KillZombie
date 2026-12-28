@@ -61,7 +61,7 @@ jobs:
           for h in knight barbarian mage; do
             mkdir -p shots/$h
             SHOT_HERO=$h SHOT_DIR=$(pwd)/shots/$h timeout 400 xvfb-run -a -s "-screen 0 540x960x24" \
-              ./godot --rendering-driver vulkan --audio-driver Dummy --resolution 540x960 res://test/shots.tscn 2>&1 | grep -vE "^Class|TextServer" | tail -15 || true
+              ./godot --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 540x960 res://test/shots.tscn 2>&1 | grep -vE "^Class|TextServer" | tail -15 || true
           done
           ls -laR shots
       - uses: actions/upload-artifact@v4

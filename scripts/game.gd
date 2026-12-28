@@ -752,7 +752,8 @@ func _orbit(lv: int) -> void:
 	var n := 2 + int(lv >= 2) + int(lv >= 4) + (2 if lv >= 5 else 0)
 	while orbit_nodes.size() < n:
 		var s := Models.prop("weapons/sword_A.gltf", false)
-		var gl := fx.billboard("fx_glow", Vector3.ZERO, 1.8, Color(1.0, 0.5, 0.1, 0.7))
+		s.scale = Vector3.ONE * 1.5
+		var gl := fx.billboard("fx_glow", Vector3.ZERO, 1.6, Color(1.0, 0.5, 0.1, 0.8))
 		gl.reparent(s, false)
 		gl.position = Vector3(0, 0.5, 0)
 		Models.set_overlay(Models.meshes(s), Models.glow_mat)
@@ -765,8 +766,8 @@ func _orbit(lv: int) -> void:
 		var a := orbit_ang * spd + TAU * i / n
 		var p := pos + Vector2.RIGHT.rotated(a) * rad
 		var node: Node3D = orbit_nodes[i]
-		node.position = Vector3(p.x, 1.0, p.y)
-		node.basis = Basis(Vector3.UP, -a) * Basis(Vector3.FORWARD, -PI / 2.0)
+		node.position = Vector3(p.x, 1.2, p.y)
+		node.basis = (Basis(Vector3.UP, -a) * Basis(Vector3.FORWARD, -PI / 2.0)).scaled(Vector3.ONE * 1.5)
 		for z in enemies:
 			if z.dead:
 				continue
@@ -850,8 +851,8 @@ func _do_meteor(lv: int) -> bool:
 		if t == null:
 			break
 		var target: Vector2 = t.pos + Vector2(randf_range(-0.8, 0.8), randf_range(-0.8, 0.8))
-		var ball := _orb_mesh(Color(1.0, 0.45, 0.1), 0.7)
-		var gl := fx.billboard("fx_glow", Vector3.ZERO, 3.5, Color(1.0, 0.5, 0.1, 0.9))
+		var ball := _orb_mesh(Color(1.0, 0.45, 0.1), 0.45)
+		var gl := fx.billboard("fx_glow", Vector3.ZERO, 3.0, Color(1.0, 0.55, 0.15, 1.0))
 		gl.reparent(ball, false)
 		add_child(ball)
 		var w := fx.warn(target, rad, 0.65 + 0.18 * i)
@@ -910,8 +911,8 @@ func _hit(z: Dictionary, dmg: float, knock: Vector2, can_crit := true) -> void:
 	z.hp -= dmg
 	z.kb += knock * (0.12 if z.boss else 1.0)
 	if z.flash <= 0.0:
-		Models.set_overlay(z.c.meshes, Models.flash_mat)
-	z.flash = 0.09
+		Models.set_overlay(z.c.meshes, Models.boss_flash_mat if z.boss else Models.flash_mat)
+	z.flash = 0.06 if z.boss else 0.09
 	var hpos := Vector3(z.pos.x + randf_range(-0.3, 0.3), 2.6 if not z.boss else 5.0, z.pos.y)
 	if is_crit:
 		fx.number(hpos, str(int(dmg)) + "!", Color("#ffae2a"), 1.35)
@@ -1116,7 +1117,7 @@ func _update_pickups(delta: float) -> void:
 			p.vac = true
 			p.pos = p.pos.move_toward(pos, (10.0 + maxf(0.0, mr - d) * 6.0) * delta)
 		p.node.position = Vector3(p.pos.x, 0.7 + bob, p.pos.y)
-		p.node.rotation.y = time * 2.5 + p.ph
+		p.node.rotation = Vector3(0.45 if p.k == "gem" else 0.0, time * 2.5 + p.ph, 0.0)
 		if d < 0.8:
 			p["got"] = true
 			match p.k:
