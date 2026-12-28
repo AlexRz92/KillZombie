@@ -51,19 +51,29 @@ func _process(_d: float) -> void:
 				_shot("3_partida")
 			if wait == 260:
 				_shot("4_partida")
+				cur.hold_levelup = true
 				cur.xp = cur.xp_next
 			if wait == 300:
 				_shot("5_nivel")
+				cur.hold_levelup = false
 				cur._pick(cur.choices[0])
-				cur.time = 119.5
+				cur.time = 119.9
+			if wait == 312 and cur.boss != null:
+				cur.boss.pos = cur.pos + Vector2(60, -200)
 			if wait == 420:
 				_shot("6_jefe")
-				cur.time = 239.5
-				cur.boss.hp = 1.0
+				if cur.boss != null: cur._hit(cur.boss, 1e9, Vector2.ZERO, false)
+			if wait == 425:
+				cur.time = 239.9
+			if wait == 432 and cur.boss != null:
+				cur.boss.pos = cur.pos + Vector2(-40, -220)
 			if wait == 560:
 				_shot("7_jefe2")
-				cur.boss.hp = 1.0
-				cur.time = 359.5
+				if cur.boss != null: cur._hit(cur.boss, 1e9, Vector2.ZERO, false)
+			if wait == 565:
+				cur.time = 359.9
+			if wait == 572 and cur.boss != null:
+				cur.boss.pos = cur.pos + Vector2(40, -230)
 			if wait == 700:
 				_shot("8_jefe3")
 				cur._end(false)
