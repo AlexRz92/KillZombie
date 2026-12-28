@@ -4,10 +4,10 @@ Juego 3D para Android hecho con Godot 4.3 (renderizador Mobile/Vulkan, con respa
 Sobrevive a hordas de zombis y esqueletos vistos desde arriba, sube de nivel, elige poderes y vence jefes.
 
 ## Contenido
-- **5 héroes** con ataque propio: Caballero (espada y escudo), Bárbaro (hacha giratoria), Pícaro (dos dagas), Maga (orbes mágicos) y Arquera (flechas que atraviesan). Se desbloquean con oro.
+- **Un héroe con ascenso**: empieza como Aventurero y elige una rama: Guerrero (espada y escudo), Bárbaro (hacha giratoria), Dagas, Mago (orbes mágicos) o Arquero (flechas que atraviesan). Cada rama tiene sus estadísticas y sube hasta rango 5.
 - **Enemigos**: zombis (4 aspectos), corredores, esqueletos, guerreros esqueleto, magos esqueleto y zombis bomba.
 - **Jefes** a los 2, 4 y 6 minutos: Rey Zombi (golpe de onda), Nigromante (invoca esqueletos y dispara), Gólem de Huesos (embestida).
-- **8 poderes** y **7 pasivas**, equipo permanente con 4 rarezas, cofres, mejora y venta.
+- **8 poderes** y **7 pasivas**, equipo permanente con 4 rarezas, cofres (de 1 o de 5, con un poco más de suerte al comprar 5), mejora y venta.
 - Mundo infinito con bosques, cementerios, rocas y pasto; luces, sombras, brillo y partículas.
 
 ## Arte

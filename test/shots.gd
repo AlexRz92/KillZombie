@@ -12,8 +12,8 @@ func _ready() -> void:
 		dir = "user://shots"
 	DirAccess.make_dir_recursive_absolute(dir)
 	Save.gold = 1234
-	Save.heroes = ["knight", "barbarian", "mage"]
-	Save.hero = OS.get_environment("SHOT_HERO") if OS.get_environment("SHOT_HERO") != "" else "knight"
+	Save.cls = OS.get_environment("SHOT_HERO") if OS.get_environment("SHOT_HERO") != "" else "knight"
+	Save.ranks = {Save.cls: 2}
 	Save.items = [{"type": "espada", "r": 2, "lvl": 7}, {"type": "casco", "r": 1, "lvl": 3}, {"type": "armadura", "r": 3, "lvl": 5},
 		{"type": "guantes", "r": 0, "lvl": 2}, {"type": "botas", "r": 1, "lvl": 4}, {"type": "anillo", "r": 2, "lvl": 1},
 		{"type": "martillo", "r": 3, "lvl": 1}, {"type": "lanza", "r": 1, "lvl": 2}, {"type": "casco", "r": 0, "lvl": 1}]
@@ -99,6 +99,13 @@ func _process(_d: float) -> void:
 				cur._show_item(6)
 			if wait == 70:
 				_shot("2_objeto")
+				cur._show_ascension("mage")
+			if wait == 100:
+				_shot("2b_ascenso")
+				Save.gold = 3000
+				cur._buy_chest(5)
+			if wait == 190:
+				_shot("2c_cofres")
 				step = 1
 				_load("res://test/shot_game.tscn")
 		1:

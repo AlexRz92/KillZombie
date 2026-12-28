@@ -62,31 +62,62 @@ const SKILLS := {
 		"desc": ["+7% probabilidad de crítico"]},
 }
 
-# ------------------------------------------------------------------ HEROES (3D)
+# ------------------------------------------------------------------ HEROE Y RAMAS DE ASCENSO (3D)
+# Hay un solo heroe: empieza como "novato" y asciende a una de las ramas de CLASS_ORDER.
+# bonus = estadisticas al ascender (rango 1). growth = lo que suma cada rango extra.
 # style.type: melee (arco de corte) o ranged (proyectil). Unidades del mundo: el heroe mide ~2.5
+const BASE_STATS := {"atk": 10.0, "hp": 100.0, "def": 0.0, "crit": 0.05, "spd": 0.0, "cdr": 0.0, "atkp": 0.0}
+const NOVICE := "novato"
+const ASCEND_COST := 500     # primer ascenso
+const CHANGE_COST := 1000    # cambiar de rama (cada rama conserva su rango)
+const MAX_RANK := 5
+const RANK_COST := 400       # se multiplica por el rango actual
+
 const HEROES := {
-	"knight": {"name": "Caballero", "model": "Knight", "cost": 0, "color": Color("#4a8fe0"),
+	"novato": {"name": "Aventurero", "model": "Knight", "color": Color("#9aa6b8"),
+		"hide": ["Helmet", "HelmetVisor", "Cape"], "weapon_r": "items/sword_1handed.gltf",
+		"bonus": {"hp": 15.0}, "growth": {}, "desc": "Sin rama todavía. ¡Asciende!",
+		"style": {"type": "melee", "arc": 130.0, "range": 3.2, "cd": 0.85, "kb": 6.0, "mult": 0.95, "anim": "Melee_1H_Attack_Slice_Horizontal", "fx": Color(1, 1, 1)}},
+	"knight": {"name": "Guerrero", "model": "Knight", "color": Color("#4a8fe0"),
 		"weapon_r": "items/sword_1handed.gltf", "weapon_l": "items/shield_badge_color.gltf",
-		"bonus": {"hp": 30.0, "def": 2.0}, "desc": "Espada y escudo. Resistente.",
+		"bonus": {"hp": 60.0, "def": 5.0, "atk": 2.0}, "growth": {"hp": 20.0, "def": 1.5, "atk": 1.0},
+		"desc": "Espada y escudo. El más resistente en defensa.",
 		"style": {"type": "melee", "arc": 150.0, "range": 3.4, "cd": 0.8, "kb": 7.0, "mult": 1.0, "anim": "Melee_1H_Attack_Slice_Horizontal", "fx": Color(1, 1, 1)}},
-	"barbarian": {"name": "Bárbaro", "model": "Barbarian", "cost": 600, "color": Color("#e0703a"),
+	"barbarian": {"name": "Bárbaro", "model": "Barbarian", "color": Color("#e0703a"),
 		"weapon_r": "items/axe_2handed.gltf",
-		"bonus": {"hp": 60.0}, "desc": "Hacha gigante. Golpe giratorio.",
+		"bonus": {"hp": 100.0, "atkp": 0.12}, "growth": {"hp": 30.0, "atkp": 0.04},
+		"desc": "Hacha gigante, golpe giratorio. Mucha vida.",
 		"style": {"type": "melee", "arc": 360.0, "range": 3.3, "cd": 1.15, "kb": 10.0, "mult": 1.4, "anim": "Melee_2H_Attack_Spin", "fx": Color(1.0, 0.7, 0.4)}},
-	"rogue": {"name": "Pícaro", "model": "Rogue", "cost": 900, "color": Color("#4ac25a"),
+	"rogue": {"name": "Dagas", "model": "Rogue", "color": Color("#4ac25a"),
 		"weapon_r": "items/dagger.gltf", "weapon_l": "items/dagger.gltf",
-		"bonus": {"spd": 0.12, "crit": 0.08}, "desc": "Dos dagas. Muy rápido.",
+		"bonus": {"spd": 0.15, "crit": 0.12, "atk": 1.0}, "growth": {"spd": 0.02, "crit": 0.03, "atk": 1.0},
+		"desc": "Dos dagas. Velocidad y críticos.",
 		"style": {"type": "melee", "arc": 110.0, "range": 2.9, "cd": 0.42, "kb": 4.0, "mult": 0.72, "anim": "Melee_Dualwield_Attack_Slice", "fx": Color(0.7, 1.0, 0.7)}},
-	"mage": {"name": "Maga", "model": "Mage", "cost": 1200, "color": Color("#b05ae0"),
+	"mage": {"name": "Mago", "model": "Mage", "color": Color("#b05ae0"),
 		"weapon_r": "items/staff.gltf",
-		"bonus": {"atkp": 0.12}, "desc": "Lanza orbes mágicos a distancia.",
+		"bonus": {"atkp": 0.30, "cdr": 0.10}, "growth": {"atkp": 0.08, "cdr": 0.02},
+		"desc": "Orbes mágicos a distancia. Gran daño.",
 		"style": {"type": "ranged", "proj": "orb", "range": 11.0, "cd": 0.7, "speed": 13.0, "pierce": 1, "mult": 1.15, "anim": "Ranged_Magic_Shoot", "fx": Color(0.8, 0.5, 1.0)}},
-	"ranger": {"name": "Arquera", "model": "Ranger", "cost": 1500, "color": Color("#e0c03a"),
+	"ranger": {"name": "Arquero", "model": "Ranger", "color": Color("#e0c03a"),
 		"weapon_l": "items/bow_withString.gltf",
-		"bonus": {"crit": 0.1}, "desc": "Flechas que atraviesan zombis.",
+		"bonus": {"crit": 0.18, "atk": 2.0, "spd": 0.05}, "growth": {"crit": 0.03, "atk": 2.0},
+		"desc": "Flechas a distancia que atraviesan zombis.",
 		"style": {"type": "ranged", "proj": "arrow", "range": 13.0, "cd": 0.6, "speed": 22.0, "pierce": 3, "mult": 0.9, "anim": "Ranged_Bow_Release", "fx": Color(1.0, 0.95, 0.6)}},
 }
-const HERO_ORDER := ["knight", "barbarian", "rogue", "mage", "ranger"]
+const CLASS_ORDER := ["knight", "barbarian", "rogue", "mage", "ranger"]
+
+# ------------------------------------------------------------------ COFRES
+const CHEST_COST := 300
+const CHEST_PACK := 5
+const CHEST_LUCK := 0.04
+const CHEST_PACK_LUCK := 0.08   # comprando x5: algo mas de epicos y legendarios
+
+
+## Definicion del modelo 3D del heroe para Models.character().
+static func hero_model(id: String) -> Dictionary:
+	var h: Dictionary = HEROES[id]
+	return {"model": h.model, "hide": h.get("hide", []), "weapon_r": h.get("weapon_r", ""), "weapon_l": h.get("weapon_l", "")}
+
 
 # modelos de enemigos
 const MODELS := {
