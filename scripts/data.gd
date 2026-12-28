@@ -15,12 +15,9 @@ const SLOT_NAMES := {"arma": "Arma", "casco": "Casco", "armadura": "Armadura", "
 
 # stats: atk, hp, def, crit (prob.), spd (multiplicador extra), cdr (reduccion enfriamiento), atkp (% ataque)
 const ITEMS := {
-	"espada": {"slot": "arma", "name": "Espada", "icon": "i_sword", "held": "w_sword", "stats": {"atk": 10.0},
-		"desc": "Corte en arco equilibrado"},
-	"martillo": {"slot": "arma", "name": "Martillo", "icon": "i_hammer", "held": "w_hammer", "stats": {"atk": 14.0},
-		"desc": "Golpe circular lento que empuja"},
-	"lanza": {"slot": "arma", "name": "Lanza", "icon": "i_spear", "held": "w_spear", "stats": {"atk": 9.0},
-		"desc": "Estocada rápida de largo alcance"},
+	"espada": {"slot": "arma", "name": "Espada", "icon": "i_sword", "stats": {"atk": 10.0, "crit": 0.02}},
+	"martillo": {"slot": "arma", "name": "Martillo", "icon": "i_hammer", "stats": {"atk": 13.0}},
+	"lanza": {"slot": "arma", "name": "Lanza", "icon": "i_spear", "stats": {"atk": 9.0, "spd": 0.04}},
 	"casco": {"slot": "casco", "name": "Casco", "icon": "i_helmet", "stats": {"hp": 30.0, "def": 1.0}},
 	"armadura": {"slot": "armadura", "name": "Armadura", "icon": "i_armor", "stats": {"hp": 55.0, "def": 2.0}},
 	"guantes": {"slot": "guantes", "name": "Guantes", "icon": "i_gloves", "stats": {"atk": 4.0, "crit": 0.03}},
@@ -29,13 +26,6 @@ const ITEMS := {
 }
 
 const STAT_NAMES := {"atk": "Ataque", "hp": "Vida", "def": "Defensa", "crit": "Crítico", "spd": "Velocidad", "cdr": "Enfriamiento", "atkp": "Ataque %"}
-
-# Estilos del arma principal: angulo del arco (grados), alcance, enfriamiento, empuje
-const WEAPON_STYLE := {
-	"espada": {"arc": 130.0, "range": 92.0, "cd": 0.85, "kb": 220.0, "mult": 1.0},
-	"martillo": {"arc": 360.0, "range": 82.0, "cd": 1.25, "kb": 380.0, "mult": 1.35},
-	"lanza": {"arc": 45.0, "range": 140.0, "cd": 0.6, "kb": 150.0, "mult": 0.9},
-}
 
 const MAX_SKILL := 5
 
@@ -72,18 +62,70 @@ const SKILLS := {
 		"desc": ["+7% probabilidad de crítico"]},
 }
 
+# ------------------------------------------------------------------ HEROES (3D)
+# style.type: melee (arco de corte) o ranged (proyectil). Unidades del mundo: el heroe mide ~2.5
+const HEROES := {
+	"knight": {"name": "Caballero", "model": "Knight", "cost": 0, "color": Color("#4a8fe0"),
+		"weapon_r": "items/sword_1handed.gltf", "weapon_l": "items/shield_badge_color.gltf",
+		"bonus": {"hp": 30.0, "def": 2.0}, "desc": "Espada y escudo. Resistente.",
+		"style": {"type": "melee", "arc": 150.0, "range": 3.4, "cd": 0.8, "kb": 7.0, "mult": 1.0, "anim": "Melee_1H_Attack_Slice_Horizontal", "fx": Color(1, 1, 1)}},
+	"barbarian": {"name": "Bárbaro", "model": "Barbarian", "cost": 600, "color": Color("#e0703a"),
+		"weapon_r": "items/axe_2handed.gltf",
+		"bonus": {"hp": 60.0}, "desc": "Hacha gigante. Golpe giratorio.",
+		"style": {"type": "melee", "arc": 360.0, "range": 3.3, "cd": 1.15, "kb": 10.0, "mult": 1.4, "anim": "Melee_2H_Attack_Spin", "fx": Color(1.0, 0.7, 0.4)}},
+	"rogue": {"name": "Pícaro", "model": "Rogue", "cost": 900, "color": Color("#4ac25a"),
+		"weapon_r": "items/dagger.gltf", "weapon_l": "items/dagger.gltf",
+		"bonus": {"spd": 0.12, "crit": 0.08}, "desc": "Dos dagas. Muy rápido.",
+		"style": {"type": "melee", "arc": 110.0, "range": 2.9, "cd": 0.42, "kb": 4.0, "mult": 0.72, "anim": "Melee_Dualwield_Attack_Slice", "fx": Color(0.7, 1.0, 0.7)}},
+	"mage": {"name": "Maga", "model": "Mage", "cost": 1200, "color": Color("#b05ae0"),
+		"weapon_r": "items/staff.gltf",
+		"bonus": {"atkp": 0.12}, "desc": "Lanza orbes mágicos a distancia.",
+		"style": {"type": "ranged", "proj": "orb", "range": 11.0, "cd": 0.7, "speed": 13.0, "pierce": 1, "mult": 1.15, "anim": "Ranged_Magic_Shoot", "fx": Color(0.8, 0.5, 1.0)}},
+	"ranger": {"name": "Arquera", "model": "Ranger", "cost": 1500, "color": Color("#e0c03a"),
+		"weapon_l": "items/bow_withString.gltf",
+		"bonus": {"crit": 0.1}, "desc": "Flechas que atraviesan zombis.",
+		"style": {"type": "ranged", "proj": "arrow", "range": 13.0, "cd": 0.6, "speed": 22.0, "pierce": 3, "mult": 0.9, "anim": "Ranged_Bow_Release", "fx": Color(1.0, 0.95, 0.6)}},
+}
+const HERO_ORDER := ["knight", "barbarian", "rogue", "mage", "ranger"]
+
+# modelos de enemigos
+const MODELS := {
+	"zA": {"model": "Barbarian", "tex": "zombie_barbarian", "hide": ["BearHat"]},
+	"zB": {"model": "Engineer", "tex": "zombie_engineer", "hide": ["Backpack"]},
+	"zC": {"model": "Druid", "tex": "zombie_druid", "hide": ["Backpack"]},
+	"zD": {"model": "Knight", "tex": "zombie_knight", "hide": ["HelmetVisor", "Cape"]},
+	"zRun": {"model": "Rogue", "tex": "zombie_rogue", "hide": []},
+	"skel": {"model": "Skeleton_Minion", "weapon_r": "skel/Skeleton_Blade.gltf"},
+	"warrior": {"model": "Skeleton_Warrior", "scale": 1.35, "weapon_r": "skel/Skeleton_Axe.gltf", "weapon_l": "skel/Skeleton_Shield_Small_A.gltf"},
+	"smage": {"model": "Skeleton_Mage", "weapon_r": "skel/Skeleton_Staff.gltf"},
+	"bomber": {"model": "Engineer", "tex": "zombie_bomber", "scale": 1.2, "hide": []},
+	"king": {"model": "Barbarian_Large", "rig": "L", "tex": "zombie_king", "scale": 1.05, "weapon_r": "skel/Skeleton_Mace_Large.gltf"},
+	"necro": {"model": "Necromancer", "scale": 1.9, "weapon_r": "weapons/staff_B.gltf"},
+	"golem": {"model": "Skeleton_Golem", "rig": "L", "scale": 1.05, "weapon_r": "skel/Skeleton_Golem_Axe.gltf"},
+}
+
 const ENEMIES := {
-	"normal": {"tex": "z_normal", "hp": 20.0, "speed": 58.0, "r": 16.0, "dmg": 8.0, "xp": 1, "scale": 0.5},
-	"runner": {"tex": "z_runner", "hp": 12.0, "speed": 105.0, "r": 14.0, "dmg": 6.0, "xp": 1, "scale": 0.48},
-	"brute": {"tex": "z_brute", "hp": 110.0, "speed": 40.0, "r": 26.0, "dmg": 16.0, "xp": 5, "scale": 0.6},
-	"spitter": {"tex": "z_spitter", "hp": 26.0, "speed": 50.0, "r": 16.0, "dmg": 7.0, "xp": 3, "scale": 0.5},
-	"bomber": {"tex": "z_bomber", "hp": 30.0, "speed": 72.0, "r": 18.0, "dmg": 22.0, "xp": 3, "scale": 0.5},
+	"normal": {"models": ["zA", "zB", "zC", "zD"], "hp": 20.0, "speed": 1.7, "r": 0.7, "dmg": 8.0, "xp": 1,
+		"walk": "Skeletons_Walking", "wspeed": 1.0, "attack": "Melee_Unarmed_Attack_Punch_A"},
+	"runner": {"models": ["zRun"], "hp": 12.0, "speed": 3.4, "r": 0.6, "dmg": 6.0, "xp": 1,
+		"walk": "Running_A", "wspeed": 1.0, "attack": "Melee_Unarmed_Attack_Punch_A"},
+	"skeleton": {"models": ["skel"], "hp": 16.0, "speed": 2.5, "r": 0.65, "dmg": 7.0, "xp": 2,
+		"walk": "Running_B", "wspeed": 0.9, "attack": "Melee_1H_Attack_Chop"},
+	"brute": {"models": ["warrior"], "hp": 110.0, "speed": 1.25, "r": 1.0, "dmg": 16.0, "xp": 5,
+		"walk": "Walking_A", "wspeed": 0.8, "attack": "Melee_1H_Attack_Chop"},
+	"spitter": {"models": ["smage"], "hp": 26.0, "speed": 1.5, "r": 0.7, "dmg": 7.0, "xp": 3,
+		"walk": "Walking_B", "wspeed": 1.0, "attack": "Ranged_Magic_Shoot"},
+	"bomber": {"models": ["bomber"], "hp": 30.0, "speed": 2.2, "r": 0.8, "dmg": 22.0, "xp": 3,
+		"walk": "Running_A", "wspeed": 0.8, "attack": "Melee_Unarmed_Attack_Punch_A"},
 }
 
 const BOSSES := [
-	{"id": "king", "name": "Rey Zombi", "tex": "boss_king", "hp": 2600.0, "speed": 52.0, "r": 46.0, "dmg": 22.0, "scale": 0.62},
-	{"id": "necro", "name": "Nigromante", "tex": "boss_necro", "hp": 3600.0, "speed": 46.0, "r": 40.0, "dmg": 20.0, "scale": 0.62},
-	{"id": "abom", "name": "Abominación", "tex": "boss_abom", "hp": 5200.0, "speed": 48.0, "r": 52.0, "dmg": 28.0, "scale": 0.64},
+	{"id": "king", "name": "Rey Zombi", "model": "king", "hp": 2600.0, "speed": 1.6, "r": 1.7, "dmg": 22.0,
+		"walk": "Walking_A", "attack": "Melee_2H_Slam"},
+	{"id": "necro", "name": "Nigromante", "model": "necro", "hp": 3600.0, "speed": 1.5, "r": 1.3, "dmg": 20.0,
+		"walk": "Walking_B", "attack": "Ranged_Magic_Summon"},
+	{"id": "golem", "name": "Gólem de Huesos", "model": "golem", "hp": 5200.0, "speed": 1.5, "r": 1.8, "dmg": 28.0,
+		"walk": "Walking_A", "attack": "Melee_2H_Attack"},
 ]
 
 const BOSS_TIMES := [120.0, 240.0, 360.0, 480.0]

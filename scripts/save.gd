@@ -10,6 +10,8 @@ var equipped := {}           # slot -> indice en items (o -1)
 var best_time := 0.0
 var best_kills := 0
 var games := 0
+var hero := "knight"
+var heroes: Array = ["knight"]
 var music_on := true
 var sfx_on := true
 
@@ -42,6 +44,17 @@ func load_game() -> void:
 	if typeof(d) != TYPE_DICTIONARY:
 		return
 	gold = int(d.get("gold", gold))
+	var hs = d.get("heroes", ["knight"])
+	if typeof(hs) == TYPE_ARRAY:
+		heroes = []
+		for h in hs:
+			if Data.HEROES.has(str(h)) and not heroes.has(str(h)):
+				heroes.append(str(h))
+	if not heroes.has("knight"):
+		heroes.append("knight")
+	hero = str(d.get("hero", "knight"))
+	if not heroes.has(hero):
+		hero = "knight"
 	best_time = float(d.get("best_time", 0.0))
 	best_kills = int(d.get("best_kills", 0))
 	games = int(d.get("games", 0))
@@ -73,7 +86,7 @@ func save_game() -> void:
 	if f == null:
 		return
 	f.store_string(JSON.stringify({"gold": gold, "items": items, "equipped": equipped, "best_time": best_time,
-		"best_kills": best_kills, "games": games, "music_on": music_on, "sfx_on": sfx_on}))
+		"best_kills": best_kills, "games": games, "hero": hero, "heroes": heroes, "music_on": music_on, "sfx_on": sfx_on}))
 
 
 func equipped_item(slot: String) -> Variant:
@@ -131,6 +144,9 @@ func upgrade(index: int) -> bool:
 ## Estadisticas del heroe a partir del equipo.
 func hero_stats() -> Dictionary:
 	var st := {"atk": 10.0, "hp": 100.0, "def": 0.0, "crit": 0.05, "spd": 0.0, "cdr": 0.0, "atkp": 0.0}
+	var hb: Dictionary = Data.HEROES[hero].bonus
+	for k in hb.keys():
+		st[k] += hb[k]
 	for s in Data.SLOTS:
 		var it = equipped_item(s)
 		if it == null:
@@ -148,9 +164,15 @@ func power() -> int:
 	return int(st.atk * 8.0 + st.hp * 1.5 + st.def * 20.0 + st.crit * 400.0)
 
 
-func weapon_type() -> String:
-	var it = equipped_item("arma")
-	return it.type if it != null else "espada"
+func unlock_hero(id: String) -> bool:
+	var cost: int = Data.HEROES[id].cost
+	if heroes.has(id) or gold < cost:
+		return false
+	gold -= cost
+	heroes.append(id)
+	hero = id
+	save_game()
+	return true
 
 
 func armor_rarity() -> int:

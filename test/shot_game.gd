@@ -10,13 +10,13 @@ func _ready() -> void:
 	max_hp = 99999.0
 	hp = 99999.0
 	time = 70.0
-	for i in range(70):
-		var kinds := ["normal", "normal", "runner", "brute", "spitter", "bomber"]
-		_spawn(kinds[i % kinds.size()], pos + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(140, 420))
-	for i in range(30):
-		pickups.append({"k": "gem", "pos": pos + Vector2(randf_range(-250, 250), randf_range(-400, 400)), "val": [1, 4, 12][i % 3], "vac": false})
-	pickups.append({"k": "coin", "pos": pos + Vector2(80, 120), "val": 2, "vac": false})
-	pickups.append({"k": "meat", "pos": pos + Vector2(-120, 160), "val": 0, "vac": false})
+	var kinds := ["normal", "normal", "runner", "skeleton", "brute", "spitter", "bomber"]
+	for i in range(45):
+		_spawn(kinds[i % kinds.size()], pos + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(4.0, 12.0))
+	for i in range(25):
+		_pickup("gem", pos + Vector2(randf_range(-7, 7), randf_range(-12, 10)), [1, 4, 12][i % 3])
+	_pickup("coin", pos + Vector2(2, 3), 2)
+	_pickup("meat", pos + Vector2(-3, 4), 0)
 
 
 func _process(delta: float) -> void:
