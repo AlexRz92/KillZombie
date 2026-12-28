@@ -1,17 +1,24 @@
-# Zombie Survivors
+# Kill Zombie
 
-Juego en Godot 4 (vista desde arriba). Sobrevive a hordas de zombis, sube de nivel y elige armas y poderes.
+Juego para Android hecho con Godot 4.3: sobrevive a hordas de zombis vistos desde arriba, sube de nivel,
+elige poderes y vence jefes. Estilo caricatura.
 
-## Como abrirlo
-1. Descarga Godot 4.3 o mas nuevo (version estandar, no .NET): https://godotengine.org/download
-2. Abre Godot, pulsa **Importar**, elige el archivo `project.godot` de esta carpeta.
-3. Pulsa el boton de **Play** (o F5).
+## Contenido
+- **Héroe** con 4 trajes según la rareza de la armadura, arma visible en la mano (espada, martillo o lanza).
+- **Zombis**: normal, corredor, bruto, escupidor (ataca a distancia) y bomba (explota).
+- **Jefes** a los 2, 4 y 6 minutos (luego se repiten más fuertes): Rey Zombi (golpe de onda), Nigromante (invoca y dispara), Abominación (embestida).
+- **8 armas/poderes** (nivel 1 a 5): golpe del arma, kunais, espadas de fuego, rayo, nova de hielo, meteoros, bumerán y aura sagrada.
+- **7 pasivas**: corazón, botas, imán, furia, escudo, reloj y trébol.
+- **Equipo permanente**: 6 espacios (arma, casco, armadura, guantes, botas, anillo), 4 rarezas, mejora con oro, cofres, vender.
+- Gana a los 10 minutos.
 
 ## Controles
-- PC: WASD o flechas.
-- Celular/tactil: arrastra el dedo en la pantalla (joystick).
-- Atacas automaticamente. Al subir de nivel eliges 1 de 3 mejoras (toca o pulsa 1, 2, 3).
+Arrastra el dedo en cualquier parte de la pantalla para moverte (joystick). Atacas solo.
 
-## Armas y poderes (hasta nivel 5)
-Baston, Pistola, Espadas de fuego, Rayo, Nova de hielo, Meteoros.
-Mejoras: velocidad, vida, iman de gemas, daño, pocion.
+## APK
+Cada cambio subido a GitHub genera el APK en la pestaña **Actions** → la última ejecución → **Artifacts** → `KillZombie-apk`.
+La misma ejecución genera `capturas` con imágenes del juego.
+
+## Arte y sonido
+Todo el arte y los sonidos se generan con los scripts de `tools/` (Python + Pillow):
+`python3 tools/gen_chars.py && python3 tools/gen_items.py && python3 tools/gen_sfx.py`

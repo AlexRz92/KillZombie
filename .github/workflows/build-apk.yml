@@ -2,7 +2,6 @@ name: Construir APK
 
 on:
   push:
-    branches: [main]
   workflow_dispatch:
 
 env:
@@ -39,3 +38,28 @@ jobs:
         with:
           name: KillZombie-apk
           path: build/KillZombie.apk
+
+  capturas:
+    name: Capturas de pantalla
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar pantalla virtual
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri > /dev/null
+      - name: Descargar Godot
+        run: |
+          wget -q https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q Godot_v4.3-stable_linux.x86_64.zip
+          mv Godot_v4.3-stable_linux.x86_64 godot
+      - name: Importar y capturar
+        run: |
+          ./godot --headless --editor --quit || true
+          ./godot --headless --editor --quit || true
+          mkdir -p shots
+          SHOT_DIR=$(pwd)/shots LIBGL_ALWAYS_SOFTWARE=1 timeout 300 xvfb-run -a -s "-screen 0 540x960x24" \
+            ./godot --rendering-driver opengl3 --audio-driver Dummy --resolution 540x960 res://test/shots.tscn
+          ls -la shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: capturas
+          path: shots
