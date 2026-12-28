@@ -322,7 +322,7 @@ func _build_stage() -> void:
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#c8d0ff")
-	env.ambient_light_energy = 0.45
+	env.ambient_light_energy = 0.6
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = false
 	var we := WorldEnvironment.new()
@@ -330,7 +330,7 @@ func _build_stage() -> void:
 	stage.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-40, 35, 0)
-	sun.light_energy = 1.2
+	sun.light_energy = 1.0
 	sun.shadow_enabled = true
 	stage.add_child(sun)
 	var back := OmniLight3D.new()
@@ -347,8 +347,7 @@ func _build_stage() -> void:
 	cm.height = 0.35
 	cm.radial_segments = 32
 	var dm := StandardMaterial3D.new()
-	dm.albedo_color = Color("#6cc24a")
-	dm.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	dm.albedo_color = Color("#4e9a38")
 	dm.rim_enabled = true
 	cm.material = dm
 	disc.mesh = cm

@@ -10,7 +10,7 @@ const FxScript = preload("res://scripts/fx.gd")
 const MAX_ENEMIES := 90
 const MAX_GEMS := 160
 const CELL := 2.0
-const CAM_OFFSET := Vector3(0, 15.5, 10.0)
+const CAM_OFFSET := Vector3(0, 13.5, 12.0)
 
 var state := "play"   # play, levelup, pause, end
 var time := 0.0
@@ -101,7 +101,7 @@ func _ready() -> void:
 	add_child(fx)
 	cam = Camera3D.new()
 	cam.keep_aspect = Camera3D.KEEP_WIDTH
-	cam.fov = 42.0
+	cam.fov = 40.0
 	cam.near = 1.0
 	cam.far = 90.0
 	add_child(cam)
@@ -235,7 +235,7 @@ func _process(delta: float) -> void:
 			_end(true)
 		_update_hud()
 	_update_dying(delta)
-	world.update(pos)
+	world.update(pos, delta)
 	shake = maxf(0.0, shake - delta * 2.2)
 	var target := Vector3(pos.x, 0, pos.y) + CAM_OFFSET
 	cam.position = cam.position.lerp(target, minf(1.0, delta * 8.0))
@@ -989,10 +989,10 @@ func _gem_mesh(val: int) -> Mesh:
 		m.albedo_color = col
 		m.emission_enabled = true
 		m.emission = col
-		m.emission_energy_multiplier = 1.4
-		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		m.emission_energy_multiplier = 0.45
+		m.roughness = 0.3
 		m.rim_enabled = true
-		m.rim = 1.0
+		m.rim = 0.6
 		sm.material = m
 		_mesh_cache[key] = sm
 	return _mesh_cache[key]

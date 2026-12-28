@@ -21,13 +21,13 @@ var glow_mat: StandardMaterial3D
 func _ready() -> void:
 	flash_mat = StandardMaterial3D.new()
 	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	flash_mat.albedo_color = Color(1, 1, 1, 0.75)
+	flash_mat.albedo_color = Color(1, 1, 1, 0.5)
 	flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	freeze_mat = flash_mat.duplicate()
-	freeze_mat.albedo_color = Color(0.25, 0.6, 1.0, 0.55)
+	freeze_mat.albedo_color = Color(0.2, 0.5, 1.0, 0.32)
 	glow_mat = flash_mat.duplicate()
-	glow_mat.albedo_color = Color(1.0, 0.45, 0.1, 0.5)
+	glow_mat.albedo_color = Color(1.0, 0.45, 0.1, 0.35)
 
 
 func scene(path: String) -> PackedScene:
@@ -67,14 +67,12 @@ func toon(base: Material, tex_override: Texture2D = null, tint := Color.WHITE) -
 	if tex_override:
 		m.albedo_texture = tex_override
 	m.albedo_color = tint
-	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	m.specular_mode = BaseMaterial3D.SPECULAR_TOON
-	m.roughness = 0.75
+	m.roughness = 0.85
 	m.metallic = 0.0
-	m.metallic_specular = 0.3
+	m.metallic_specular = 0.25
 	m.rim_enabled = true
-	m.rim = 0.18
-	m.rim_tint = 0.35
+	m.rim = 0.12
+	m.rim_tint = 0.5
 	_mats[key] = m
 	return m
 

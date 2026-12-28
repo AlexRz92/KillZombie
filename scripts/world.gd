@@ -21,6 +21,7 @@ var ground: MeshInstance3D
 var grass_meshes: Array = []
 var glow_tex: Texture2D
 var center := Vector2i(99999, 99999)
+var tall: Array = []     # [Vector2, [GeometryInstance3D], transparencia actual]
 
 
 func _ready() -> void:
@@ -40,7 +41,7 @@ func _setup_env() -> void:
 	env.background_color = Color("#9fc6e8")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#b8c8ff")
-	env.ambient_light_energy = 0.42
+	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.0
 	env.glow_enabled = true
@@ -59,7 +60,7 @@ func _setup_env() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-58, 38, 0)
 	sun.light_color = Color("#fff0d8")
-	sun.light_energy = 1.45
+	sun.light_energy = 1.15
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.04
 	sun.shadow_blur = 1.2
@@ -72,13 +73,13 @@ func _setup_ground() -> void:
 	var sh := Shader.new()
 	sh.code = """
 shader_type spatial;
-render_mode diffuse_toon, specular_disabled;
+render_mode specular_disabled;
 uniform sampler2D noise_big : repeat_enable, filter_linear_mipmap;
 uniform sampler2D noise_small : repeat_enable, filter_linear_mipmap;
-uniform vec3 grass_a : source_color = vec3(0.36, 0.66, 0.25);
-uniform vec3 grass_b : source_color = vec3(0.27, 0.53, 0.20);
-uniform vec3 grass_c : source_color = vec3(0.45, 0.72, 0.28);
-uniform vec3 dirt : source_color = vec3(0.62, 0.50, 0.33);
+uniform vec3 grass_a : source_color = vec3(0.40, 0.70, 0.27);
+uniform vec3 grass_b : source_color = vec3(0.30, 0.58, 0.22);
+uniform vec3 grass_c : source_color = vec3(0.50, 0.76, 0.30);
+uniform vec3 dirt : source_color = vec3(0.66, 0.53, 0.36);
 varying vec3 wpos;
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -125,8 +126,18 @@ func _hash(x: int, y: int, s: int = 0) -> int:
 	return (h ^ (h >> 16)) & 0x7fffffff
 
 
-func update(player: Vector2) -> void:
+func update(player: Vector2, delta := 0.016) -> void:
 	ground.position = Vector3(round(player.x), 0, round(player.y))
+	# arboles entre la camara y el heroe se vuelven transparentes
+	for t in tall:
+		if not is_instance_valid(t[3]) or not t[3].is_inside_tree():
+			continue
+		var d: Vector2 = t[0] - player
+		var target := 0.7 if (absf(d.x) < 4.0 and d.y > -1.5 and d.y < 8.0) else 0.0
+		if absf(t[2] - target) > 0.01:
+			t[2] = move_toward(t[2], target, delta * 3.0)
+			for mi in t[1]:
+				mi.transparency = t[2]
 	var c := Vector2i(int(floor(player.x / CHUNK)), int(floor(player.y / CHUNK)))
 	if c == center:
 		return
@@ -138,6 +149,7 @@ func update(player: Vector2) -> void:
 			keep[k] = true
 			if not chunks.has(k):
 				chunks[k] = _build_chunk(k)
+	tall = tall.filter(func(t): return is_instance_valid(t[3]))
 	for k in chunks.keys():
 		if not keep.has(k):
 			chunks[k].node.queue_free()
@@ -177,13 +189,14 @@ func _build_chunk(k: Vector2i) -> Dictionary:
 	rng.seed = _hash(k.x, k.y, 1)
 	var theme := rng.randi() % 5   # 0-2 bosque, 3 cementerio, 4 claro con rocas
 	# arboles
-	var ntrees := 0 if safe else (rng.randi_range(3, 6) if theme < 3 else rng.randi_range(1, 2))
+	var ntrees := 0 if safe else (rng.randi_range(2, 4) if theme < 3 else rng.randi_range(1, 2))
 	for i in range(ntrees):
 		var p := o + Vector2(rng.randf() * CHUNK, rng.randf() * CHUNK)
 		var lst: Array = TREES if theme < 3 else DEAD_TREES
-		var sc := rng.randf_range(0.95, 1.35)
-		_place(root, lst[rng.randi() % lst.size()], p, rng.randf() * TAU, sc)
+		var sc := rng.randf_range(0.95, 1.3)
+		var tn := _place(root, lst[rng.randi() % lst.size()], p, rng.randf() * TAU, sc)
 		_add_col(p, 0.55 * sc, cells)
+		tall.append([p, Models.meshes(tn), 0.0, tn])
 	# arbustos y rocas
 	for i in range(rng.randi_range(2, 5)):
 		var p := o + Vector2(rng.randf() * CHUNK, rng.randf() * CHUNK)

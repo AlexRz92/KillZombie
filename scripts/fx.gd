@@ -175,7 +175,7 @@ func burst(pos: Vector3, color: Color, amount := 12, speed := 3.0, size := 0.6, 
 	curve.add_point(Vector2(1, 0.0))
 	p.scale_amount_curve = curve
 	var grad := Gradient.new()
-	grad.set_color(0, Color(color, 1.0))
+	grad.set_color(0, color)
 	grad.set_color(1, Color(color, 0.0))
 	p.color_ramp = grad
 	var qm := QuadMesh.new()
@@ -191,8 +191,8 @@ func burst(pos: Vector3, color: Color, amount := 12, speed := 3.0, size := 0.6, 
 
 
 func death(pos: Vector2, color := Color(0.65, 0.85, 0.55)) -> void:
-	burst(Vector3(pos.x, 0.8, pos.y), color, 10, 3.5, 0.9, 0.6, 0.0)
-	burst(Vector3(pos.x, 1.0, pos.y), Color(1, 1, 0.8), 6, 6.0, 0.35, 0.3, 0.0, "fx_spark", true)
+	burst(Vector3(pos.x, 0.7, pos.y), Color(color, 0.7), 7, 2.5, 0.45, 0.5, 0.5)
+	burst(Vector3(pos.x, 1.0, pos.y), Color(1, 0.95, 0.7), 5, 5.0, 0.25, 0.25, 0.0, "fx_spark", true)
 
 
 func explosion(pos: Vector2, r: float) -> void:
@@ -200,7 +200,7 @@ func explosion(pos: Vector2, r: float) -> void:
 	glow(p3 + Vector3(0, 0.6, 0), r * 3.2, Color(1.0, 0.55, 0.15, 1.0), 0.4)
 	ring("fx_shock", pos, r, Color(1, 0.7, 0.4, 1), 0.4)
 	burst(p3, Color(1.0, 0.6, 0.2), 16, r * 3.0, r * 0.9, 0.5, 2.0, "fx_glow", true)
-	burst(p3, Color(0.35, 0.3, 0.3), 12, r * 2.2, r * 1.1, 0.9, 1.5)
+	burst(p3, Color(0.35, 0.3, 0.3, 0.75), 10, r * 2.0, r * 0.7, 0.8, 1.5)
 	var sc := flat("fx_shadow", Vector3(pos.x, 0.03, pos.y), r * 2.2, Color(0.1, 0.05, 0.0, 0.55), false)
 	add(sc, 2.0, "fade")
 
