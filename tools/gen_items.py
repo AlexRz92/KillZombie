@@ -624,5 +624,3 @@ def make_app_icon():
     img.alpha_composite(w, (72, 20))
     img.save(os.path.join(OUT, '..', 'icon.png'))
 
-
-make_app_icon()

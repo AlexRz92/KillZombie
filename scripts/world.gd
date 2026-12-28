@@ -1,0 +1,257 @@
+extends Node3D
+## Escenario 3D infinito: suelo con pasto sin costuras, luz, niebla y decoracion por zonas.
+
+const CHUNK := 16.0
+const RANGE := 2   # zonas alrededor del heroe (5x5)
+
+const TREES := ["nature/Tree_1_A_Color1.gltf", "nature/Tree_2_A_Color1.gltf", "nature/Tree_3_A_Color1.gltf",
+	"nature/Tree_4_A_Color1.gltf", "nature/Tree_5_A_Color1.gltf", "nature/Tree_6_A_Color1.gltf", "nature/Tree_7_B_Color1.gltf"]
+const DEAD_TREES := ["halloween/tree_dead_large.gltf", "halloween/tree_dead_medium.gltf", "nature/Tree_Bare_1_A_Color1.gltf",
+	"nature/Tree_Bare_2_A_Color1.gltf", "halloween/tree_pine_orange_large.gltf"]
+const BUSHES := ["nature/Bush_1_A_Color1.gltf", "nature/Bush_2_A_Color1.gltf", "nature/Bush_3_A_Color1.gltf", "nature/Bush_4_A_Color1.gltf", "nature/Bush_1_C_Color1.gltf"]
+const ROCKS := ["nature/Rock_1_A_Color1.gltf", "nature/Rock_2_A_Color1.gltf", "nature/Rock_3_A_Color1.gltf", "nature/Rock_4_A_Color1.gltf", "nature/Rock_5_A_Color1.gltf", "nature/Rock_6_A_Color1.gltf"]
+const GRAVES := ["halloween/grave_A.gltf", "halloween/grave_B.gltf", "halloween/gravestone.gltf", "halloween/gravemarker_A.gltf", "halloween/gravemarker_B.gltf"]
+const SMALL := ["halloween/pumpkin_orange.gltf", "halloween/pumpkin_yellow_small.gltf", "halloween/skull.gltf", "halloween/bone_A.gltf",
+	"halloween/ribcage.gltf", "halloween/candle_triple.gltf"]
+const GRASS := ["nature/Grass_1_A_Color1.gltf", "nature/Grass_1_C_Color1.gltf", "nature/Grass_2_A_Color1.gltf", "nature/Grass_2_C_Color1.gltf"]
+
+var chunks := {}
+var colliders := {}     # Vector2i(celda de 4) -> [[Vector2, radio]]
+var ground: MeshInstance3D
+var grass_meshes: Array = []
+var glow_tex: Texture2D
+var center := Vector2i(99999, 99999)
+
+
+func _ready() -> void:
+	glow_tex = load("res://assets/sprites/fx_glow.png")
+	_setup_env()
+	_setup_ground()
+	for g in GRASS:
+		var n: Node3D = Models.scene(g).instantiate()
+		var mi: MeshInstance3D = Models.meshes(n)[0]
+		grass_meshes.append([mi.mesh, Models.toon(mi.mesh.surface_get_material(0))])
+		n.free()
+
+
+func _setup_env() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#9fc6e8")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#b8c8ff")
+	env.ambient_light_energy = 0.75
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.05
+	env.glow_enabled = true
+	env.glow_intensity = 0.7
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 0.95
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.fog_enabled = true
+	env.fog_light_color = Color("#bcd6ee")
+	env.fog_density = 0.012
+	env.fog_sky_affect = 0.0
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.12
+	env.adjustment_contrast = 1.05
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-58, 38, 0)
+	sun.light_color = Color("#fff0d8")
+	sun.light_energy = 1.25
+	sun.shadow_enabled = true
+	sun.shadow_bias = 0.04
+	sun.shadow_blur = 1.2
+	sun.directional_shadow_max_distance = 45.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	add_child(sun)
+
+
+func _setup_ground() -> void:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode diffuse_toon, specular_disabled;
+uniform sampler2D noise_big : repeat_enable, filter_linear_mipmap;
+uniform sampler2D noise_small : repeat_enable, filter_linear_mipmap;
+uniform vec3 grass_a : source_color = vec3(0.42, 0.74, 0.30);
+uniform vec3 grass_b : source_color = vec3(0.33, 0.63, 0.25);
+uniform vec3 grass_c : source_color = vec3(0.52, 0.80, 0.34);
+uniform vec3 dirt : source_color = vec3(0.62, 0.50, 0.33);
+varying vec3 wpos;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	float n1 = texture(noise_big, wpos.xz * 0.015).r;
+	float n2 = texture(noise_small, wpos.xz * 0.11).r;
+	float n3 = texture(noise_big, wpos.xz * 0.006 + vec2(0.31, 0.77)).r;
+	vec3 g = mix(grass_b, grass_a, smoothstep(0.3, 0.7, n1));
+	g = mix(g, grass_c, smoothstep(0.62, 0.8, n2) * 0.5);
+	g *= 0.93 + 0.12 * n2;
+	float d = smoothstep(0.66, 0.70, n3);
+	vec3 dd = dirt * (0.9 + 0.15 * n2);
+	ALBEDO = mix(g, dd, d);
+	ROUGHNESS = 1.0;
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	for p in [["noise_big", 0.9, 256], ["noise_small", 3.0, 256]]:
+		var nt := NoiseTexture2D.new()
+		nt.width = p[2]
+		nt.height = p[2]
+		nt.seamless = true
+		nt.generate_mipmaps = true
+		var fn := FastNoiseLite.new()
+		fn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		fn.frequency = 0.01 * p[1]
+		fn.fractal_octaves = 3
+		nt.noise = fn
+		mat.set_shader_parameter(p[0], nt)
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(160, 160)
+	ground = MeshInstance3D.new()
+	ground.mesh = pm
+	ground.material_override = mat
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ground)
+
+
+func _hash(x: int, y: int, s: int = 0) -> int:
+	var h := (x * 374761393 + y * 668265263 + s * 1442695041) & 0x7fffffff
+	h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff
+	return (h ^ (h >> 16)) & 0x7fffffff
+
+
+func update(player: Vector2) -> void:
+	ground.position = Vector3(round(player.x), 0, round(player.y))
+	var c := Vector2i(int(floor(player.x / CHUNK)), int(floor(player.y / CHUNK)))
+	if c == center:
+		return
+	center = c
+	var keep := {}
+	for dz in range(-RANGE - 1, RANGE + 1):
+		for dx in range(-RANGE, RANGE + 1):
+			var k := c + Vector2i(dx, dz)
+			keep[k] = true
+			if not chunks.has(k):
+				chunks[k] = _build_chunk(k)
+	for k in chunks.keys():
+		if not keep.has(k):
+			chunks[k].node.queue_free()
+			for ck in chunks[k].cells:
+				colliders.erase(ck)
+			chunks.erase(k)
+
+
+func _add_col(p: Vector2, r: float, cells: Dictionary) -> void:
+	var ck := Vector2i(int(floor(p.x / 4.0)), int(floor(p.y / 4.0)))
+	if not colliders.has(ck):
+		colliders[ck] = []
+	colliders[ck].append([p, r])
+	cells[ck] = true
+
+
+func _place(root: Node3D, path: String, p: Vector2, rot: float, sc: float, shadow := true) -> Node3D:
+	var n := Models.prop(path, shadow)
+	n.position = Vector3(p.x, 0, p.y)
+	n.rotation.y = rot
+	n.scale = Vector3(sc, sc, sc)
+	root.add_child(n)
+	return n
+
+
+func _build_chunk(k: Vector2i) -> Dictionary:
+	var root := Node3D.new()
+	add_child(root)
+	var cells := {}
+	var o := Vector2(k.x * CHUNK, k.y * CHUNK)
+	var safe := absi(k.x) <= 0 and absi(k.y) <= 0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _hash(k.x, k.y, 1)
+	var theme := rng.randi() % 5   # 0-2 bosque, 3 cementerio, 4 claro con rocas
+	# arboles
+	var ntrees := 0 if safe else (rng.randi_range(3, 6) if theme < 3 else rng.randi_range(1, 2))
+	for i in range(ntrees):
+		var p := o + Vector2(rng.randf() * CHUNK, rng.randf() * CHUNK)
+		var lst: Array = TREES if theme < 3 else DEAD_TREES
+		var sc := rng.randf_range(0.95, 1.35)
+		_place(root, lst[rng.randi() % lst.size()], p, rng.randf() * TAU, sc)
+		_add_col(p, 0.55 * sc, cells)
+	# arbustos y rocas
+	for i in range(rng.randi_range(2, 5)):
+		var p := o + Vector2(rng.randf() * CHUNK, rng.randf() * CHUNK)
+		if safe and p.length() < 5.0:
+			continue
+		if rng.randf() < 0.55:
+			_place(root, BUSHES[rng.randi() % BUSHES.size()], p, rng.randf() * TAU, rng.randf_range(4.5, 7.5))
+		else:
+			var sc := rng.randf_range(2.0, 4.0) if theme == 4 else rng.randf_range(1.6, 2.8)
+			_place(root, ROCKS[rng.randi() % ROCKS.size()], p, rng.randf() * TAU, sc)
+			_add_col(p, 0.28 * sc, cells)
+	# cementerio
+	if theme == 3 and not safe:
+		var base := o + Vector2(rng.randf_range(3, 9), rng.randf_range(3, 9))
+		for gx in range(3):
+			for gz in range(2):
+				if rng.randf() < 0.8:
+					var p := base + Vector2(gx * 2.2, gz * 2.6) + Vector2(rng.randf_range(-0.3, 0.3), 0)
+					_place(root, GRAVES[rng.randi() % GRAVES.size()], p, rng.randf_range(-0.2, 0.2), 0.55)
+					_add_col(p, 0.45, cells)
+		var lp := base + Vector2(-1.5, -1.2)
+		var lan := _place(root, "halloween/post_lantern.gltf", lp, 0.0, 0.8)
+		_add_col(lp, 0.25, cells)
+		var gl := Sprite3D.new()
+		gl.texture = glow_tex
+		gl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		gl.modulate = Color(1.0, 0.7, 0.3, 0.8)
+		gl.pixel_size = 0.04
+		gl.position = Vector3(0, 2.6, 0)
+		gl.shaded = false
+		gl.no_depth_test = false
+		lan.add_child(gl)
+	# detalles pequeños
+	for i in range(rng.randi_range(1, 4)):
+		var p := o + Vector2(rng.randf() * CHUNK, rng.randf() * CHUNK)
+		if safe and p.length() < 4.0:
+			continue
+		_place(root, SMALL[rng.randi() % SMALL.size()], p, rng.randf() * TAU, rng.randf_range(0.6, 0.9), false)
+	# pasto (multimesh: muy barato)
+	for gi in range(grass_meshes.size()):
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = grass_meshes[gi][0]
+		var n := 26
+		mm.instance_count = n
+		for i in range(n):
+			var p := o + Vector2(rng.randf() * CHUNK, rng.randf() * CHUNK)
+			var s := rng.randf_range(1.6, 2.6)
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(p.x, 0, p.y)))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = grass_meshes[gi][1]
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mmi)
+	return {"node": root, "cells": cells}
+
+
+## Empuja un circulo fuera de arboles y rocas.
+func push_out(p: Vector2, r: float) -> Vector2:
+	var ck := Vector2i(int(floor(p.x / 4.0)), int(floor(p.y / 4.0)))
+	for ox in range(-1, 2):
+		for oy in range(-1, 2):
+			var lst = colliders.get(ck + Vector2i(ox, oy))
+			if lst == null:
+				continue
+			for c in lst:
+				var d: Vector2 = p - c[0]
+				var rr: float = r + c[1]
+				var l := d.length()
+				if l < rr and l > 0.001:
+					p = c[0] + d / l * rr
+	return p

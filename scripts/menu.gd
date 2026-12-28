@@ -9,7 +9,16 @@ var gold_label: Label
 var power_label: Label
 var hp_label: Label
 var atk_label: Label
-var hero_view: Control
+var hero_view: SubViewportContainer
+var stage: SubViewport
+var stage_hero: Dictionary = {}
+var stage_root: Node3D
+var hero_name: Label
+var hero_desc: Label
+var hero_btn: Button
+var hero_idx := 0
+var drag_rot := 0.0
+var dragging := false
 var slot_box := {}
 var inv_grid: GridContainer
 var overlay: Control
@@ -29,8 +38,10 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	t += delta
-	if hero_view:
-		hero_view.queue_redraw()
+	if stage_root and not dragging:
+		drag_rot = lerp_angle(drag_rot, 0.35 + sin(t * 0.5) * 0.25, delta * 1.5)
+	if stage_root:
+		stage_root.rotation.y = drag_rot
 
 
 func _notification(what: int) -> void:
@@ -42,13 +53,20 @@ func _notification(what: int) -> void:
 
 func _build() -> void:
 	var bg := TextureRect.new()
-	bg.texture = UI.tex("grass")
-	bg.stretch_mode = TextureRect.STRETCH_TILE
+	var gt := GradientTexture2D.new()
+	var gr := Gradient.new()
+	gr.set_color(0, Color("#3a2a6a"))
+	gr.set_color(1, Color("#1a1030"))
+	gt.gradient = gr
+	gt.fill_from = Vector2(0.5, 0.0)
+	gt.fill_to = Vector2(0.5, 1.0)
+	bg.texture = gt
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_SCALE
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	add_child(bg)
 	var shade := ColorRect.new()
-	shade.color = Color(0.1, 0.05, 0.2, 0.35)
+	shade.color = Color(0.1, 0.05, 0.2, 0.0)
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
 
@@ -106,10 +124,12 @@ func _build() -> void:
 	var left := UI.vbox(10)
 	var right := UI.vbox(10)
 	row.add_child(left)
-	hero_view = Control.new()
-	hero_view.custom_minimum_size = Vector2(200, 250)
+	hero_view = SubViewportContainer.new()
+	hero_view.custom_minimum_size = Vector2(220, 280)
 	hero_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hero_view.draw.connect(_draw_hero)
+	hero_view.stretch = true
+	hero_view.gui_input.connect(_on_stage_input)
+	_build_stage()
 	row.add_child(hero_view)
 	row.add_child(right)
 	for i in range(6):
@@ -129,6 +149,27 @@ func _build() -> void:
 	stats.add_child(UI.icon("s_fury", 28))
 	power_label = UI.label("", 20, Color("#ffd84a"))
 	stats.add_child(power_label)
+	var sel := UI.hbox(8)
+	sel.alignment = BoxContainer.ALIGNMENT_CENTER
+	hv.add_child(sel)
+	var prev := UI.button("◀", Color("#8a6ae0"), 26, Vector2(56, 52))
+	prev.pressed.connect(func(): _change_hero(-1))
+	sel.add_child(prev)
+	var nv := UI.vbox(0)
+	nv.custom_minimum_size = Vector2(240, 0)
+	hero_name = UI.label("", 26, Color("#3a2a3a"), 0)
+	hero_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nv.add_child(hero_name)
+	hero_desc = UI.label("", 15, Color("#7a5a4a"), 0)
+	hero_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nv.add_child(hero_desc)
+	sel.add_child(nv)
+	var nxt := UI.button("▶", Color("#8a6ae0"), 26, Vector2(56, 52))
+	nxt.pressed.connect(func(): _change_hero(1))
+	sel.add_child(nxt)
+	hero_btn = UI.button("", Color("#ffb02a"), 22, Vector2(0, 52))
+	hero_btn.pressed.connect(_hero_action)
+	hv.add_child(hero_btn)
 
 	# inventario
 	var invp := UI.panel(Color("#3b2d5c"), UI.OUTLINE, 22)
@@ -213,6 +254,8 @@ func _refresh() -> void:
 	hp_label.text = str(int(st.hp))
 	atk_label.text = str(int(st.atk))
 	power_label.text = str(Save.power())
+	if hero_name:
+		_refresh_hero_ui()
 	for s in Data.SLOTS:
 		var it = Save.equipped_item(s)
 		var sb: Dictionary = slot_box[s]
@@ -269,22 +312,131 @@ func _refresh() -> void:
 		inv_grid.add_child(l)
 
 
-func _draw_hero() -> void:
-	var c := hero_view.size / 2.0 + Vector2(0, 30)
-	var bob := sin(t * 3.0) * 4.0
-	var sh := UI.tex("fx_shadow")
-	hero_view.draw_texture_rect(sh, Rect2(c + Vector2(-70, 88), Vector2(140, 44)), false, Color(0, 0, 0, 0.25))
-	var hero := UI.tex("hero_%d" % Save.armor_rarity())
-	var sz := hero.get_size() * 1.45
-	var sq := 1.0 + sin(t * 3.0) * 0.02
-	hero_view.draw_set_transform(c + Vector2(0, 110), 0.0, Vector2(1.0 / sq, sq))
-	hero_view.draw_texture_rect(hero, Rect2(Vector2(-sz.x / 2.0, -sz.y + bob), sz), false)
-	var wt: String = Data.ITEMS[Save.weapon_type()].held
-	var w := UI.tex(wt)
-	var ws := w.get_size() * 0.95
-	hero_view.draw_set_transform(c + Vector2(42, 110 - sz.y * 0.36 + bob), -0.9 + sin(t * 2.0) * 0.08, Vector2.ONE)
-	hero_view.draw_texture_rect(w, Rect2(Vector2(-ws.x * 0.12, -ws.y / 2.0), ws), false)
-	hero_view.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+func _build_stage() -> void:
+	stage = SubViewport.new()
+	stage.own_world_3d = true
+	stage.transparent_bg = true
+	stage.msaa_3d = Viewport.MSAA_2X
+	hero_view.add_child(stage)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#c8d0ff")
+	env.ambient_light_energy = 0.8
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.glow_enabled = true
+	env.glow_intensity = 0.6
+	var we := WorldEnvironment.new()
+	we.environment = env
+	stage.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-40, 35, 0)
+	sun.light_energy = 1.2
+	sun.shadow_enabled = true
+	stage.add_child(sun)
+	var back := OmniLight3D.new()
+	back.position = Vector3(-2, 3, -2.5)
+	back.light_color = Color("#ffb070")
+	back.light_energy = 2.0
+	back.omni_range = 8.0
+	stage.add_child(back)
+	# pedestal de pasto
+	var disc := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.9
+	cm.bottom_radius = 2.1
+	cm.height = 0.35
+	cm.radial_segments = 32
+	var dm := StandardMaterial3D.new()
+	dm.albedo_color = Color("#6cc24a")
+	dm.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	dm.rim_enabled = true
+	cm.material = dm
+	disc.mesh = cm
+	disc.position = Vector3(0, -0.18, 0)
+	stage.add_child(disc)
+	for g in [["nature/Grass_1_A_Color1.gltf", Vector3(1.3, 0, 0.6)], ["nature/Grass_2_A_Color1.gltf", Vector3(-1.2, 0, 0.9)],
+			["halloween/pumpkin_orange_jackolantern.gltf", Vector3(-1.4, 0, -0.5)], ["nature/Rock_1_A_Color1.gltf", Vector3(1.4, 0, -0.7)]]:
+		var pr := Models.prop(g[0], true)
+		pr.position = g[1]
+		pr.scale = Vector3.ONE * (2.2 if g[0].contains("Grass") or g[0].contains("Rock") else 0.8)
+		stage.add_child(pr)
+	stage_root = Node3D.new()
+	stage.add_child(stage_root)
+	var cam := Camera3D.new()
+	cam.fov = 34
+	cam.transform = Transform3D(Basis(), Vector3(0, 2.2, 6.4)).looking_at(Vector3(0, 1.15, 0))
+	stage.add_child(cam)
+	hero_idx = maxi(0, Data.HERO_ORDER.find(Save.hero))
+	_show_stage_hero()
+
+
+func _show_stage_hero() -> void:
+	if not stage_hero.is_empty():
+		stage_hero.root.queue_free()
+	var id: String = Data.HERO_ORDER[hero_idx]
+	var h: Dictionary = Data.HEROES[id]
+	stage_hero = Models.character({"model": h.model, "weapon_r": h.get("weapon_r", ""), "weapon_l": h.get("weapon_l", "")}, true)
+	stage_root.add_child(stage_hero.root)
+	stage_hero.anim.play("Idle_A")
+	var locked := not Save.heroes.has(id)
+	for mi in stage_hero.meshes:
+		mi.material_overlay = _locked_mat() if locked else null
+	if hero_name:
+		_refresh_hero_ui()
+
+
+var _lock_mat: StandardMaterial3D
+func _locked_mat() -> StandardMaterial3D:
+	if _lock_mat == null:
+		_lock_mat = StandardMaterial3D.new()
+		_lock_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_lock_mat.albedo_color = Color(0.1, 0.05, 0.2, 0.75)
+		_lock_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return _lock_mat
+
+
+func _refresh_hero_ui() -> void:
+	var id: String = Data.HERO_ORDER[hero_idx]
+	var h: Dictionary = Data.HEROES[id]
+	hero_name.text = h.name
+	hero_desc.text = h.desc
+	if Save.heroes.has(id):
+		if Save.hero == id:
+			hero_btn.text = "✔ ELEGIDO"
+			hero_btn.disabled = true
+		else:
+			hero_btn.text = "ELEGIR"
+			hero_btn.disabled = false
+	else:
+		hero_btn.text = "DESBLOQUEAR  %d" % h.cost
+		hero_btn.disabled = Save.gold < h.cost
+
+
+func _change_hero(d: int) -> void:
+	hero_idx = posmod(hero_idx + d, Data.HERO_ORDER.size())
+	_show_stage_hero()
+
+
+func _hero_action() -> void:
+	var id: String = Data.HERO_ORDER[hero_idx]
+	if Save.heroes.has(id):
+		Save.hero = id
+		Save.save_game()
+		Sfx.play("upgrade")
+	elif Save.unlock_hero(id):
+		Sfx.play("chest")
+		_show_stage_hero()
+		if stage_hero.anim.has_animation("Cheering"):
+			stage_hero.anim.play("Cheering")
+	_refresh()
+
+
+func _on_stage_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		dragging = e.pressed
+	elif e is InputEventMouseMotion and dragging:
+		drag_rot += e.relative.x * 0.012
 
 
 # ------------------------------------------------------------------ VENTANAS

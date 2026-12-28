@@ -12,6 +12,8 @@ func _ready() -> void:
 		dir = "user://shots"
 	DirAccess.make_dir_recursive_absolute(dir)
 	Save.gold = 1234
+	Save.heroes = ["knight", "barbarian", "mage"]
+	Save.hero = OS.get_environment("SHOT_HERO") if OS.get_environment("SHOT_HERO") != "" else "knight"
 	Save.items = [{"type": "espada", "r": 2, "lvl": 7}, {"type": "casco", "r": 1, "lvl": 3}, {"type": "armadura", "r": 3, "lvl": 5},
 		{"type": "guantes", "r": 0, "lvl": 2}, {"type": "botas", "r": 1, "lvl": 4}, {"type": "anillo", "r": 2, "lvl": 1},
 		{"type": "martillo", "r": 3, "lvl": 1}, {"type": "lanza", "r": 1, "lvl": 2}, {"type": "casco", "r": 0, "lvl": 1}]
@@ -59,21 +61,21 @@ func _process(_d: float) -> void:
 				cur._pick(cur.choices[0])
 				cur.time = 119.9
 			if wait == 312 and cur.boss != null:
-				cur.boss.pos = cur.pos + Vector2(60, -200)
+				cur.boss.pos = cur.pos + Vector2(2, -6)
 			if wait == 420:
 				_shot("6_jefe")
 				if cur.boss != null: cur._hit(cur.boss, 1e9, Vector2.ZERO, false)
 			if wait == 425:
 				cur.time = 239.9
 			if wait == 432 and cur.boss != null:
-				cur.boss.pos = cur.pos + Vector2(-40, -220)
+				cur.boss.pos = cur.pos + Vector2(-1.5, -7)
 			if wait == 560:
 				_shot("7_jefe2")
 				if cur.boss != null: cur._hit(cur.boss, 1e9, Vector2.ZERO, false)
 			if wait == 565:
 				cur.time = 359.9
 			if wait == 572 and cur.boss != null:
-				cur.boss.pos = cur.pos + Vector2(40, -230)
+				cur.boss.pos = cur.pos + Vector2(1.5, -7)
 			if wait == 700:
 				_shot("8_jefe3")
 				cur._end(false)
