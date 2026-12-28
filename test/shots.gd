@@ -18,7 +18,54 @@ func _ready() -> void:
 		{"type": "guantes", "r": 0, "lvl": 2}, {"type": "botas", "r": 1, "lvl": 4}, {"type": "anillo", "r": 2, "lvl": 1},
 		{"type": "martillo", "r": 3, "lvl": 1}, {"type": "lanza", "r": 1, "lvl": 2}, {"type": "casco", "r": 0, "lvl": 1}]
 	Save.equipped = {"arma": 0, "casco": 1, "armadura": 2, "guantes": 3, "botas": 4, "anillo": 5}
+	_make_icon()
 	_load("res://scenes/menu.tscn")
+
+
+var icon_vp: SubViewport
+
+## Icono de la app: caballero atacando a un zombi, render 3D.
+func _make_icon() -> void:
+	icon_vp = SubViewport.new()
+	icon_vp.size = Vector2i(512, 512)
+	icon_vp.own_world_3d = true
+	icon_vp.msaa_3d = Viewport.MSAA_4X
+	icon_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(icon_vp)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#ff8a2a")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#ffe0c0")
+	env.ambient_light_energy = 0.6
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.glow_enabled = true
+	var we := WorldEnvironment.new()
+	we.environment = env
+	icon_vp.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-35, 40, 0)
+	sun.light_energy = 1.3
+	sun.shadow_enabled = true
+	icon_vp.add_child(sun)
+	var h := Models.character({"model": "Knight", "weapon_r": "items/sword_1handed.gltf", "weapon_l": "items/shield_badge_color.gltf"}, true)
+	icon_vp.add_child(h.root)
+	h.root.position = Vector3(-0.7, 0, 0.3)
+	h.root.rotation.y = 0.9
+	h.anim.play("Melee_1H_Attack_Slice_Horizontal")
+	h.anim.seek(0.35, true)
+	h.anim.pause()
+	var z := Models.character({"model": "Barbarian", "tex": "zombie_barbarian", "hide": ["BearHat"]}, true)
+	icon_vp.add_child(z.root)
+	z.root.position = Vector3(1.1, 0, -0.6)
+	z.root.rotation.y = -2.2
+	z.anim.play("Skeletons_Walking")
+	z.anim.seek(0.4, true)
+	z.anim.pause()
+	var cam := Camera3D.new()
+	cam.fov = 38
+	cam.transform = Transform3D(Basis(), Vector3(0.2, 2.6, 5.2)).looking_at(Vector3(0.2, 1.25, 0))
+	icon_vp.add_child(cam)
 
 
 func _load(path: String) -> void:
@@ -41,6 +88,12 @@ func _process(_d: float) -> void:
 	wait += 1
 	match step:
 		0:
+			if wait == 30 and icon_vp:
+				var img := icon_vp.get_texture().get_image()
+				if img:
+					img.save_png(dir.path_join("icon.png"))
+				icon_vp.queue_free()
+				icon_vp = null
 			if wait == 40:
 				_shot("1_menu")
 				cur._show_item(6)

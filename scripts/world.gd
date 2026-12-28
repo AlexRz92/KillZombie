@@ -133,7 +133,11 @@ func update(player: Vector2, delta := 0.016) -> void:
 		if not is_instance_valid(t[3]) or not t[3].is_inside_tree():
 			continue
 		var d: Vector2 = t[0] - player
-		var target := 0.7 if (absf(d.x) < 4.0 and d.y > -1.5 and d.y < 8.0) else 0.0
+		var target := 0.0
+		if absf(d.x) < 4.0 and d.y > -1.5 and d.y < 8.0:
+			target = 0.7
+		elif absf(d.x) < 7.0 and d.y >= 8.0 and d.y < 16.0:
+			target = 0.45
 		if absf(t[2] - target) > 0.01:
 			t[2] = move_toward(t[2], target, delta * 3.0)
 			for mi in t[1]:

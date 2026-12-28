@@ -887,11 +887,13 @@ func _orb_mesh(color: Color, r: float) -> MeshInstance3D:
 		sm.radial_segments = 12
 		sm.rings = 6
 		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = color.lightened(0.3)
+		m.albedo_color = color.lightened(0.2)
 		m.emission_enabled = true
 		m.emission = color
-		m.emission_energy_multiplier = 2.5
+		m.emission_energy_multiplier = 2.2
+		m.rim_enabled = true
+		m.rim = 1.0
+		m.roughness = 0.4
 		sm.material = m
 		_mesh_cache[key] = sm
 	var mi := MeshInstance3D.new()
