@@ -57,14 +57,14 @@ func _make_icon() -> void:
 	h.anim.pause()
 	var z := Models.character({"model": "Barbarian", "tex": "zombie_barbarian", "hide": ["BearHat"]}, true)
 	icon_vp.add_child(z.root)
-	z.root.position = Vector3(1.1, 0, -0.6)
-	z.root.rotation.y = -2.2
+	z.root.position = Vector3(1.3, 0, -0.9)
+	z.root.rotation.y = -0.9
 	z.anim.play("Skeletons_Walking")
 	z.anim.seek(0.4, true)
 	z.anim.pause()
 	var cam := Camera3D.new()
 	cam.fov = 38
-	cam.transform = Transform3D(Basis(), Vector3(0.2, 2.6, 5.2)).looking_at(Vector3(0.2, 1.25, 0))
+	cam.transform = Transform3D(Basis(), Vector3(0.3, 2.4, 5.8)).looking_at(Vector3(0.3, 1.15, 0))
 	icon_vp.add_child(cam)
 
 
