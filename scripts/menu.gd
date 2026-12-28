@@ -849,8 +849,8 @@ func _fill_hero() -> void:
 		nr.add_child(bonus)
 		nv.add_child(nr)
 		var pr := Control.new()
-		pr.custom_minimum_size = Vector2(0, 16)
-		var pb := UI.bar("gold", 16)
+		pr.custom_minimum_size = Vector2(0, 18)
+		var pb := UI.bar("gold", 18)
 		pb.set_anchors_preset(Control.PRESET_FULL_RECT)
 		pb.max_value = ps.max
 		pb.value = used
@@ -1031,7 +1031,7 @@ func _buy_chest(id: String) -> void:
 
 
 func _chest_opening(ch: Dictionary, res: Dictionary) -> void:
-	var v := _open_overlay(Color(0.03, 0.01, 0.08, 0.88))
+	var v := _open_overlay(Color(0.03, 0.01, 0.08, 0.94))
 	var it: Dictionary = res.item
 	var rcol: Color = UI.RARITY_COL[it.r]
 	var ok_btn := UI.button("¡GENIAL!", "green", 32, Vector2(0, 76))

@@ -1,6 +1,14 @@
 extends "res://scripts/game.gd"
 ## Escena de demostracion para capturas: enemigos alrededor, heroe invulnerable.
 
+var allow_level := false
+
+
+func _check_level() -> void:
+	if allow_level:
+		super._check_level()
+
+
 func fire_reset() -> void:
 	for n in orbit_nodes:
 		if is_instance_valid(n):

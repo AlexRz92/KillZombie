@@ -1760,7 +1760,7 @@ func _build_hud() -> void:
 	lbl_wave = UI.label("OLEADA 1", 26, Color("#ffcf3a"), 7)
 	lbl_wave.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mid.add_child(lbl_wave)
-	wave_bar = UI.bar("red", 14)
+	wave_bar = UI.bar("red", 16)
 	mid.add_child(wave_bar)
 	var kr := UI.hbox(5)
 	kr.alignment = BoxContainer.ALIGNMENT_CENTER

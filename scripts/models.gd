@@ -293,7 +293,7 @@ func apply_gear_fx(c: Dictionary, weapon_item, body_tier: int, body_rar: int) ->
 	var wnode: Node3D = c.weapons[0] if c.weapons.size() > 0 else null
 	if wnode != null:
 		var wmeshes := meshes(wnode)
-		_next_pass(wmeshes, rim_mat(wcol, 0.9 + 0.5 * wt, 1.6) if wt >= 1 or (weapon_item != null and weapon_item.r >= 2) else null)
+		_next_pass(wmeshes, rim_mat(wcol, 0.55 + 0.18 * wt, 1.8) if wt >= 1 or (weapon_item != null and weapon_item.r >= 2) else null)
 		var sz: Vector3 = Vector3(0.5, 1.5, 0.2)
 		if wt >= 2:
 			var em := _glow_emitter(wcol, 6 + 3 * wt, 0.7, 0.3, 1.2)
@@ -303,13 +303,13 @@ func apply_gear_fx(c: Dictionary, weapon_item, body_tier: int, body_rar: int) ->
 		if wt >= 3:
 			var gl := MeshInstance3D.new()
 			var qm := QuadMesh.new()
-			qm.size = Vector2(2.2, 2.2)
+			qm.size = Vector2(1.3, 1.3)
 			var m := StandardMaterial3D.new()
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 			m.albedo_texture = load("res://assets/sprites/fx_glow.png")
-			m.albedo_color = Color(wcol, 0.55)
+			m.albedo_color = Color(wcol, 0.3)
 			m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 			m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 			qm.material = m
@@ -319,22 +319,22 @@ func apply_gear_fx(c: Dictionary, weapon_item, body_tier: int, body_rar: int) ->
 			wnode.add_child(gl)
 			c.gear.append(gl)
 		if wt >= 4:
-			var fl := _glow_emitter(Color(1.0, 0.5, 0.12) if wcol == GEAR_COL[3] else wcol, 14, 0.5, 0.55, 2.8)
+			var fl := _glow_emitter(Color(1.0, 0.5, 0.12) if wcol == GEAR_COL[3] else wcol, 8, 0.45, 0.3, 2.2)
 			fl.position = Vector3(0, 0.7, 0)
 			wnode.add_child(fl)
 			c.gear.append(fl)
 			var li := OmniLight3D.new()
 			li.light_color = wcol
-			li.light_energy = 0.9
-			li.omni_range = 4.0
+			li.light_energy = 0.45
+			li.omni_range = 3.5
 			li.position = Vector3(0, 0.9, 0)
 			wnode.add_child(li)
 			c.gear.append(li)
 	# ---- cuerpo
 	var bcol: Color = GEAR_COL[body_rar]
-	_next_pass(c.body, rim_mat(bcol, 0.7 + 0.35 * body_tier, 2.4) if body_tier >= 1 else null)
+	_next_pass(c.body, rim_mat(bcol, 0.45 + 0.2 * body_tier, 2.6) if body_tier >= 1 else null)
 	if body_tier >= 2:
-		var ring := _gear_quad("res://assets/sprites/fx_aura.png", Color(bcol, 0.8), 3.2, 0.06)
+		var ring := _gear_quad("res://assets/sprites/fx_aura.png", Color(bcol, 0.55), 3.2, 0.06)
 		c.root.add_child(ring)
 		c.gear.append(ring)
 		c["ring"] = ring
@@ -344,12 +344,12 @@ func apply_gear_fx(c: Dictionary, weapon_item, body_tier: int, body_rar: int) ->
 		c.root.add_child(orb)
 		c.gear.append(orb)
 	if body_tier >= 4:
-		var col_m := _gear_quad("res://assets/sprites/fx_glow.png", Color(bcol, 0.45), 4.2, 0.08)
+		var col_m := _gear_quad("res://assets/sprites/fx_glow.png", Color(bcol, 0.22), 4.2, 0.08)
 		c.root.add_child(col_m)
 		c.gear.append(col_m)
 		var li2 := OmniLight3D.new()
 		li2.light_color = bcol
-		li2.light_energy = 1.1
+		li2.light_energy = 0.6
 		li2.omni_range = 6.0
 		li2.position = Vector3(0, 1.4, 0)
 		c.root.add_child(li2)

@@ -200,8 +200,15 @@ static func bar(kind: Variant = "green", h := 20, _x = null) -> ProgressBar:
 	var b := ProgressBar.new()
 	b.show_percentage = false
 	b.custom_minimum_size = Vector2(0, h)
-	var bg := sbt("ui_bar_bg", 18, 14, 18, 14, 0)
-	var fill := sbt("ui_bar_fill_%s" % k, 14, 12, 14, 12, 0)
+	var bg: StyleBoxTexture
+	var fill: StyleBoxTexture
+	if h >= 28:
+		bg = sbt("ui_bar_bg", 18, 14, 18, 14, 0)
+		fill = sbt("ui_bar_fill_%s" % k, 14, 12, 14, 12, 0)
+	else:
+		b.custom_minimum_size = Vector2(0, maxi(h, 16))
+		bg = sbt("ui_bars_bg", 8, 8, 8, 8, 0)
+		fill = sbt("ui_bars_fill_%s" % k, 6, 6, 6, 6, 0)
 	b.add_theme_stylebox_override("background", bg)
 	b.add_theme_stylebox_override("fill", fill)
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE

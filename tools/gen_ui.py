@@ -342,8 +342,16 @@ def main():
     slot('ui_slot_2.png', '#b64cf0', '#8a38c8', '#3a1a66', '#d880ff')
     slot('ui_slot_3.png', '#ffb02a', '#d9801a', '#6a3208', '#ffd870')
     slot('ui_slot_empty.png', '#4c3d7a', '#2a2050', '#1a1236', '#4a3a80')
-    slot('ui_slot_sel.png', '#ffe27a', '#6a5a2a', '#2a2210', '#ffe27a')
+    sel = Canvas(128, 128)
+    ring_o = rr_mask(128, 128, 26)
+    ring_i = rr_mask(128, 128, 26, 7)
+    sel.paint(np.clip(ring_o - ring_i, 0, 1), hexc('#ffe27a'))
+    sel.paint(np.clip(rr_mask(128, 128, 26, 7) - rr_mask(128, 128, 26, 11), 0, 1), hexc('#ffffff'), 0.25)
+    sel.save('ui_slot_sel.png')
     bar_bg()
+    bar_bg('ui_bars_bg.png', 96, 16, 8)
+    for n, c in [('green', '#52d84a'), ('red', '#f0453a'), ('blue', '#3fa4ff'), ('gold', '#ffc928'), ('purple', '#b050f0')]:
+        bar_fill('ui_bars_fill_%s.png' % n, c, 96, 16, 6)
     for n, c in [('green', '#52d84a'), ('red', '#f0453a'), ('blue', '#3fa4ff'), ('gold', '#ffc928'), ('purple', '#b050f0')]:
         bar_fill('ui_bar_fill_%s.png' % n, c)
     badge()

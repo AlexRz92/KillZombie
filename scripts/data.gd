@@ -210,9 +210,9 @@ const CHESTS := [
 	{"id": "wood", "name": "Cofre de madera", "cost": 200, "odds": [0.62, 0.30, 0.07, 0.01], "model": "chest_1",
 		"color": Color("#c2873a"), "pity": 0, "pity_min": 0, "desc": "Equipo básico"},
 	{"id": "silver", "name": "Cofre de plata", "cost": 650, "odds": [0.20, 0.52, 0.24, 0.04], "model": "chest_2",
-		"color": Color("#b8c8e0"), "pity": 8, "pity_min": 2, "desc": "Garantiza un Épico cada 8 cofres"},
+		"color": Color("#b8c8e0"), "pity": 8, "pity_min": 2, "desc": "Equipo de calidad"},
 	{"id": "gold", "name": "Cofre dorado", "cost": 1600, "odds": [0.0, 0.40, 0.48, 0.12], "model": "chest_3",
-		"color": Color("#ffb02a"), "pity": 6, "pity_min": 3, "desc": "Garantiza un Legendario cada 6 cofres"},
+		"color": Color("#ffb02a"), "pity": 6, "pity_min": 3, "desc": "Los mejores premios"},
 ]
 
 
