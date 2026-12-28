@@ -140,7 +140,7 @@ func _process(_d: float) -> void:
 		2:
 			if wait == 40:
 				cur.setup()
-			for k in [44, 46, 48, 52]:
+			for k in [43, 45, 47, 50]:
 				if wait == k:
 					_shot("10_alcance_%d" % k)
 			if wait == 60:

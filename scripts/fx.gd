@@ -141,7 +141,7 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabl
 uniform vec4 color : source_color = vec4(1.0);
 uniform float fade = 1.0;
 uniform float rot = 0.0;
-uniform float energy = 3.0;
+uniform float energy = 2.0;
 uniform float rays = 2.0;
 void vertex() {
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
@@ -342,7 +342,7 @@ func slash(center: Vector3, ang: float, rng: float, half: float, color: Color, d
 	# capa 1: barrido principal a la altura de la cintura
 	var main := MeshInstance3D.new()
 	main.mesh = _sector_mesh(half, 0.3, full)
-	main.material_override = smat("slash", {"color": color, "core": Color(1, 1, 1), "energy": 2.4,
+	main.material_override = smat("slash", {"color": color, "core": Color(1, 1, 1), "energy": 1.7,
 		"reverse": 1.0 if reverse else 0.0, "trail_len": 0.55 if full else 0.7})
 	main.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	main.scale = Vector3(rng, 1, rng)
@@ -352,7 +352,7 @@ func slash(center: Vector3, ang: float, rng: float, half: float, color: Color, d
 	# capa 2: eco mas ancho y tenue (da volumen)
 	var echo := MeshInstance3D.new()
 	echo.mesh = main.mesh
-	echo.material_override = smat("slash", {"color": color.darkened(0.1), "core": color, "energy": 1.0,
+	echo.material_override = smat("slash", {"color": color.darkened(0.1), "core": color, "energy": 0.6,
 		"reverse": 1.0 if reverse else 0.0, "trail_len": 0.9})
 	echo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	echo.scale = Vector3(rng * 1.0, 1, rng * 1.0)
@@ -483,8 +483,8 @@ func emitter(color: Color, amount := 14, life := 0.4, size := 0.35, up := 2.5) -
 	curve.add_point(Vector2(1, 0.0))
 	p.scale_amount_curve = curve
 	var grad := Gradient.new()
-	grad.set_color(0, Color(1, 0.95, 0.7, 1))
-	grad.add_point(0.35, color)
+	grad.set_color(0, Color(color.lightened(0.35), 0.8))
+	grad.add_point(0.4, Color(color, 0.55))
 	grad.set_color(grad.get_point_count() - 1, Color(color.darkened(0.5), 0.0))
 	p.color_ramp = grad
 	var qm := QuadMesh.new()
@@ -746,7 +746,10 @@ func number(pos: Vector3, text: String, color: Color, size := 1.0) -> void:
 
 # ------------------------------------------------------------------ ACTUALIZACION
 
+var fixed_delta := 0.0
+
 func _process(delta: float) -> void:
+	delta = fixed_delta if fixed_delta > 0.0 else minf(delta, 0.05)
 	var cam := _cam_pos()
 	for e in items:
 		e.t += delta

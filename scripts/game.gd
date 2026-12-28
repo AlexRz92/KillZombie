@@ -818,15 +818,12 @@ func _orbit(lv: int) -> void:
 		var tip := Node3D.new()
 		tip.position = Vector3(0, 1.1, 0)
 		s.add_child(tip)
-		var em := fx.emitter(Color(1.0, 0.45, 0.08), 18, 0.35, 0.55, 3.0)
+		var em := fx.emitter(Color(1.0, 0.4, 0.05), 7, 0.3, 0.3, 2.5)
 		tip.add_child(em)
-		var em2 := fx.emitter(Color(1.0, 0.6, 0.1), 10, 0.3, 0.4, 2.0)
-		em2.position = Vector3(0, -0.6, 0)
-		tip.add_child(em2)
-		var gl := fx.billboard("fx_glow", Vector3.ZERO, 2.4, Color(1.0, 0.45, 0.08, 0.9))
+		var gl := fx.billboard("fx_glow", Vector3.ZERO, 1.5, Color(1.0, 0.4, 0.05, 0.6))
 		gl.reparent(tip, false)
 		gl.position = Vector3(0, -0.4, 0)
-		fx.trail(s, Vector3(0, 1.15, 0), 16, 0.55, Color(1.0, 0.95, 0.6), Color(1.0, 0.3, 0.03), 2.4)
+		fx.trail(s, Vector3(0, 1.15, 0), 12, 0.3, Color(1.0, 0.8, 0.4), Color(1.0, 0.25, 0.02), 1.3)
 		orbit_nodes.append(s)
 	var rad := 2.7 + (0.7 if lv >= 3 else 0.0)
 	var spd := 3.0 + (1.3 if lv >= 3 else 0.0)
@@ -853,7 +850,7 @@ func _aura(lv: int, delta: float) -> void:
 	var rad := 2.8 + 0.6 * (int(lv >= 2) + int(lv >= 4))
 	if aura_node == null:
 		aura_node = fx.runes(Color(1.0, 0.85, 0.35))
-		aura_em = fx.emitter(Color(1.0, 0.85, 0.35), 16, 1.0, 0.3, 2.0)
+		aura_em = fx.emitter(Color(1.0, 0.8, 0.3), 8, 0.9, 0.22, 2.0)
 		aura_em.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
 		aura_em.emission_ring_axis = Vector3.UP
 		aura_em.emission_ring_height = 0.05
@@ -937,9 +934,9 @@ func _do_meteor(lv: int) -> bool:
 		var ball := fx.fireball(0.6)
 		add_child(ball)
 		ball.position = Vector3(target.x + 6.0, 16.0, target.y - 6.0)
-		var em := fx.emitter(Color(1.0, 0.4, 0.05), 24, 0.5, 0.9, 1.0)
+		var em := fx.emitter(Color(1.0, 0.4, 0.05), 12, 0.45, 0.6, 1.0)
 		ball.add_child(em)
-		fx.trail(ball, Vector3.ZERO, 18, 0.7, Color(1.0, 0.9, 0.5), Color(1.0, 0.25, 0.02), 2.4)
+		fx.trail(ball, Vector3.ZERO, 16, 0.55, Color(1.0, 0.8, 0.4), Color(1.0, 0.25, 0.02), 1.6)
 		var dur := 0.75 + 0.18 * i
 		fx.telegraph(target, rad, dur, Color(1.0, 0.45, 0.1, 0.85))
 		timed.append({"t": dur, "dur": dur, "k": "meteor", "pos": target, "r": rad, "node": ball,
