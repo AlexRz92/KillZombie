@@ -322,10 +322,9 @@ func _build_stage() -> void:
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#c8d0ff")
-	env.ambient_light_energy = 0.8
+	env.ambient_light_energy = 0.45
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.glow_enabled = true
-	env.glow_intensity = 0.6
+	env.glow_enabled = false
 	var we := WorldEnvironment.new()
 	we.environment = env
 	stage.add_child(we)
@@ -359,7 +358,8 @@ func _build_stage() -> void:
 			["halloween/pumpkin_orange_jackolantern.gltf", Vector3(-1.4, 0, -0.5)], ["nature/Rock_1_A_Color1.gltf", Vector3(1.4, 0, -0.7)]]:
 		var pr := Models.prop(g[0], true)
 		pr.position = g[1]
-		pr.scale = Vector3.ONE * (2.2 if g[0].contains("Grass") or g[0].contains("Rock") else 0.8)
+		var sz := Models.size_of(g[0])
+		pr.scale = Vector3.ONE * ((0.7 if g[0].contains("Grass") else 0.9) / maxf(sz.x, maxf(sz.y, sz.z)))
 		stage.add_child(pr)
 	stage_root = Node3D.new()
 	stage.add_child(stage_root)

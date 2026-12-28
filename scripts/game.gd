@@ -10,7 +10,7 @@ const FxScript = preload("res://scripts/fx.gd")
 const MAX_ENEMIES := 90
 const MAX_GEMS := 160
 const CELL := 2.0
-const CAM_OFFSET := Vector3(0, 17.0, 11.5)
+const CAM_OFFSET := Vector3(0, 15.5, 10.0)
 
 var state := "play"   # play, levelup, pause, end
 var time := 0.0
@@ -101,7 +101,7 @@ func _ready() -> void:
 	add_child(fx)
 	cam = Camera3D.new()
 	cam.keep_aspect = Camera3D.KEEP_WIDTH
-	cam.fov = 44.0
+	cam.fov = 42.0
 	cam.near = 1.0
 	cam.far = 90.0
 	add_child(cam)

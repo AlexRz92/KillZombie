@@ -30,7 +30,7 @@ func _ready() -> void:
 	for g in GRASS:
 		var n: Node3D = Models.scene(g).instantiate()
 		var mi: MeshInstance3D = Models.meshes(n)[0]
-		grass_meshes.append([mi.mesh, Models.toon(mi.mesh.surface_get_material(0))])
+		grass_meshes.append([mi.mesh, Models.toon(mi.mesh.surface_get_material(0)), maxf(0.1, mi.mesh.get_aabb().size.y)])
 		n.free()
 
 
@@ -40,29 +40,26 @@ func _setup_env() -> void:
 	env.background_color = Color("#9fc6e8")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#b8c8ff")
-	env.ambient_light_energy = 0.75
+	env.ambient_light_energy = 0.42
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.05
+	env.tonemap_exposure = 1.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.7
-	env.glow_strength = 1.0
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 0.95
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
-	env.fog_enabled = true
-	env.fog_light_color = Color("#bcd6ee")
-	env.fog_density = 0.012
-	env.fog_sky_affect = 0.0
+	env.glow_intensity = 0.45
+	env.glow_strength = 0.9
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.15
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	env.fog_enabled = false
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.12
-	env.adjustment_contrast = 1.05
+	env.adjustment_saturation = 1.15
+	env.adjustment_contrast = 1.08
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-58, 38, 0)
 	sun.light_color = Color("#fff0d8")
-	sun.light_energy = 1.25
+	sun.light_energy = 1.45
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.04
 	sun.shadow_blur = 1.2
@@ -78,9 +75,9 @@ shader_type spatial;
 render_mode diffuse_toon, specular_disabled;
 uniform sampler2D noise_big : repeat_enable, filter_linear_mipmap;
 uniform sampler2D noise_small : repeat_enable, filter_linear_mipmap;
-uniform vec3 grass_a : source_color = vec3(0.42, 0.74, 0.30);
-uniform vec3 grass_b : source_color = vec3(0.33, 0.63, 0.25);
-uniform vec3 grass_c : source_color = vec3(0.52, 0.80, 0.34);
+uniform vec3 grass_a : source_color = vec3(0.36, 0.66, 0.25);
+uniform vec3 grass_b : source_color = vec3(0.27, 0.53, 0.20);
+uniform vec3 grass_c : source_color = vec3(0.45, 0.72, 0.28);
 uniform vec3 dirt : source_color = vec3(0.62, 0.50, 0.33);
 varying vec3 wpos;
 void vertex() {
@@ -157,7 +154,11 @@ func _add_col(p: Vector2, r: float, cells: Dictionary) -> void:
 	cells[ck] = true
 
 
-func _place(root: Node3D, path: String, p: Vector2, rot: float, sc: float, shadow := true) -> Node3D:
+## Coloca un modelo; si fit > 0, sc es el ancho deseado en unidades.
+func _place(root: Node3D, path: String, p: Vector2, rot: float, sc: float, shadow := true, fit := false) -> Node3D:
+	if fit:
+		var sz := Models.size_of(path)
+		sc = sc / maxf(0.05, maxf(sz.x, sz.z))
 	var n := Models.prop(path, shadow)
 	n.position = Vector3(p.x, 0, p.y)
 	n.rotation.y = rot
@@ -189,11 +190,11 @@ func _build_chunk(k: Vector2i) -> Dictionary:
 		if safe and p.length() < 5.0:
 			continue
 		if rng.randf() < 0.55:
-			_place(root, BUSHES[rng.randi() % BUSHES.size()], p, rng.randf() * TAU, rng.randf_range(4.5, 7.5))
+			_place(root, BUSHES[rng.randi() % BUSHES.size()], p, rng.randf() * TAU, rng.randf_range(1.3, 2.2), true, true)
 		else:
-			var sc := rng.randf_range(2.0, 4.0) if theme == 4 else rng.randf_range(1.6, 2.8)
-			_place(root, ROCKS[rng.randi() % ROCKS.size()], p, rng.randf() * TAU, sc)
-			_add_col(p, 0.28 * sc, cells)
+			var w := rng.randf_range(1.4, 2.6) if theme == 4 else rng.randf_range(0.8, 1.6)
+			_place(root, ROCKS[rng.randi() % ROCKS.size()], p, rng.randf() * TAU, w, true, true)
+			_add_col(p, 0.42 * w, cells)
 	# cementerio
 	if theme == 3 and not safe:
 		var base := o + Vector2(rng.randf_range(3, 9), rng.randf_range(3, 9))
@@ -220,17 +221,18 @@ func _build_chunk(k: Vector2i) -> Dictionary:
 		var p := o + Vector2(rng.randf() * CHUNK, rng.randf() * CHUNK)
 		if safe and p.length() < 4.0:
 			continue
-		_place(root, SMALL[rng.randi() % SMALL.size()], p, rng.randf() * TAU, rng.randf_range(0.6, 0.9), false)
+		_place(root, SMALL[rng.randi() % SMALL.size()], p, rng.randf() * TAU, rng.randf_range(0.7, 1.0), false, true)
 	# pasto (multimesh: muy barato)
 	for gi in range(grass_meshes.size()):
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = grass_meshes[gi][0]
-		var n := 26
+		var n := 14
 		mm.instance_count = n
+		var gsz: float = grass_meshes[gi][2]
 		for i in range(n):
 			var p := o + Vector2(rng.randf() * CHUNK, rng.randf() * CHUNK)
-			var s := rng.randf_range(1.6, 2.6)
+			var s := rng.randf_range(0.45, 0.75) / gsz
 			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(p.x, 0, p.y)))
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm

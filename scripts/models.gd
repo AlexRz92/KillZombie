@@ -73,8 +73,8 @@ func toon(base: Material, tex_override: Texture2D = null, tint := Color.WHITE) -
 	m.metallic = 0.0
 	m.metallic_specular = 0.3
 	m.rim_enabled = true
-	m.rim = 0.45
-	m.rim_tint = 0.6
+	m.rim = 0.18
+	m.rim_tint = 0.35
 	_mats[key] = m
 	return m
 
@@ -136,6 +136,33 @@ func character(def: Dictionary, shadow := true) -> Dictionary:
 	model.add_child(ap)
 	ap.add_animation_library("", library(def.get("rig", "M")))
 	return {"root": root, "model": model, "anim": ap, "meshes": ms, "skel": skel}
+
+
+var _sizes := {}
+
+## Tamaño real (con transformaciones internas) de un modelo, en unidades.
+func size_of(path: String) -> Vector3:
+	if _sizes.has(path):
+		return _sizes[path]
+	var n: Node3D = scene(path).instantiate()
+	var ab := AABB()
+	var first := true
+	var stack: Array = [[n, Transform3D.IDENTITY]]
+	while stack.size() > 0:
+		var it: Array = stack.pop_back()
+		var node: Node = it[0]
+		var tr: Transform3D = it[1]
+		if node is Node3D and node != n:
+			tr = tr * (node as Node3D).transform
+		if node is MeshInstance3D:
+			var a: AABB = tr * (node as MeshInstance3D).get_aabb()
+			ab = a if first else ab.merge(a)
+			first = false
+		for c in node.get_children():
+			stack.append([c, tr])
+	n.free()
+	_sizes[path] = ab.size
+	return ab.size
 
 
 func set_overlay(ms: Array, mat: Material) -> void:
