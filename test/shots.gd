@@ -134,4 +134,19 @@ func _process(_d: float) -> void:
 				cur._end(false)
 			if wait == 740:
 				_shot("9_resultado")
+				step = 2
+				Engine.time_scale = 1.0
+				_load("res://test/shot_slash.tscn")
+		2:
+			if wait == 40:
+				cur.setup()
+			for k in [43, 45, 47, 50]:
+				if wait == k:
+					_shot("10_alcance_%d" % k)
+			if wait == 60:
+				var n := 0
+				for z in cur.enemies:
+					if z.hp < 99999.0:
+						n += 1
+				print("golpeados: ", n, " de ", cur.enemies.size())
 				get_tree().quit()
