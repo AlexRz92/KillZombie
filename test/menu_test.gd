@@ -1,0 +1,23 @@
+extends "res://scripts/menu.gd"
+var f := 0
+func _ready() -> void:
+	Save.gold = 9000
+	Save.hdata().free = 5
+	Save.items.append({"type": "armadura", "r": 2, "lvl": 12})
+	Save.items.append({"type": "martillo", "r": 3, "lvl": 31})
+	Save.last_run = {"points": 2, "lv_to": 3}
+	super._ready()
+func _process(delta: float) -> void:
+	super._process(delta)
+	f += 1
+	if f == 3: _goto("gear"); sel_item = 2; _fill_gear()
+	if f == 5: _goto("hero"); _fill_hero()
+	if f == 7: Save.spend_point("hp"); _fill_hero()
+	if f == 9: _goto("shop")
+	if f == 11: _buy_chest("wood")
+	if f == 12: _close_overlay()
+	if f == 13: _close_overlay(); _buy_chest("silver")
+	if f == 15: _close_overlay(); _buy_chest("gold")
+	if f == 17: _close_overlay(); _goto("home"); _change_hero(1); _change_diff(1)
+	if f == 19: _popup_settings()
+	if f == 21: print("MENU OK items=", Save.items.size(), " gold=", Save.gold, " pity=", Save.pity); get_tree().quit()

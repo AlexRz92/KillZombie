@@ -1,14 +1,15 @@
 extends RefCounted
-## Datos fijos del juego: rarezas, equipo, habilidades, enemigos y jefes.
+## Datos fijos del juego: rarezas, equipo, habilidades, enemigos, oleadas, cofres y progresion.
 
 const SPR := "res://assets/sprites/"
 
 const RARITY := [
 	{"name": "Común", "color": Color("#b8c2cc"), "mult": 1.0},
-	{"name": "Raro", "color": Color("#4ab8ff"), "mult": 1.7},
-	{"name": "Épico", "color": Color("#c05aff"), "mult": 2.8},
-	{"name": "Legendario", "color": Color("#ffb02a"), "mult": 4.5},
+	{"name": "Raro", "color": Color("#4ab8ff"), "mult": 1.6},
+	{"name": "Épico", "color": Color("#c05aff"), "mult": 2.4},
+	{"name": "Legendario", "color": Color("#ffb02a"), "mult": 3.6},
 ]
+const LEVEL_GROWTH := 0.12
 
 const SLOTS := ["arma", "casco", "armadura", "guantes", "botas", "anillo"]
 const SLOT_NAMES := {"arma": "Arma", "casco": "Casco", "armadura": "Armadura", "guantes": "Guantes", "botas": "Botas", "anillo": "Anillo"}
@@ -46,9 +47,19 @@ const SKILLS := {
 		"desc": ["Lanza un bumerán que vuelve", "+1 bumerán", "Más grande y rápido", "+1 bumerán y más daño", "+1 bumerán"]},
 	"aura": {"name": "Aura sagrada", "icon": "s_aura", "type": "weapon", "color": Color("#ffe57a"),
 		"desc": ["Daña a los zombis cercanos", "Aura más grande", "+40% daño", "Aura más grande", "Daña el doble de rápido"]},
+	"tornado": {"name": "Tornado", "icon": "s_tornado", "type": "weapon", "color": Color("#9fe0e8"),
+		"desc": ["Un tornado avanza y arrastra a los zombis", "+1 tornado", "Más grande y dura más", "+40% daño y avanza más rápido", "+1 tornado y arrastra con más fuerza"]},
+	"poison": {"name": "Charco tóxico", "icon": "s_poison", "type": "weapon", "color": Color("#7ae03a"),
+		"desc": ["Lanza un frasco que deja un charco venenoso", "+1 frasco", "Charco más grande", "+40% daño y ralentiza más", "+1 frasco y dura el doble"]},
+	"quake": {"name": "Terremoto", "icon": "s_quake", "type": "weapon", "color": Color("#d49a52"),
+		"desc": ["Una grieta lanza por el aire a los zombis", "Grieta más larga", "+40% daño", "Doble grieta", "Terremoto en 4 direcciones"]},
+	"arrows": {"name": "Lluvia de flechas", "icon": "s_arrows", "type": "weapon", "color": Color("#ffe08a"),
+		"desc": ["Marca una zona y llueven flechas", "+1 zona", "Más flechas", "+40% daño", "+1 zona y lluvia doble"]},
+	"dragon": {"name": "Aliento de dragón", "icon": "s_dragon", "type": "weapon", "color": Color("#ff7a2a"),
+		"desc": ["Un cono de fuego quema a los zombis", "Cono más largo", "+40% daño", "Dura más tiempo", "Cono doble de ancho"]},
 	"heart": {"name": "Corazón", "icon": "s_heart", "type": "passive", "color": Color("#ff4a5a"),
 		"desc": ["+20% vida máxima y curación"]},
-	"boots": {"name": "Botas aladas", "icon": "i_boots", "type": "passive", "color": Color("#c27a3a"),
+	"boots": {"name": "Botas aladas", "icon": "s_boots", "type": "passive", "color": Color("#c27a3a"),
 		"desc": ["+10% velocidad"]},
 	"magnet": {"name": "Imán", "icon": "s_magnet", "type": "passive", "color": Color("#e04a4a"),
 		"desc": ["+40% alcance para recoger gemas"]},
@@ -60,7 +71,14 @@ const SKILLS := {
 		"desc": ["-8% enfriamiento de todo"]},
 	"clover": {"name": "Trébol", "icon": "s_clover", "type": "passive", "color": Color("#4ad06a"),
 		"desc": ["+7% probabilidad de crítico"]},
+	"regen": {"name": "Regeneración", "icon": "s_regen", "type": "passive", "color": Color("#5ae08a"),
+		"desc": ["Recuperas 1% de tu vida por segundo"]},
+	"greed": {"name": "Codicia", "icon": "s_greed", "type": "passive", "color": Color("#ffd84a"),
+		"desc": ["+25% de oro y más monedas al caer zombis"]},
 }
+
+const MAX_WEAPONS := 6
+const MAX_PASSIVES := 6
 
 # ------------------------------------------------------------------ HEROES (3D)
 # style.type: melee (arco de corte) o ranged (proyectil). Unidades del mundo: el heroe mide ~2.5
@@ -69,19 +87,19 @@ const HEROES := {
 		"weapon_r": "items/sword_1handed.gltf", "weapon_l": "items/shield_badge_color.gltf",
 		"bonus": {"hp": 30.0, "def": 2.0}, "desc": "Espada y escudo. Resistente.",
 		"style": {"type": "melee", "arc": 150.0, "range": 3.4, "cd": 0.8, "kb": 7.0, "mult": 1.0, "anim": "Melee_1H_Attack_Slice_Horizontal", "fx": Color(1, 1, 1)}},
-	"barbarian": {"name": "Bárbaro", "model": "Barbarian", "cost": 600, "color": Color("#e0703a"),
+	"barbarian": {"name": "Bárbaro", "model": "Barbarian", "cost": 500, "color": Color("#e0703a"),
 		"weapon_r": "items/axe_2handed.gltf",
 		"bonus": {"hp": 60.0}, "desc": "Hacha gigante. Golpe giratorio.",
 		"style": {"type": "melee", "arc": 360.0, "range": 3.3, "cd": 1.15, "kb": 10.0, "mult": 1.4, "anim": "Melee_2H_Attack_Spin", "fx": Color(1.0, 0.7, 0.4)}},
-	"rogue": {"name": "Pícaro", "model": "Rogue", "cost": 900, "color": Color("#4ac25a"),
+	"rogue": {"name": "Pícaro", "model": "Rogue", "cost": 800, "color": Color("#4ac25a"),
 		"weapon_r": "items/dagger.gltf", "weapon_l": "items/dagger.gltf",
 		"bonus": {"spd": 0.12, "crit": 0.08}, "desc": "Dos dagas. Muy rápido.",
 		"style": {"type": "melee", "arc": 110.0, "range": 2.9, "cd": 0.42, "kb": 4.0, "mult": 0.72, "anim": "Melee_Dualwield_Attack_Slice", "fx": Color(0.7, 1.0, 0.7)}},
-	"mage": {"name": "Maga", "model": "Mage", "cost": 1200, "color": Color("#b05ae0"),
+	"mage": {"name": "Maga", "model": "Mage", "cost": 1100, "color": Color("#b05ae0"),
 		"weapon_r": "items/staff.gltf",
 		"bonus": {"atkp": 0.12}, "desc": "Lanza orbes mágicos a distancia.",
 		"style": {"type": "ranged", "proj": "orb", "range": 11.0, "cd": 0.7, "speed": 13.0, "pierce": 1, "mult": 1.15, "anim": "Ranged_Magic_Shoot", "fx": Color(0.8, 0.5, 1.0)}},
-	"ranger": {"name": "Arquera", "model": "Ranger", "cost": 1500, "color": Color("#e0c03a"),
+	"ranger": {"name": "Arquera", "model": "Ranger", "cost": 1400, "color": Color("#e0c03a"),
 		"weapon_l": "items/bow_withString.gltf",
 		"bonus": {"crit": 0.1}, "desc": "Flechas que atraviesan zombis.",
 		"style": {"type": "ranged", "proj": "arrow", "range": 13.0, "cd": 0.6, "speed": 22.0, "pierce": 3, "mult": 0.9, "anim": "Ranged_Bow_Release", "fx": Color(1.0, 0.95, 0.6)}},
@@ -120,21 +138,151 @@ const ENEMIES := {
 }
 
 const BOSSES := [
-	{"id": "king", "name": "Rey Zombi", "model": "king", "hp": 2600.0, "speed": 1.6, "r": 1.7, "dmg": 22.0,
+	{"id": "king", "name": "Rey Zombi", "model": "king", "hp": 600.0, "speed": 1.6, "r": 1.7, "dmg": 22.0,
 		"walk": "Walking_A", "attack": "Melee_2H_Slam"},
-	{"id": "necro", "name": "Nigromante", "model": "necro", "hp": 3600.0, "speed": 1.5, "r": 1.3, "dmg": 20.0,
+	{"id": "necro", "name": "Nigromante", "model": "necro", "hp": 800.0, "speed": 1.5, "r": 1.3, "dmg": 20.0,
 		"walk": "Walking_B", "attack": "Ranged_Magic_Summon"},
-	{"id": "golem", "name": "Gólem de Huesos", "model": "golem", "hp": 5200.0, "speed": 1.5, "r": 1.8, "dmg": 28.0,
+	{"id": "golem", "name": "Gólem de Huesos", "model": "golem", "hp": 1100.0, "speed": 1.5, "r": 1.8, "dmg": 28.0,
 		"walk": "Walking_A", "attack": "Melee_2H_Attack"},
 ]
 
-const BOSS_TIMES := [120.0, 240.0, 360.0, 480.0]
-const WIN_TIME := 600.0
+# ------------------------------------------------------------------ OLEADAS
+const FINAL_WAVE := 20
+const MAX_ALIVE := 52
+const BOSS_WAVES := {4: 0, 8: 1, 12: 2, 16: 3, 20: 4}
+const WAVE_MAX_TIME := 40.0
+
+
+static func wave_min_time(w: int) -> float:
+	return 16.0 + 0.6 * w
+
+
+const DIFFICULTY := [
+	{"name": "Normal", "hp": 1.0, "dmg": 1.0, "gold": 1.0, "xp": 1.0, "color": Color("#4ade6a")},
+	{"name": "Difícil", "hp": 3.0, "dmg": 1.7, "gold": 1.8, "xp": 1.8, "color": Color("#ffb02a")},
+	{"name": "Pesadilla", "hp": 8.0, "dmg": 2.8, "gold": 3.2, "xp": 3.0, "color": Color("#ff4a4a")},
+]
+
+
+static func wave_count(w: int) -> int:
+	return mini(12 + w * 4, 52)
+
+
+## Multiplicador de vida de los enemigos en la oleada w.
+static func wave_hp(w: int) -> float:
+	return 1.0 + 0.30 * (w - 1) + 0.04 * pow(w - 1, 2)
+
+
+static func wave_dmg(w: int) -> float:
+	return 1.0 + 0.09 * (w - 1)
+
+
+static func wave_speed(w: int) -> float:
+	return minf(1.0 + 0.012 * (w - 1), 1.22)
+
+
+static func wave_kinds(w: int) -> Array:
+	var k: Array = [["normal", 10.0]]
+	if w >= 2: k.append(["runner", 3.0 + w * 0.2])
+	if w >= 3: k.append(["skeleton", 4.0])
+	if w >= 5: k.append(["spitter", 1.5 + w * 0.12])
+	if w >= 6: k.append(["brute", 1.0 + w * 0.1])
+	if w >= 8: k.append(["bomber", 1.5])
+	return k
+
+
+static func pick_kind(w: int) -> String:
+	var kinds := wave_kinds(w)
+	var total := 0.0
+	for k in kinds:
+		total += k[1]
+	var r := randf() * total
+	for k in kinds:
+		r -= k[1]
+		if r <= 0.0:
+			return k[0]
+	return "normal"
+
+
+# ------------------------------------------------------------------ COFRES
+# odds = probabilidad de [Común, Raro, Épico, Legendario]
+const CHESTS := [
+	{"id": "wood", "name": "Cofre de madera", "cost": 200, "odds": [0.62, 0.30, 0.07, 0.01], "model": "chest_1",
+		"color": Color("#c2873a"), "pity": 0, "pity_min": 0, "desc": "Equipo básico"},
+	{"id": "silver", "name": "Cofre de plata", "cost": 650, "odds": [0.20, 0.52, 0.24, 0.04], "model": "chest_2",
+		"color": Color("#b8c8e0"), "pity": 8, "pity_min": 2, "desc": "Equipo de calidad"},
+	{"id": "gold", "name": "Cofre dorado", "cost": 1600, "odds": [0.0, 0.40, 0.48, 0.12], "model": "chest_3",
+		"color": Color("#ffb02a"), "pity": 6, "pity_min": 3, "desc": "Los mejores premios"},
+]
+
+
+static func boss_odds(b: int) -> Array:
+	return [maxf(0.10, 0.45 - 0.07 * b), 0.40, 0.12 + 0.04 * b, 0.03 + 0.015 * b]
+
+
+static func roll_odds(odds: Array, min_rarity := 0) -> int:
+	var r := randf()
+	var acc := 0.0
+	for i in range(odds.size()):
+		acc += odds[i]
+		if r <= acc:
+			return maxi(i, min_rarity)
+	return maxi(odds.size() - 1, min_rarity)
+
+
+static func random_item(odds: Array, min_rarity := 0) -> Dictionary:
+	var types := ITEMS.keys()
+	return {"type": types[randi() % types.size()], "r": roll_odds(odds, min_rarity), "lvl": 1}
+
+
+# ------------------------------------------------------------------ PROGRESION DEL PERSONAJE
+const HERO_MAX_LEVEL := 50
+const RESET_POINTS_COST := 250
+const POINT_ORDER := ["hp", "atk", "def", "crit", "spd", "cdr"]
+# per = bonus por punto; max = puntos maximos por estadistica
+const POINT_STATS := {
+	"hp": {"name": "Vida", "per": 6.0, "max": 30, "icon": "s_heart", "pct": false},
+	"atk": {"name": "Ataque", "per": 0.8, "max": 30, "icon": "s_fury", "pct": false},
+	"def": {"name": "Defensa", "per": 0.5, "max": 30, "icon": "s_shield", "pct": false},
+	"crit": {"name": "Crítico", "per": 0.003, "max": 30, "icon": "s_clover", "pct": true},
+	"spd": {"name": "Velocidad", "per": 0.0035, "max": 30, "icon": "s_boots", "pct": true},
+	"cdr": {"name": "Enfriamiento", "per": 0.003, "max": 30, "icon": "s_clock", "pct": true},
+}
+
+
+static func hero_xp_need(l: int) -> int:
+	return int(90 + 38 * pow(l, 1.45))
+
+
+static func fmt_point_bonus(k: String, pts: int) -> String:
+	var ps: Dictionary = POINT_STATS[k]
+	var v: float = ps.per * pts
+	if ps.pct:
+		return "+%.1f%%" % (v * 100.0)
+	return "+%d" % int(round(v)) if v >= 10.0 else "+%.1f" % v
+
+
+# ------------------------------------------------------------------ EFECTOS DEL EQUIPO POR NIVEL
+const GEAR_TIERS := [5, 10, 20, 30]
+const WEAPON_FX_NAMES := ["Filo brillante", "Chispas de energía", "Aura del arma", "Llama eterna"]
+const BODY_FX_NAMES := ["Resplandor", "Círculo rúnico", "Chispas orbitales", "Aura legendaria"]
+
+
+static func gear_tier(item: Dictionary) -> int:
+	var t := 0
+	for th in GEAR_TIERS:
+		if item.lvl >= th:
+			t += 1
+	return t
+
+
+static func gear_fx_names(slot: String) -> Array:
+	return WEAPON_FX_NAMES if slot == "arma" else BODY_FX_NAMES
 
 
 static func item_stats(item: Dictionary) -> Dictionary:
 	var base: Dictionary = ITEMS[item.type].stats
-	var m: float = RARITY[item.r].mult * (1.0 + 0.15 * (item.lvl - 1))
+	var m: float = RARITY[item.r].mult * (1.0 + LEVEL_GROWTH * (item.lvl - 1))
 	var out := {}
 	for k in base.keys():
 		out[k] = base[k] * m
@@ -142,7 +290,7 @@ static func item_stats(item: Dictionary) -> Dictionary:
 
 
 static func upgrade_cost(item: Dictionary) -> int:
-	return int(25.0 * pow(item.lvl, 1.35) * (1 + item.r))
+	return int((18 + 12 * pow(item.lvl, 1.25)) * (1.0 + 0.6 * item.r))
 
 
 static func max_level(item: Dictionary) -> int:
@@ -150,26 +298,10 @@ static func max_level(item: Dictionary) -> int:
 
 
 static func sell_value(item: Dictionary) -> int:
-	return int(15 * (1 + item.r * 2) * item.lvl)
+	return int(12 * (1 + item.r * 2.2) * (1 + 0.6 * (item.lvl - 1)))
 
 
 static func fmt_stat(k: String, v: float) -> String:
 	if k in ["crit", "spd", "cdr", "atkp"]:
 		return "+%d%% %s" % [int(round(v * 100.0)), STAT_NAMES[k]]
 	return "+%d %s" % [int(round(v)), STAT_NAMES[k]]
-
-
-static func roll_rarity(luck: float = 0.0) -> int:
-	var x := randf()
-	if x < 0.03 + luck * 0.5:
-		return 3
-	if x < 0.13 + luck:
-		return 2
-	if x < 0.43 + luck:
-		return 1
-	return 0
-
-
-static func random_item(luck: float = 0.0) -> Dictionary:
-	var types := ITEMS.keys()
-	return {"type": types[randi() % types.size()], "r": roll_rarity(luck), "lvl": 1}

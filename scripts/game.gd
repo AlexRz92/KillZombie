@@ -7,7 +7,6 @@ const UI = preload("res://scripts/ui.gd")
 const WorldScript = preload("res://scripts/world.gd")
 const FxScript = preload("res://scripts/fx.gd")
 
-const MAX_ENEMIES := 90
 const MAX_GEMS := 160
 const CELL := 2.0
 const CAM_OFFSET := Vector3(0, 13.5, 12.0)
@@ -63,9 +62,30 @@ var swing_rev := false
 var hitstop_cd := 0.0
 var aura_em: CPUParticles3D
 var spawn_acc := 0.0
-var boss_idx := 0
+var boss_serial := 0      # cuantos jefes han salido
 var boss = null
-var horde_t := 60.0
+var wave := 0
+var wave_state := "break"  # break, active
+var wave_left := 0
+var wave_total := 0
+var wave_alive := 0
+var wave_t := 0.0
+var break_t := 2.2
+var boss_reinf_t := 0.0
+var regen := 0.0
+var gold_mult := 1.0
+var sim_mode := false
+var diff: Dictionary
+var tornados: Array = []
+var pools: Array = []
+var dragon_t := 0.0
+var dragon_dir := Vector2.RIGHT
+var dragon_len := 6.0
+var dragon_half := 0.45
+var dragon_dmg := 5.0
+var dragon_node: Node3D
+var dragon_tick := 0.0
+var dragon_lv := 1
 var shake := 0.0
 var choices: Array = []
 
@@ -113,6 +133,7 @@ func _ready() -> void:
 	cam.look_at(Vector3(pos.x, 0.8, pos.y))
 
 	hero_id = Save.hero
+	diff = Data.DIFFICULTY[Save.difficulty]
 	hdef = Data.HEROES[hero_id]
 	style = hdef.style
 	var st := Save.hero_stats()
@@ -126,6 +147,7 @@ func _ready() -> void:
 	for k in Data.SKILLS.keys():
 		timers[k] = 0.5
 	_make_hero()
+	Models.apply_gear_fx(hero, Save.weapon_item(), Save.body_tier(), Save.body_rarity())
 	_build_hud()
 	_refresh_skills()
 	world.update(pos)
@@ -226,7 +248,7 @@ func _process(delta: float) -> void:
 	if state == "play":
 		time += delta
 		_update_player(delta)
-		_update_spawns(delta)
+		_update_waves(delta)
 		_update_enemies(delta)
 		_update_skills(delta)
 		_update_sweeps(delta)
@@ -235,10 +257,11 @@ func _process(delta: float) -> void:
 		_update_eshots(delta)
 		_update_pickups(delta)
 		_update_timed(delta)
+		_update_tornados(delta)
+		_update_pools(delta)
+		_update_dragon(delta)
 		enemies = enemies.filter(func(z): return not z.dead)
 		_check_level()
-		if time >= Data.WIN_TIME and state == "play":
-			_end(true)
 		_update_hud()
 	_update_dying(delta)
 	world.update(pos, delta)
@@ -267,13 +290,15 @@ func _update_player(delta: float) -> void:
 	hero.root.position = Vector3(pos.x, 0, pos.y)
 	hero.root.rotation.y = facing
 	hurt_cd = maxf(0.0, hurt_cd - delta)
+	if regen > 0.0:
+		hp = minf(max_hp, hp + max_hp * regen * delta)
 	if hurt_cd <= 0.0 and hero.meshes[0].material_overlay != null:
 		Models.set_overlay(hero.meshes, null)
 	orbit_ang += delta
 
 
 func _hp_scale() -> float:
-	return 1.0 + time / 70.0 + pow(time / 260.0, 2.0)
+	return Data.wave_hp(maxi(wave, 1))
 
 
 ## Punto de aparicion fuera de la pantalla.
@@ -294,39 +319,68 @@ func _spawn_point(extra := 3.0) -> Vector2:
 	return p + (p - center).normalized() * extra
 
 
-func _update_spawns(delta: float) -> void:
-	if boss == null:
-		var bt: float = Data.BOSS_TIMES[boss_idx] if boss_idx < Data.BOSS_TIMES.size() else 480.0 + 60.0 * (boss_idx - 3)
-		if time >= bt:
-			_spawn_boss()
-	var rate := 1.0 + time / 18.0
-	if boss != null:
-		rate *= 0.45
-	spawn_acc += rate * delta
-	while spawn_acc >= 1.0:
-		spawn_acc -= 1.0
-		if enemies.size() < MAX_ENEMIES:
-			_spawn(_pick_kind(), _spawn_point())
-	horde_t -= delta
-	if horde_t <= 0.0:
-		horde_t = 60.0
-		_banner("¡HORDA!", Color("#ff6a4a"))
-		Sfx.play("roar", -6.0)
-		var n := 14 + int(time / 30.0)
-		for i in range(n):
-			if enemies.size() >= MAX_ENEMIES:
+func _update_waves(delta: float) -> void:
+	if wave_state == "break":
+		break_t -= delta
+		if break_t <= 0.0:
+			_start_wave(wave + 1)
+		return
+	wave_t += delta
+	if wave_left > 0:
+		spawn_acc += delta * (3.5 + wave * 0.25)
+		while spawn_acc >= 1.0 and wave_left > 0:
+			spawn_acc -= 1.0
+			if enemies.size() >= Data.MAX_ALIVE:
+				spawn_acc = 0.0
 				break
-			_spawn("runner" if i % 3 == 0 else "normal", pos + Vector2.RIGHT.rotated(TAU * i / n) * 16.0)
+			_spawn(Data.pick_kind(wave), _spawn_point())
+			wave_left -= 1
+	var alive := 0
+	for z in enemies:
+		if not z.dead and not z.boss and z.wave == wave:
+			alive += 1
+	wave_alive = alive
+	if boss != null:
+		boss_reinf_t -= delta
+		if boss_reinf_t <= 0.0 and wave_left == 0:
+			boss_reinf_t = 14.0
+			wave_left = 6
+	if wave_left == 0 and boss == null and wave_t >= Data.wave_min_time(wave) and (alive <= maxi(2, int(wave_total * 0.15)) or wave_t > Data.WAVE_MAX_TIME):
+		_finish_wave()
 
 
-func _pick_kind() -> String:
-	var r := randf()
-	if time > 150.0 and r < 0.08: return "bomber"
-	if time > 100.0 and r < 0.17: return "brute"
-	if time > 75.0 and r < 0.28: return "spitter"
-	if time > 20.0 and r < 0.42: return "skeleton"
-	if time > 40.0 and r < 0.58: return "runner"
-	return "normal"
+func _start_wave(w: int) -> void:
+	wave = w
+	wave_state = "active"
+	wave_t = 0.0
+	spawn_acc = 0.0
+	wave_total = Data.wave_count(w)
+	var bi: int = Data.BOSS_WAVES.get(w, -1)
+	if bi >= 0:
+		wave_total = int(wave_total * 0.5)
+		boss_reinf_t = 12.0
+	wave_left = wave_total
+	if bi >= 0:
+		_spawn_boss(bi)
+	else:
+		_banner("OLEADA %d" % w, Color("#ffcf3a"))
+		if w > 1:
+			Sfx.play("roar", -10.0)
+
+
+func _finish_wave() -> void:
+	if wave >= Data.FINAL_WAVE:
+		_end(true)
+		return
+	var bonus := int(round((8 + wave * 2) * gold_mult))
+	run_gold += bonus
+	fx.number(Vector3(pos.x, 3.6, pos.y), "+%d" % bonus, Color("#ffd84a"), 1.3)
+	var heal := max_hp * 0.10
+	hp = minf(max_hp, hp + heal)
+	Sfx.play("coin")
+	wave_state = "break"
+	break_t = 3.2
+	_banner("¡OLEADA %d SUPERADA!" % wave, Color("#4ade6a"))
 
 
 func _new_enemy_model(m: String) -> Dictionary:
@@ -364,9 +418,11 @@ func _spawn(kind: String, p: Vector2) -> Dictionary:
 	var models: Array = e.models
 	var m: String = models[randi() % models.size()]
 	var c := _get_model(m)
-	var hs := _hp_scale()
-	var z := {"id": next_id, "kind": kind, "m": m, "c": c, "pos": p, "hp": e.hp * hs, "maxhp": e.hp * hs,
-		"speed": e.speed * randf_range(0.9, 1.1), "r": e.r, "dmg": e.dmg * (1.0 + time / 240.0), "xp": e.xp,
+	var w := maxi(wave, 1)
+	var hpv: float = e.hp * Data.wave_hp(w) * diff.hp
+	var z := {"id": next_id, "kind": kind, "m": m, "c": c, "pos": p, "hp": hpv, "maxhp": hpv, "wave": wave,
+		"speed": e.speed * Data.wave_speed(w) * randf_range(0.9, 1.1), "r": e.r, "dmg": e.dmg * Data.wave_dmg(w) * diff.dmg,
+		"xp": maxi(1, int(round(e.xp * (1.0 + 0.04 * (w - 1))))),
 		"flash": 0.0, "kb": Vector2.ZERO, "slow": 0.0, "hitcd": {}, "dead": false, "boss": false,
 		"atk": randf_range(1.0, 2.5), "act": 0.0, "walk": e.walk, "attack": e.attack, "face": 0.0}
 	c.shadow.scale = Vector3.ONE * e.r * 2.6
@@ -380,14 +436,15 @@ func _spawn(kind: String, p: Vector2) -> Dictionary:
 	return z
 
 
-func _spawn_boss() -> void:
-	var b: Dictionary = Data.BOSSES[boss_idx % 3]
-	var loop := 1.0 + float(boss_idx / 3) * 1.5
+func _spawn_boss(bi: int) -> void:
+	var b: Dictionary = Data.BOSSES[bi % 3]
+	var loop := 1.0 + 0.55 * float(bi / 3)
 	var p := pos + Vector2.RIGHT.rotated(randf() * TAU) * 11.0
 	var c := _new_enemy_model(b.model)
 	c.shadow.scale = Vector3.ONE * b.r * 2.6
-	var z := {"id": next_id, "kind": b.id, "m": b.model, "c": c, "pos": p, "hp": b.hp * loop * (1.0 + time / 300.0),
-		"speed": b.speed, "r": b.r, "dmg": b.dmg * loop, "xp": 40, "flash": 0.0, "kb": Vector2.ZERO, "slow": 0.0,
+	var hpv: float = b.hp * Data.wave_hp(wave) * loop * diff.hp
+	var z := {"id": next_id, "kind": b.id, "m": b.model, "c": c, "pos": p, "hp": hpv, "wave": wave,
+		"speed": b.speed, "r": b.r, "dmg": b.dmg * Data.wave_dmg(wave) * loop * diff.dmg, "xp": 40, "flash": 0.0, "kb": Vector2.ZERO, "slow": 0.0,
 		"hitcd": {}, "dead": false, "boss": true, "name": b.name, "atk": 2.5, "act": 0.0, "phase": "walk", "pt": 0.0,
 		"dir": Vector2.ZERO, "atk2": 4.0, "walk": b.walk, "attack": b.attack, "face": 0.0}
 	z["maxhp"] = z.hp
@@ -395,7 +452,7 @@ func _spawn_boss() -> void:
 	next_id += 1
 	enemies.append(z)
 	boss = z
-	boss_idx += 1
+	boss_serial = bi + 1
 	boss_name.text = b.name
 	boss_panel.visible = true
 	Sfx.play("roar")
@@ -427,7 +484,7 @@ func _update_enemies(delta: float) -> void:
 		if z.flash > 0.0:
 			z.flash -= delta
 			if z.flash <= 0.0:
-				Models.set_overlay(c.meshes, Models.glow_mat if z.kind == "bomber" else (Models.freeze_mat if z.slow > 0.0 else null))
+				Models.set_overlay(c.meshes, Models.glow_mat if z.kind == "bomber" else (z.get("tint", Models.freeze_mat) if z.slow > 0.0 else null))
 		if z.slow > 0.0:
 			z.slow -= delta
 			if z.slow <= 0.0 and z.flash <= 0.0:
@@ -515,19 +572,19 @@ func _boss_ai(z: Dictionary, dir: Vector2, dist: float, delta: float) -> Vector2
 		"necro":
 			z.atk2 -= delta
 			if z.atk <= 0.0:
-				z.atk = 2.8
+				z.atk = 3.4
 				c.anim.play("Ranged_Magic_Shoot", 0.1)
 				z.act = 0.8
-				for i in range(12):
-					var a := TAU * i / 12.0 + time
-					_enemy_shot(z.pos, Vector2.RIGHT.rotated(a), z.dmg * 0.7, "orb", 5.5)
+				for i in range(10):
+					var a := TAU * i / 10.0 + time
+					_enemy_shot(z.pos, Vector2.RIGHT.rotated(a), z.dmg * 0.45, "orb", 5.0)
 				Sfx.play("spit")
 			if z.atk2 <= 0.0:
 				z.atk2 = 6.0
 				c.anim.play("Ranged_Magic_Summon", 0.1)
 				z.act = 1.2
 				for i in range(6):
-					if enemies.size() < MAX_ENEMIES + 20:
+					if enemies.size() < Data.MAX_ALIVE + 14:
 						var nz := _spawn("skeleton", z.pos + Vector2.RIGHT.rotated(TAU * i / 6.0) * 2.5)
 						nz.c.anim.play("Skeletons_Awaken_Standing", 0.0)
 						nz.act = 1.0
@@ -603,7 +660,7 @@ func _explode_bomber(z: Dictionary) -> void:
 		_hurt(z.dmg)
 	for o in enemies:
 		if not o.dead and o != z and o.pos.distance_to(z.pos) < 3.0:
-			_hit(o, 40.0 * _hp_scale(), (o.pos - z.pos).normalized() * 10.0, false)
+			_hit(o, 40.0 * Data.wave_hp(maxi(wave, 1)), (o.pos - z.pos).normalized() * 10.0, false)
 
 
 func _hurt(dmg: float) -> void:
@@ -667,6 +724,11 @@ func _update_skills(delta: float) -> void:
 			"frost": ok = _do_frost(lv)
 			"meteor": ok = _do_meteor(lv)
 			"boomerang": ok = _do_boomerang(lv)
+			"tornado": ok = _do_tornado(lv)
+			"poison": ok = _do_poison(lv)
+			"quake": ok = _do_quake(lv)
+			"arrows": ok = _do_arrows(lv)
+			"dragon": ok = _do_dragon(lv)
 		timers[id] = _cd(_base_cd(id, lv)) if ok else 0.1
 
 
@@ -678,6 +740,11 @@ func _base_cd(id: String, lv: int) -> float:
 		"frost": return 4.0 - 0.3 * lv
 		"meteor": return 3.4 - 0.25 * lv
 		"boomerang": return 2.3
+		"tornado": return 5.2
+		"poison": return 3.8
+		"quake": return 3.6 - (0.6 if lv >= 3 else 0.0)
+		"arrows": return 4.4
+		"dragon": return 3.8 - (0.8 if lv >= 4 else 0.0)
 	return 1.0
 
 
@@ -782,7 +849,7 @@ func _update_sweeps(delta: float) -> void:
 
 
 func _hitstop(dur: float) -> void:
-	if hitstop_cd > 0.0 or state != "play":
+	if hitstop_cd > 0.0 or state != "play" or sim_mode:
 		return
 	hitstop_cd = 0.22
 	Engine.time_scale = 0.06
@@ -914,6 +981,7 @@ func _do_frost(lv: int) -> bool:
 		if d.length() < rad + z.r:
 			_hit(z, dmg, d.normalized() * 7.0, false)
 			z.slow = freeze
+			z["tint"] = Models.freeze_mat
 			Models.set_overlay(z.c.meshes, Models.freeze_mat)
 	fx.frost_nova(pos, rad)
 	shake = maxf(shake, 0.3)
@@ -963,6 +1031,201 @@ func _do_boomerang(lv: int) -> bool:
 			"dmg": _dmg(14.0) * (1.4 if lv >= 4 else 1.0), "life": 2.2, "t": 0.0, "hit": {}, "size": 1.3 if lv >= 3 else 1.0, "y": 1.1})
 	Sfx.play("kunai", -4.0)
 	return true
+
+
+# ---------------------------------------------------------------- PODERES NUEVOS
+
+func _do_tornado(lv: int) -> bool:
+	var t = _nearest(pos, 13.0)
+	if t == null:
+		return false
+	var n := 1 + int(lv >= 2) + int(lv >= 5)
+	var base: float = (t.pos - pos).angle()
+	var r := 1.7 + (0.6 if lv >= 3 else 0.0)
+	for i in range(n):
+		var a: float = base + (i - (n - 1) / 2.0) * 0.8
+		var node: Node3D = fx.tornado(r)
+		add_child(node)
+		var p0: Vector2 = pos + Vector2.RIGHT.rotated(a) * 1.8
+		node.position = Vector3(p0.x, 0, p0.y)
+		tornados.append({"node": node, "pos": p0, "dir": Vector2.RIGHT.rotated(a), "t": 0.0,
+			"life": 3.4 + (1.0 if lv >= 3 else 0.0), "r": r, "dmg": _dmg(5.5) * (1.4 if lv >= 4 else 1.0), "tick": 0.0,
+			"spd": 4.2 + (1.6 if lv >= 4 else 0.0), "pull": 7.0 + (5.0 if lv >= 5 else 0.0), "sway": randf() * TAU})
+	Sfx.play("whoosh", -3.0)
+	return true
+
+
+func _update_tornados(delta: float) -> void:
+	for tn in tornados:
+		tn.t += delta
+		tn.dir = tn.dir.rotated(sin(tn.t * 1.6 + tn.sway) * 0.9 * delta)
+		tn.pos += tn.dir * tn.spd * delta
+		tn.node.position = Vector3(tn.pos.x, 0, tn.pos.y)
+		tn.tick -= delta
+		var dmg_now: bool = tn.tick <= 0.0
+		if dmg_now:
+			tn.tick = 0.3
+		for z in enemies:
+			if z.dead:
+				continue
+			var d: Vector2 = tn.pos - z.pos
+			var dist: float = d.length()
+			if dist < tn.r + 3.2 and not z.boss and dist > 0.4:
+				z.pos += d / dist * tn.pull * delta
+			if dmg_now and dist < tn.r + z.r:
+				_hit(z, tn.dmg, Vector2.ZERO, false)
+		var left: float = tn.life - tn.t
+		if left < 0.5:
+			tn.node.scale = Vector3.ONE * clampf(left / 0.5, 0.02, 1.0)
+		if left <= 0.0:
+			tn.node.queue_free()
+	tornados = tornados.filter(func(tn): return tn.life - tn.t > 0.0)
+
+
+func _do_poison(lv: int) -> bool:
+	var t = _nearest(pos, 11.0)
+	if t == null:
+		return false
+	var n := 1 + int(lv >= 2) + int(lv >= 5)
+	for i in range(n):
+		var tg = _nearest(pos + Vector2(randf_range(-4, 4), randf_range(-4, 4)), 11.0)
+		if tg == null:
+			tg = t
+		var target: Vector2 = tg.pos + Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0))
+		var flask: Node3D = fx.fireball(0.3, Color(0.85, 1.0, 0.55), Color(0.3, 0.8, 0.1), 1.8)
+		add_child(flask)
+		var dur := 0.55 + 0.12 * i
+		timed.append({"t": dur, "dur": dur, "k": "flask", "from": pos, "pos": target, "node": flask, "lv": lv})
+	Sfx.play("kunai", -4.0)
+	return true
+
+
+func _make_pool(p: Vector2, lv: int) -> void:
+	var r := 2.3 + (0.7 if lv >= 3 else 0.0)
+	var life := 4.0 * (2.0 if lv >= 5 else 1.0)
+	fx.poison_pool(p, r, life)
+	pools.append({"pos": p, "r": r, "life": life, "t": 0.0, "tick": 0.0,
+		"dmg": _dmg(5.0) * (1.4 if lv >= 4 else 1.0), "slow": 0.9 if lv >= 4 else 0.6})
+
+
+func _update_pools(delta: float) -> void:
+	for pl in pools:
+		pl.t += delta
+		pl.tick -= delta
+		var now: bool = pl.tick <= 0.0
+		if now:
+			pl.tick = 0.5
+		for z in enemies:
+			if z.dead:
+				continue
+			if z.pos.distance_to(pl.pos) < pl.r + z.r * 0.6:
+				if z.slow <= 0.0:
+					z["tint"] = Models.poison_mat
+					Models.set_overlay(z.c.meshes, Models.poison_mat)
+				z.slow = maxf(z.slow, pl.slow)
+				if now:
+					_hit(z, pl.dmg, Vector2.ZERO, false)
+	pools = pools.filter(func(pl): return pl.t < pl.life)
+
+
+func _do_quake(lv: int) -> bool:
+	var t = _nearest(pos, 10.0)
+	if t == null:
+		return false
+	_aim(t.pos - pos)
+	var dir: Vector2 = (t.pos - pos).normalized()
+	var length := 7.0 + (2.5 if lv >= 2 else 0.0)
+	var dirs: Array = [dir]
+	if lv >= 5:
+		dirs = [dir, dir.rotated(PI / 2.0), dir.rotated(PI), dir.rotated(-PI / 2.0)]
+	elif lv >= 4:
+		dirs = [dir.rotated(0.28), dir.rotated(-0.28)]
+	var dmg := _dmg(16.0) * (1.4 if lv >= 3 else 1.0)
+	for d in dirs:
+		fx.crack_line(pos, d, length, 1.5)
+		var steps := int(length / 1.1)
+		for i in range(steps):
+			timed.append({"t": 0.08 + i * 0.05, "k": "quake", "pos": pos + d * (1.3 + i * 1.1), "dmg": dmg, "dir": d})
+	Sfx.play("rumble", -2.0)
+	shake = maxf(shake, 0.5)
+	return true
+
+
+func _do_arrows(lv: int) -> bool:
+	var t = _nearest(pos, 11.0)
+	if t == null:
+		return false
+	var zones := 1 + int(lv >= 2) + int(lv >= 5)
+	var count := 9 + (4 if lv >= 3 else 0) + (10 if lv >= 5 else 0)
+	var dmg := _dmg(6.0) * (1.4 if lv >= 4 else 1.0)
+	for i in range(zones):
+		var tg = _nearest(pos + Vector2(randf_range(-5, 5), randf_range(-5, 5)), 11.0)
+		if tg == null:
+			tg = t
+		var center: Vector2 = tg.pos + Vector2(randf_range(-0.8, 0.8), randf_range(-0.8, 0.8))
+		var rad := 3.0
+		fx.telegraph(center, rad, 0.75, Color(1.0, 0.9, 0.45, 0.9))
+		for j in range(count):
+			var off: Vector2 = Vector2.RIGHT.rotated(randf() * TAU) * rad * sqrt(randf())
+			var node: Node3D = Models.prop("items/arrow_bow.gltf", false)
+			node.scale = Vector3.ONE * 1.5
+			node.rotation = Vector3(PI / 2.0, 0, 0)
+			node.visible = false
+			add_child(node)
+			timed.append({"t": 0.75 + j * 0.04, "k": "arrow", "pos": center + off, "dmg": dmg, "node": node, "dur": 0.38})
+	Sfx.play("kunai", -2.0)
+	return true
+
+
+func _do_dragon(lv: int) -> bool:
+	var t = _nearest(pos, 7.5)
+	if t == null:
+		return false
+	dragon_dir = (t.pos - pos).normalized()
+	dragon_lv = lv
+	dragon_t = 1.0 + (0.5 if lv >= 4 else 0.0)
+	dragon_len = 6.0 + (1.8 if lv >= 2 else 0.0)
+	dragon_half = deg_to_rad(26.0 * (1.6 if lv >= 5 else 1.0))
+	dragon_dmg = _dmg(4.0) * (1.4 if lv >= 3 else 1.0)
+	if dragon_node != null:
+		dragon_node.queue_free()
+	dragon_node = fx.flame_cone(dragon_len, dragon_half)
+	add_child(dragon_node)
+	_aim(dragon_dir)
+	Sfx.play("fire", -2.0)
+	return true
+
+
+func _update_dragon(delta: float) -> void:
+	if dragon_node == null:
+		return
+	if dragon_t <= 0.0:
+		fx.flame_stop(dragon_node)
+		dragon_node = null
+		return
+	dragon_t -= delta
+	var tg = _nearest(pos, 9.0)
+	if tg != null:
+		var want: Vector2 = (tg.pos - pos).normalized()
+		dragon_dir = Vector2.from_angle(lerp_angle(dragon_dir.angle(), want.angle(), minf(1.0, delta * 5.0)))
+	facing = atan2(dragon_dir.x, dragon_dir.y)
+	aim_lock = 0.2
+	dragon_node.position = Vector3(pos.x, 1.2, pos.y) + Vector3(dragon_dir.x, 0, dragon_dir.y) * 0.8
+	dragon_node.rotation.y = atan2(dragon_dir.x, dragon_dir.y)
+	dragon_tick -= delta
+	if dragon_tick > 0.0:
+		return
+	dragon_tick = 0.15
+	for z in enemies:
+		if z.dead:
+			continue
+		var d: Vector2 = z.pos - pos
+		var dist: float = d.length()
+		if dist > dragon_len + z.r:
+			continue
+		if absf(angle_difference(dragon_dir.angle(), d.angle())) > dragon_half + atan2(z.r, maxf(dist, 0.5)):
+			continue
+		_hit(z, dragon_dmg, d.normalized() * 1.2, false)
 
 
 func _orb_mesh(color: Color, r: float) -> MeshInstance3D:
@@ -1042,11 +1305,13 @@ func _drop(z: Dictionary) -> void:
 				return
 	_pickup("gem", z.pos, z.xp)
 	var r := randf()
-	if r < 0.05 or z.kind == "brute":
-		_pickup("coin", z.pos + Vector2(0.5, 0.3), randi_range(1, 3) + (3 if z.kind == "brute" else 0))
-	elif r < 0.058:
+	var coin_ch := 0.05 + (0.04 if skills.has("greed") else 0.0)
+	if r < coin_ch or z.kind == "brute":
+		var v := int(round((randi_range(1, 3) + (3 if z.kind == "brute" else 0)) * gold_mult))
+		_pickup("coin", z.pos + Vector2(0.5, 0.3), maxi(1, v))
+	elif r < coin_ch + 0.008:
 		_pickup("meat", z.pos, 0)
-	elif r < 0.061:
+	elif r < coin_ch + 0.011:
 		_pickup("magnet", z.pos, 0)
 
 
@@ -1227,10 +1492,48 @@ func _update_timed(delta: float) -> void:
 			var pr: float = 1.0 - maxf(0.0, t.t) / t.dur
 			var start := Vector3(t.pos.x + 6.0, 16.0, t.pos.y - 6.0)
 			t.node.position = start.lerp(Vector3(t.pos.x, 0.5, t.pos.y), pr * pr)
+		elif t.k == "flask":
+			var pr2: float = 1.0 - maxf(0.0, t.t) / t.dur
+			var gp: Vector2 = t.from.lerp(t.pos, pr2)
+			t.node.position = Vector3(gp.x, 1.2 + sin(pr2 * PI) * 4.5, gp.y)
+		elif t.k == "arrow" and t.t < t.dur:
+			t.node.visible = true
+			var pr3: float = clampf(t.t / t.dur, 0.0, 1.0)
+			t.node.position = Vector3(t.pos.x, 0.3 + 15.0 * pr3, t.pos.y)
 		if t.t <= 0.0:
 			match t.k:
 				"sweep":
 					_start_sweep(t.ang, t.rng, t.mult, t.rev)
+				"flask":
+					t.node.queue_free()
+					fx.burst(Vector3(t.pos.x, 0.5, t.pos.y), Color(0.5, 0.9, 0.2, 0.9), 10, 3.0, 0.6, 0.6, 1.0)
+					_make_pool(t.pos, t.lv)
+				"arrow":
+					t.node.queue_free()
+					fx.spark(Vector3(t.pos.x, 0.4, t.pos.y), 0.9, Color(1.0, 0.9, 0.5), 0.12)
+					fx.burst(Vector3(t.pos.x, 0.2, t.pos.y), Color(0.6, 0.5, 0.35, 0.7), 3, 1.5, 0.35, 0.4, 0.5)
+					for z in enemies:
+						if not z.dead and z.pos.distance_to(t.pos) < z.r + 0.9:
+							_hit(z, t.dmg, (z.pos - t.pos).normalized() * 2.0, true)
+				"quake":
+					var any := false
+					for z in enemies:
+						if z.dead:
+							continue
+						var off: Vector2 = z.pos - t.pos
+						if off.length() < 1.7 + z.r and time > z.hitcd.get("quake", 0.0):
+							z.hitcd["quake"] = time + 0.5
+							any = true
+							_hit(z, t.dmg, t.dir * 5.0, true)
+							if not z.boss:
+								var mdl: Node3D = z.c.model
+								var tw := mdl.create_tween()
+								tw.tween_property(mdl, "position:y", 1.5, 0.17).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+								tw.tween_property(mdl, "position:y", 0.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+					fx.burst(Vector3(t.pos.x, 0.4, t.pos.y), Color(0.6, 0.48, 0.32, 0.8), 5, 2.4, 0.8, 0.6, 1.0)
+					fx.debris(Vector3(t.pos.x, 0.3, t.pos.y), Color(0.45, 0.35, 0.25), 4, 5.0)
+					if any:
+						shake = maxf(shake, 0.4)
 				"meteor":
 					t.node.queue_free()
 					for z in enemies:
@@ -1246,9 +1549,9 @@ func _update_timed(delta: float) -> void:
 
 
 func _open_chest(p: Vector2) -> void:
-	var it := Data.random_item(0.06 + 0.03 * boss_idx)
+	var it := Data.random_item(Data.boss_odds(maxi(0, boss_serial - 1)))
 	run_loot.append(it)
-	run_gold += 40
+	run_gold += int(40 * gold_mult)
 	hp = max_hp
 	Sfx.play("chest")
 	var name: String = Data.ITEMS[it.type].name + " " + Data.RARITY[it.r].name
@@ -1259,11 +1562,15 @@ func _open_chest(p: Vector2) -> void:
 
 # ================================================================== NIVELES
 
+func _xp_need(l: int) -> int:
+	return int(4 + l * 2.4 + pow(l, 1.35))
+
+
 func _check_level() -> void:
 	if xp >= xp_next and state == "play":
 		xp -= xp_next
 		level += 1
-		xp_next = int(5 + level * 3.2 + pow(level, 1.55))
+		xp_next = _xp_need(level)
 		Sfx.play("levelup")
 		fx.level_up(pos)
 		_build_choices()
@@ -1273,15 +1580,20 @@ func _check_level() -> void:
 func _build_choices() -> void:
 	var pool_ids: Array = []
 	var wcount := 0
+	var pcount := 0
 	for id in skills.keys():
 		if Data.SKILLS[id].type == "weapon":
 			wcount += 1
+		else:
+			pcount += 1
 	for id in Data.SKILLS.keys():
 		var s: Dictionary = Data.SKILLS[id]
 		var lv: int = skills.get(id, 0)
 		if lv >= Data.MAX_SKILL:
 			continue
-		if lv == 0 and s.type == "weapon" and wcount >= 6:
+		if lv == 0 and s.type == "weapon" and wcount >= Data.MAX_WEAPONS:
+			continue
+		if lv == 0 and s.type == "passive" and pcount >= Data.MAX_PASSIVES:
 			continue
 		var weight := 3 if lv > 0 else 2
 		for w in range(weight):
@@ -1314,6 +1626,8 @@ func _pick(id: String) -> void:
 			"magnet": magnet *= 1.4
 			"fury": dmg_mult *= 1.12
 			"shield": defense += 3.0
+			"regen": regen += 0.01
+			"greed": gold_mult += 0.25
 	_close_overlay()
 	state = "play"
 	_refresh_skills()
@@ -1324,26 +1638,41 @@ func _end(win: bool) -> void:
 	state = "end"
 	Engine.time_scale = 1.0
 	joy_on = false
-	if not win:
+	if not sim_mode:
 		htree.active = false
-		hero.anim.play("Death_A", 0.1)
-	else:
-		htree.active = false
-		hero.anim.play("Cheering" if hero.anim.has_animation("Cheering") else "Idle_A", 0.2)
-	var minutes := int(time / 60.0)
-	var gold := run_gold + kills / 4 + minutes * 15 + (150 if win else 0)
+		if not win:
+			hero.anim.play("Death_A", 0.1)
+		else:
+			hero.anim.play("Cheering" if hero.anim.has_animation("Cheering") else "Idle_A", 0.2)
+	var reached := wave if win else maxi(0, wave - (1 if wave_state == "active" and wave_alive > 0 else 0))
+	var gold := int((run_gold + kills / 5 + reached * 10 + (250 if win else 0)) * diff.gold)
+	var hxp := int((kills * 0.5 + reached * 18 + (250 if win else 0)) * diff.xp)
+	if win:
+		Save.diff_unlocked = maxi(Save.diff_unlocked, mini(Save.difficulty + 1, 2))
+	var lv := Save.add_hero_xp(hero_id, hxp)
 	Save.gold += gold
 	Save.games += 1
 	Save.best_time = maxf(Save.best_time, time)
 	Save.best_kills = maxi(Save.best_kills, kills)
+	Save.best_wave = maxi(Save.best_wave, reached)
 	for it in run_loot:
 		Save.add_item(it)
+	Save.last_run = {"win": win, "wave": reached, "kills": kills, "time": time, "gold": gold, "xp": hxp, "lv_from": lv.from,
+		"lv_to": lv.to, "points": lv.points, "level": level, "loot": run_loot.duplicate()}
 	Save.save_game()
+	if sim_mode:
+		return
 	Sfx.play("levelup" if win else "gameover")
 	_show_results(win, gold)
 
 
 # ================================================================== HUD
+
+var lbl_wave: Label
+var wave_bar: ProgressBar
+var hp_label: Label
+var _wave_shown := -1
+
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
@@ -1375,25 +1704,33 @@ func _build_hud() -> void:
 
 	var top := UI.hbox(8)
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_left = 12
-	top.offset_top = 12
-	top.offset_right = -12
+	top.offset_left = 10
+	top.offset_top = 10
+	top.offset_right = -10
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(top)
-	# retrato 3D del heroe
-	var port := PanelContainer.new()
-	var ps := UI.box(hdef.color.lightened(0.3), UI.OUTLINE, 14, 4, 4)
-	ps.set_content_margin_all(2)
-	port.add_theme_stylebox_override("panel", ps)
-	port.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# retrato 3D con marco segun la rareza del equipo y nivel
+	var pf := Control.new()
+	pf.custom_minimum_size = Vector2(84, 84)
+	pf.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var frame := UI.ui_image("ui_slot_%d" % Save.body_rarity(), Vector2(84, 84))
+	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	frame.stretch_mode = TextureRect.STRETCH_SCALE
+	pf.add_child(frame)
 	var ptex := TextureRect.new()
-	ptex.custom_minimum_size = Vector2(64, 64)
-	ptex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ptex.texture = _portrait()
-	port.add_child(ptex)
-	top.add_child(port)
+	ptex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ptex.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ptex.offset_left = 7
+	ptex.offset_right = -7
+	ptex.offset_top = 7
+	ptex.offset_bottom = -7
+	ptex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pf.add_child(ptex)
+	top.add_child(pf)
 	var lv := UI.vbox(3)
-	lv.custom_minimum_size = Vector2(160, 0)
+	lv.custom_minimum_size = Vector2(176, 0)
+	lv.alignment = BoxContainer.ALIGNMENT_CENTER
 	lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(lv)
 	var nh := UI.hbox(6)
@@ -1402,47 +1739,62 @@ func _build_hud() -> void:
 	lbl_level = UI.label("Nv 1", 18, Color("#ffd84a"))
 	nh.add_child(lbl_level)
 	lv.add_child(nh)
-	hp_bar = UI.bar(Color("#4ade4a"), Color("#2a1f33"), 16)
-	lv.add_child(hp_bar)
-	xp_bar = UI.bar(Color("#4ab8ff"), Color("#2a1f33"), 12)
+	var hr := Control.new()
+	hr.custom_minimum_size = Vector2(0, 26)
+	hr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hp_bar = UI.bar("green", 26)
+	hp_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hr.add_child(hp_bar)
+	hp_label = UI.label("", 15, Color.WHITE, 4)
+	hp_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hr.add_child(hp_label)
+	lv.add_child(hr)
+	xp_bar = UI.bar("blue", 16)
 	lv.add_child(xp_bar)
 	var mid := UI.vbox(0)
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(mid)
-	lbl_time = UI.label("00:00", 34)
-	lbl_time.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mid.add_child(lbl_time)
-	var kr := UI.hbox(4)
+	lbl_wave = UI.label("OLEADA 1", 26, Color("#ffcf3a"), 7)
+	lbl_wave.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(lbl_wave)
+	wave_bar = UI.bar("red", 16)
+	mid.add_child(wave_bar)
+	var kr := UI.hbox(5)
 	kr.alignment = BoxContainer.ALIGNMENT_CENTER
 	kr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	kr.add_child(UI.icon("u_skull", 24))
-	lbl_kills = UI.label("0", 20)
+	lbl_time = UI.label("00:00", 18, Color.WHITE, 5)
+	kr.add_child(lbl_time)
+	kr.add_child(UI.icon("u_skull", 22))
+	lbl_kills = UI.label("0", 18)
 	kr.add_child(lbl_kills)
-	kr.add_child(UI.icon("coin", 24))
-	lbl_gold = UI.label("0", 20, Color("#ffd84a"))
+	kr.add_child(UI.icon("coin", 22))
+	lbl_gold = UI.label("0", 18, Color("#ffd84a"))
 	kr.add_child(lbl_gold)
 	mid.add_child(kr)
-	var pb := UI.button("", Color("#5a8fe0"), 20, Vector2(60, 60))
+	var pb := UI.button("", "blue", 20, Vector2(64, 64))
 	pb.icon = fx.tex("u_pause")
 	pb.expand_icon = true
-	pb.add_theme_constant_override("icon_max_width", 32)
+	pb.add_theme_constant_override("icon_max_width", 30)
 	pb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pb.pressed.connect(_show_pause)
+	pb.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	top.add_child(pb)
 
 	boss_panel = UI.vbox(2)
 	boss_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	boss_panel.offset_top = 110
+	boss_panel.offset_top = 112
 	boss_panel.offset_left = 50
 	boss_panel.offset_right = -50
 	boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_panel.visible = false
 	hud.add_child(boss_panel)
-	boss_name = UI.label("", 22, Color("#ff8a8a"))
+	boss_name = UI.label("", 24, Color("#ff8a8a"), 7)
 	boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	boss_panel.add_child(boss_name)
-	boss_bar = UI.bar(Color("#e03a4a"), Color("#2a1f33"), 22)
+	boss_bar = UI.bar("red", 28)
 	boss_panel.add_child(boss_bar)
 
 	skill_row = HFlowContainer.new()
@@ -1451,7 +1803,7 @@ func _build_hud() -> void:
 	skill_row.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	skill_row.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	skill_row.offset_left = 10
-	skill_row.offset_top = -60
+	skill_row.offset_top = -70
 	skill_row.offset_bottom = -12
 	skill_row.offset_right = -10
 	skill_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1461,7 +1813,7 @@ func _build_hud() -> void:
 ## Retrato del heroe renderizado en vivo con su propio mundo 3D.
 func _portrait() -> Texture2D:
 	portrait_vp = SubViewport.new()
-	portrait_vp.size = Vector2i(128, 128)
+	portrait_vp.size = Vector2i(160, 160)
 	portrait_vp.own_world_3d = true
 	portrait_vp.transparent_bg = true
 	portrait_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -1487,22 +1839,41 @@ func _portrait() -> Texture2D:
 	return portrait_vp.get_texture()
 
 
+func _skill_frame(lv: int) -> int:
+	return [0, 0, 1, 2, 3, 3][clampi(lv, 0, 5)]
+
+
+func _skill_slot(id: String, lv: int, size: float, show_pips := true) -> Control:
+	var s: Dictionary = Data.SKILLS[id]
+	var root := Control.new()
+	root.custom_minimum_size = Vector2(size, size)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fr := UI.ui_image("ui_slot_%d" % _skill_frame(lv), Vector2(size, size))
+	fr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fr.stretch_mode = TextureRect.STRETCH_SCALE
+	root.add_child(fr)
+	var ic := UI.icon(s.icon, int(size))
+	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var pad := size * 0.1
+	ic.offset_left = pad
+	ic.offset_right = -pad
+	ic.offset_top = pad * 0.6
+	ic.offset_bottom = -pad * (1.6 if show_pips else 0.8)
+	root.add_child(ic)
+	if show_pips:
+		var pp := UI.pips(lv, Data.MAX_SKILL, Color("#ffd84a"), maxi(5, int(size * 0.1)))
+		pp.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		pp.position = Vector2(size * 0.5 - (Data.MAX_SKILL * (maxi(5, int(size * 0.1)) + 4)) * 0.5, size - maxi(5, int(size * 0.1)) - 4)
+		root.add_child(pp)
+	return root
+
+
 func _refresh_skills() -> void:
 	for c in skill_row.get_children():
+		skill_row.remove_child(c)
 		c.queue_free()
 	for id in skills.keys():
-		var s: Dictionary = Data.SKILLS[id]
-		var p := PanelContainer.new()
-		var sb := UI.box(Color(0.1, 0.07, 0.15, 0.7), s.color.darkened(0.2), 10, 3, 0)
-		sb.set_content_margin_all(2)
-		p.add_theme_stylebox_override("panel", sb)
-		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var ic := UI.icon(s.icon, 40)
-		p.add_child(ic)
-		var l := UI.label(str(skills[id]), 14)
-		l.position = Vector2(30, 26)
-		ic.add_child(l)
-		skill_row.add_child(p)
+		skill_row.add_child(_skill_slot(id, skills[id], 56.0))
 
 
 func _update_hud() -> void:
@@ -1514,29 +1885,55 @@ func _update_hud() -> void:
 	xp_bar.value = xp
 	hp_bar.max_value = max_hp
 	hp_bar.value = hp
+	hp_label.text = "%d / %d" % [int(ceil(hp)), int(max_hp)]
+	if wave > 0:
+		lbl_wave.text = "OLEADA %d/%d" % [wave, Data.FINAL_WAVE] if wave_state == "active" else "¡SUPERADA!"
+		var rem := float(wave_alive + wave_left) / maxf(1.0, float(wave_total))
+		wave_bar.max_value = 1.0
+		wave_bar.value = clampf(rem, 0.0, 1.0) if wave_state == "active" else 0.0
 	if boss != null:
 		boss_bar.max_value = boss.maxhp
 		boss_bar.value = maxf(0.0, boss.hp)
 
 
 func _banner(text: String, color: Color) -> void:
-	var l := UI.label(text, 40, color, 10)
+	var holder := Control.new()
+	holder.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	holder.anchor_left = 0.0
+	holder.anchor_right = 1.0
+	holder.offset_top = 230
+	holder.offset_bottom = 330
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(holder)
+	var g := TextureRect.new()
+	g.texture = load("res://assets/sprites/fx_glow.png")
+	g.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	g.stretch_mode = TextureRect.STRETCH_SCALE
+	g.set_anchors_preset(Control.PRESET_FULL_RECT)
+	g.offset_left = -20
+	g.offset_right = 20
+	g.offset_top = -30
+	g.offset_bottom = 30
+	g.modulate = Color(color, 0.45)
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(g)
+	var l := UI.label(text, 44, color, 11)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD
-	l.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	l.anchor_left = 0.0
-	l.anchor_right = 1.0
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
 	l.offset_left = 20
 	l.offset_right = -20
-	l.offset_top = 250
-	hud.add_child(l)
-	l.pivot_offset = Vector2(250, 25)
-	l.scale = Vector2(0.3, 0.3)
-	var tw := l.create_tween()
-	tw.tween_property(l, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(1.4)
-	tw.tween_property(l, "modulate:a", 0.0, 0.4)
-	tw.tween_callback(l.queue_free)
+	holder.add_child(l)
+	holder.pivot_offset = Vector2(270, 50)
+	holder.scale = Vector2(0.3, 0.3)
+	holder.modulate.a = 0.0
+	var tw := holder.create_tween()
+	tw.tween_property(holder, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(holder, "modulate:a", 1.0, 0.15)
+	tw.tween_interval(1.3)
+	tw.tween_property(holder, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(holder.queue_free)
 
 
 func _open_overlay(dim_color := Color(0.05, 0.02, 0.12, 0.72)) -> VBoxContainer:
@@ -1553,8 +1950,8 @@ func _open_overlay(dim_color := Color(0.05, 0.02, 0.12, 0.72)) -> VBoxContainer:
 	var cc := CenterContainer.new()
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.add_child(cc)
-	var v := UI.vbox(14)
-	v.custom_minimum_size = Vector2(480, 0)
+	var v := UI.vbox(12)
+	v.custom_minimum_size = Vector2(490, 0)
 	cc.add_child(v)
 	return v
 
@@ -1568,11 +1965,11 @@ func _close_overlay() -> void:
 func _show_levelup() -> void:
 	state = "levelup"
 	var v := _open_overlay()
-	var t := UI.label("¡SUBISTE DE NIVEL!", 44, Color("#ffcf3a"), 10)
+	var t := UI.label("¡SUBISTE DE NIVEL!", 46, Color("#ffcf3a"), 11)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
 	UI.pop.call_deferred(t)
-	var st := UI.label("Elige una mejora", 22)
+	var st := UI.label("Nivel %d · elige una mejora" % level, 22, Color.WHITE, 6)
 	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(st)
 	var i := 0
@@ -1584,24 +1981,23 @@ func _show_levelup() -> void:
 
 
 func _skill_card(id: String) -> Button:
-	var b := Button.new()
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(480, 128)
+	var b := UI.tap_area()
+	b.custom_minimum_size = Vector2(490, 138)
 	var name := ""
 	var desc := ""
-	var icon := ""
-	var col := Color("#ffcf3a")
 	var lv := 0
 	var is_new := false
 	var kind := ""
-	if id == "_heal":
-		name = "Curación total"
-		desc = "Recuperas toda la vida"
-		icon = "meat"
-	elif id == "_gold":
-		name = "Bolsa de oro"
-		desc = "+25 de oro"
-		icon = "coin"
+	var kcol := Color("#ffcf3a")
+	var icon_node: Control
+	if id == "_heal" or id == "_gold":
+		name = "Curación total" if id == "_heal" else "Bolsa de oro"
+		desc = "Recuperas toda la vida" if id == "_heal" else "+25 de oro"
+		var frame := UI.item_slot(null, 96.0)
+		var ic := UI.icon("meat" if id == "_heal" else "coin", 96)
+		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+		frame.add_child(ic)
+		icon_node = frame
 	else:
 		var s: Dictionary = Data.SKILLS[id]
 		lv = skills.get(id, 0)
@@ -1611,50 +2007,44 @@ func _skill_card(id: String) -> Button:
 			name = "Ataque de " + hdef.name
 		var ds: Array = s.desc
 		desc = ds[mini(lv, ds.size() - 1)]
-		icon = s.icon
-		col = s.color
-		kind = "ARMA" if s.type == "weapon" else "PASIVA"
-	var sb := UI.box(Color("#f3e3c3"), UI.OUTLINE, 22, 4, 6)
-	sb.border_width_bottom = 9
-	var sbh := sb.duplicate()
-	sbh.bg_color = Color("#fff3d8")
-	b.add_theme_stylebox_override("normal", sb)
-	b.add_theme_stylebox_override("hover", sbh)
-	b.add_theme_stylebox_override("pressed", sbh)
+		kind = "PODER DE ATAQUE" if s.type == "weapon" else "MEJORA PASIVA"
+		kcol = Color("#ff9a5a") if s.type == "weapon" else Color("#6ad0ff")
+		icon_node = _skill_slot(id, lv + 1, 100.0, false)
+	var pn := UI.panel("dark")
+	pn.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(pn)
 	var h := UI.hbox(14)
-	h.set_anchors_preset(Control.PRESET_FULL_RECT)
-	h.offset_left = 14
-	h.offset_right = -14
-	h.offset_top = 10
-	h.offset_bottom = -14
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(h)
-	var fr := PanelContainer.new()
-	var fs := UI.box(col.darkened(0.35), UI.OUTLINE, 18, 4, 0)
-	fs.set_content_margin_all(6)
-	fr.add_theme_stylebox_override("panel", fs)
-	fr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fr.add_child(UI.icon(icon, 80))
-	h.add_child(fr)
-	var vv := UI.vbox(2)
+	pn.add_child(h)
+	icon_node.custom_minimum_size = Vector2(100, 100)
+	icon_node.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(icon_node)
+	var vv := UI.vbox(1)
 	vv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vv.alignment = BoxContainer.ALIGNMENT_CENTER
 	vv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(vv)
 	var top := UI.hbox(8)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vv.add_child(top)
-	top.add_child(UI.label(name, 26, Color("#3a2a3a"), 0))
+	top.add_child(UI.label(name, 25, Color.WHITE, 6))
 	if is_new:
-		top.add_child(UI.label("¡NUEVO!", 18, Color("#ffcf3a"), 6))
+		top.add_child(UI.label("¡NUEVO!", 17, Color("#ffcf3a"), 5))
 	if kind != "":
-		var stars := ""
-		for k in range(Data.MAX_SKILL):
-			stars += "★" if k < lv + 1 else "☆"
-		vv.add_child(UI.label(stars, 20, Color("#f0a818"), 0))
-	var dl := UI.label(desc, 18, Color("#6a4a3a"), 0)
+		vv.add_child(UI.label(kind, 12, kcol, 3))
+		var pr := UI.hbox(6)
+		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pr.add_child(UI.pips(lv, Data.MAX_SKILL, Color("#ffd84a"), 12))
+		if lv < Data.MAX_SKILL:
+			pr.add_child(UI.label("> Nv %d" % (lv + 1), 14, Color("#8dff8d"), 4))
+		vv.add_child(pr)
+	var dl := UI.label(desc, 17, Color("#e8dcff"), 4)
 	dl.autowrap_mode = TextServer.AUTOWRAP_WORD
 	vv.add_child(dl)
-	b.pressed.connect(func(): _pick(id))
+	b.pressed.connect(func():
+		Sfx.play("click")
+		_pick(id))
 	return b
 
 
@@ -1663,62 +2053,83 @@ func _show_pause() -> void:
 		return
 	state = "pause"
 	var v := _open_overlay()
-	var t := UI.label("PAUSA", 56, Color.WHITE, 10)
+	var pn := UI.panel("dark")
+	v.add_child(pn)
+	var c := UI.vbox(10)
+	pn.add_child(c)
+	var t := UI.label("PAUSA", 52, Color.WHITE, 10)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(t)
+	c.add_child(t)
+	var wl := UI.label("Oleada %d de %d · Nivel %d" % [wave, Data.FINAL_WAVE, level], 20, Color("#ffd84a"), 5)
+	wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(wl)
 	var g := GridContainer.new()
 	g.columns = 6
 	g.add_theme_constant_override("h_separation", 6)
 	g.add_theme_constant_override("v_separation", 6)
 	for id in skills.keys():
-		var ic := UI.icon(Data.SKILLS[id].icon, 56)
-		var l := UI.label(str(skills[id]), 18)
-		l.position = Vector2(40, 34)
-		ic.add_child(l)
-		g.add_child(ic)
+		g.add_child(_skill_slot(id, skills[id], 66.0))
 	var cc := CenterContainer.new()
 	cc.add_child(g)
-	v.add_child(cc)
-	var c := UI.button("CONTINUAR", Color("#4ac25a"), 32, Vector2(0, 80))
-	c.pressed.connect(func():
+	c.add_child(cc)
+	var cb := UI.button("CONTINUAR", "green", 32, Vector2(0, 80))
+	cb.pressed.connect(func():
 		_close_overlay()
 		state = "play")
-	v.add_child(c)
-	var q := UI.button("RENDIRSE", Color("#e05a4a"), 26, Vector2(0, 64))
+	c.add_child(cb)
+	var q := UI.button("RENDIRSE", "red", 24, Vector2(0, 62))
 	q.pressed.connect(func():
 		_close_overlay()
 		_end(false))
-	v.add_child(q)
+	c.add_child(q)
 
 
 func _show_results(win: bool, gold: int) -> void:
-	var v := _open_overlay(Color(0.25, 0.02, 0.05, 0.6) if not win else Color(0.02, 0.15, 0.05, 0.6))
-	var t := UI.label("¡VICTORIA!" if win else "¡TE ATRAPARON!", 52, Color("#ffcf3a") if win else Color("#ff6a6a"), 12)
+	var r: Dictionary = Save.last_run
+	var v := _open_overlay(Color(0.25, 0.02, 0.05, 0.62) if not win else Color(0.02, 0.15, 0.05, 0.62))
+	var t := UI.label("¡VICTORIA!" if win else "¡TE ATRAPARON!", 54, Color("#ffcf3a") if win else Color("#ff6a6a"), 12)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
 	UI.pop.call_deferred(t)
-	var p := UI.panel(Color("#f3e3c3"), UI.OUTLINE, 24)
+	var p := UI.panel("dark")
 	v.add_child(p)
-	var pv := UI.vbox(10)
-	p.add_child(UI.margin(pv, 16, 10, 16, 10))
-	for row in [["fx_spark", "Tiempo", UI.fmt_time(time)], ["u_skull", "Zombis", str(kills)], ["s_fury", "Nivel", str(level)], ["coin", "Oro ganado", "+%d" % gold]]:
+	var pv := UI.vbox(8)
+	p.add_child(pv)
+	for row in [["u_skull", "Oleada alcanzada", "%d / %d" % [r.wave, Data.FINAL_WAVE]], ["fx_spark", "Tiempo", UI.fmt_time(time)], ["u_skull", "Zombis", str(kills)], ["coin", "Oro ganado", "+%s" % UI.fmt_num(gold)]]:
 		var h := UI.hbox(10)
-		h.add_child(UI.icon(row[0], 36))
-		var l := UI.label(row[1], 24, Color("#5a3a2a"), 0)
+		h.add_child(UI.icon(row[0], 34))
+		var l := UI.label(row[1], 22, Color("#e8dcff"), 5)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(l)
-		h.add_child(UI.label(row[2], 28, Color("#3a2a3a"), 0))
+		h.add_child(UI.label(row[2], 26, Color.WHITE, 6))
 		pv.add_child(h)
+	# experiencia del heroe
+	var e := Save.hdata(hero_id)
+	var need := Data.hero_xp_need(e.lvl)
+	var xr := Control.new()
+	xr.custom_minimum_size = Vector2(0, 30)
+	var xb := UI.bar("blue", 30)
+	xb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	xb.max_value = need
+	xb.value = e.xp
+	xr.add_child(xb)
+	var xl := UI.label("%s Nv %d   +%d XP" % [hdef.name, e.lvl, r.xp], 16, Color.WHITE, 5)
+	xl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	xl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	xl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	xr.add_child(xl)
+	pv.add_child(xr)
+	if r.points > 0:
+		var ul := UI.label("¡Subiste a nivel %d! +%d punto%s" % [r.lv_to, r.points, "" if r.points == 1 else "s"], 20, Color("#ffe27a"), 6)
+		ul.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pv.add_child(ul)
 	if run_loot.size() > 0:
-		pv.add_child(UI.label("Botín:", 22, Color("#5a3a2a"), 0))
+		pv.add_child(UI.label("Botín:", 20, Color("#e8dcff"), 5))
 		var lh := UI.hbox(8)
 		for it in run_loot:
-			var fr := PanelContainer.new()
-			fr.add_theme_stylebox_override("panel", UI.box(Data.RARITY[it.r].color, UI.OUTLINE, 12, 3, 3))
-			fr.add_child(UI.icon(Data.ITEMS[it.type].icon, 52))
-			lh.add_child(fr)
+			lh.add_child(UI.item_slot(it, 78.0, false))
 		pv.add_child(lh)
-	var b := UI.button("CONTINUAR", Color("#ff7a2a"), 32, Vector2(0, 80))
+	var b := UI.button("CONTINUAR", "orange", 34, Vector2(0, 84))
 	b.pressed.connect(func():
 		get_tree().change_scene_to_file("res://scenes/menu.tscn"))
 	v.add_child(b)

@@ -7,11 +7,10 @@ func _ready() -> void:
 	super._ready()
 	max_hp = 99999.0
 	hp = 99999.0
-	horde_t = 9999.0
 	fx.fixed_delta = 0.016
 
 
-func _update_spawns(_d: float) -> void:
+func _update_waves(_d: float) -> void:
 	pass
 
 

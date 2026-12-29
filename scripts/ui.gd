@@ -1,11 +1,22 @@
 extends RefCounted
-## Utilidades para construir la interfaz por codigo con estilo caricatura.
+## Utilidades de interfaz: botones, paneles, barras y marcos con texturas tipo juego movil actual.
 
 const FONT_PATH := "res://assets/fonts/LilitaOne-Regular.ttf"
 const OUTLINE := Color("#28181f")
+const RARITY_COL := [Color("#b8c2cc"), Color("#4ab8ff"), Color("#c05aff"), Color("#ffb02a")]
+const RARITY_NAME := ["Común", "Raro", "Épico", "Legendario"]
+const BTN_COLORS := {
+	"orange": Color("#ff8a2a"), "green": Color("#4cc441"), "blue": Color("#3d8ee8"), "red": Color("#e84a4a"),
+	"purple": Color("#9a5ae0"), "gray": Color("#8d8aa0"), "gold": Color("#f2b21c"), "dark": Color("#3a2d5c"),
+}
+const BAR_COLORS := {
+	"green": Color("#52d84a"), "red": Color("#f0453a"), "blue": Color("#3fa4ff"), "gold": Color("#ffc928"), "purple": Color("#b050f0"),
+}
 
 static var _font: Font
 static var _tex := {}
+static var _ui := {}
+static var _shine: Shader
 
 
 static func font() -> Font:
@@ -14,12 +25,38 @@ static func font() -> Font:
 	return _font
 
 
+## Textura de icono: primero el icono 3D generado, si no el dibujo 2D de respaldo.
 static func tex(name: String) -> Texture2D:
+	var t = Icons.get_icon(name)
+	if t != null:
+		return t
 	if not _tex.has(name):
-		_tex[name] = load("res://assets/sprites/%s.png" % name)
+		var p := "res://assets/sprites/%s.png" % name
+		_tex[name] = load(p) if ResourceLoader.exists(p) else load("res://assets/sprites/s_fury.png")
 	return _tex[name]
 
 
+static func ui(name: String) -> Texture2D:
+	if not _ui.has(name):
+		_ui[name] = load("res://assets/ui/%s.png" % name)
+	return _ui[name]
+
+
+static func sbt(name: String, ml: int, mt: int, mr: int, mb: int, content := 12) -> StyleBoxTexture:
+	var s := StyleBoxTexture.new()
+	s.texture = ui(name)
+	s.texture_margin_left = ml
+	s.texture_margin_top = mt
+	s.texture_margin_right = mr
+	s.texture_margin_bottom = mb
+	s.content_margin_left = content
+	s.content_margin_right = content
+	s.content_margin_top = content
+	s.content_margin_bottom = content
+	return s
+
+
+# ------------------------------------------------------------------ CUADROS PLANOS (respaldo)
 static func box(bg: Color, border := OUTLINE, radius := 18, bw := 4, shadow := 6) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
@@ -36,6 +73,7 @@ static func box(bg: Color, border := OUTLINE, radius := 18, bw := 4, shadow := 6
 	return s
 
 
+# ------------------------------------------------------------------ TEXTO
 static func label(text: String, size := 24, color := Color.WHITE, outline := 6) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -53,32 +91,65 @@ static func label(text: String, size := 24, color := Color.WHITE, outline := 6) 
 	return l
 
 
-static func button(text: String, color := Color("#ffb02a"), size := 28, min_size := Vector2(0, 64)) -> Button:
+static func set_text(l: Label, text: String) -> void:
+	l.text = text
+
+
+# ------------------------------------------------------------------ BOTONES
+static func _btn_key(c: Variant) -> String:
+	if c is String:
+		return c
+	var best := "orange"
+	var bd := 9.0
+	for k in BTN_COLORS.keys():
+		var col: Color = BTN_COLORS[k]
+		var d := absf(col.r - c.r) + absf(col.g - c.g) + absf(col.b - c.b)
+		if d < bd:
+			bd = d
+			best = k
+	return best
+
+
+static func _btn_sb(key: String, pressed: bool) -> StyleBoxTexture:
+	var s := sbt("ui_btn_%s%s" % [key, "_p" if pressed else ""], 44, 40, 44, 48, 14)
+	s.content_margin_top = 14 if pressed else 8
+	s.content_margin_bottom = 12 if pressed else 18
+	return s
+
+
+static func button(text: String, color: Variant = "orange", size := 28, min_size := Vector2(0, 64)) -> Button:
+	var key := _btn_key(color)
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = min_size
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_override("font", font())
 	b.add_theme_font_size_override("font_size", size)
-	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(st, Color.WHITE)
-	b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.6))
+	b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.55))
 	b.add_theme_color_override("font_outline_color", OUTLINE)
 	b.add_theme_constant_override("outline_size", 7)
-	b.add_theme_stylebox_override("normal", _btn_box(color, 6))
-	b.add_theme_stylebox_override("hover", _btn_box(color.lightened(0.08), 6))
-	b.add_theme_stylebox_override("pressed", _btn_box(color.darkened(0.1), 2))
-	b.add_theme_stylebox_override("disabled", _btn_box(Color("#8a8a8a"), 4))
+	b.add_theme_constant_override("icon_max_width", 30)
+	b.add_theme_constant_override("h_separation", 8)
+	b.add_theme_stylebox_override("normal", _btn_sb(key, false))
+	b.add_theme_stylebox_override("hover", _btn_sb(key, false))
+	b.add_theme_stylebox_override("pressed", _btn_sb(key, true))
+	b.add_theme_stylebox_override("hover_pressed", _btn_sb(key, true))
+	b.add_theme_stylebox_override("disabled", _btn_sb("gray", false))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.pressed.connect(func(): Sfx.play("click"))
 	return b
 
 
-static func _btn_box(c: Color, depth: int) -> StyleBoxFlat:
-	var s := box(c, OUTLINE, 18, 4, 0)
-	s.border_width_bottom = 4 + depth
-	s.expand_margin_bottom = 0
-	return s
+## Boton invisible que envuelve contenido (para tarjetas y casillas tocables).
+static func tap_area() -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.flat = true
+	for st in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	return b
 
 
 static func icon(name: String, size := 48) -> TextureRect:
@@ -91,26 +162,55 @@ static func icon(name: String, size := 48) -> TextureRect:
 	return t
 
 
-static func panel(bg := Color("#3b2d5c"), border := OUTLINE, radius := 22) -> PanelContainer:
+static func ui_image(name: String, size: Vector2) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = ui(name)
+	t.custom_minimum_size = size
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+
+# ------------------------------------------------------------------ PANELES
+static func panel(kind: Variant = "dark", _b = null, _c = null) -> PanelContainer:
+	var key := "dark"
+	if kind is String:
+		key = kind
+	elif kind is Color:
+		key = "cream" if kind.get_luminance() > 0.6 else "dark"
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", box(bg, border, radius))
+	var s := sbt("ui_panel_%s" % key, 46, 46, 46, 46, 18)
+	p.add_theme_stylebox_override("panel", s)
 	return p
 
 
-static func bar(fill: Color, bg := Color("#2a1f33"), h := 18) -> ProgressBar:
+static func bar(kind: Variant = "green", h := 20, _x = null) -> ProgressBar:
+	var k := "green"
+	if kind is String:
+		k = kind
+	elif kind is Color:
+		var bd := 9.0
+		for key in BAR_COLORS.keys():
+			var col: Color = BAR_COLORS[key]
+			var d := absf(col.r - kind.r) + absf(col.g - kind.g) + absf(col.b - kind.b)
+			if d < bd:
+				bd = d
+				k = key
 	var b := ProgressBar.new()
 	b.show_percentage = false
 	b.custom_minimum_size = Vector2(0, h)
-	var sb := box(bg, OUTLINE, 9, 3, 0)
-	sb.set_content_margin_all(0)
-	var sf := box(fill, Color(0, 0, 0, 0), 7, 0, 0)
-	sf.set_content_margin_all(0)
-	sf.expand_margin_left = -3
-	sf.expand_margin_right = -3
-	sf.expand_margin_top = -3
-	sf.expand_margin_bottom = -3
-	b.add_theme_stylebox_override("background", sb)
-	b.add_theme_stylebox_override("fill", sf)
+	var bg: StyleBoxTexture
+	var fill: StyleBoxTexture
+	if h >= 28:
+		bg = sbt("ui_bar_bg", 18, 14, 18, 14, 0)
+		fill = sbt("ui_bar_fill_%s" % k, 14, 12, 14, 12, 0)
+	else:
+		b.custom_minimum_size = Vector2(0, maxi(h, 16))
+		bg = sbt("ui_bars_bg", 8, 8, 8, 8, 0)
+		fill = sbt("ui_bars_fill_%s" % k, 6, 6, 6, 6, 0)
+	b.add_theme_stylebox_override("background", bg)
+	b.add_theme_stylebox_override("fill", fill)
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return b
 
@@ -137,6 +237,128 @@ static func hbox(sep := 8) -> HBoxContainer:
 	return h
 
 
+## Puntos de nivel (sin depender de simbolos del tipo de letra).
+static func pips(n: int, total: int, color: Color, size := 12) -> HBoxContainer:
+	var h := hbox(4)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for i in range(total):
+		var p := Panel.new()
+		p.custom_minimum_size = Vector2(size, size)
+		var sb := StyleBoxFlat.new()
+		sb.set_corner_radius_all(size)
+		sb.bg_color = color if i < n else Color(0.1, 0.07, 0.18, 0.85)
+		sb.border_color = OUTLINE
+		sb.set_border_width_all(2)
+		sb.anti_aliasing = true
+		p.add_theme_stylebox_override("panel", sb)
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(p)
+	return h
+
+
+# ------------------------------------------------------------------ OBJETOS
+static func shine(root: Control, tex_name: String, strength := 0.45, speed := 0.45) -> void:
+	if _shine == null:
+		_shine = Shader.new()
+		_shine.code = "shader_type canvas_item;\nrender_mode blend_add;\nuniform float speed = 0.45;\nuniform float strength = 0.45;\nuniform float phase = 0.0;\nvoid fragment() {\n\tvec4 t = texture(TEXTURE, UV);\n\tfloat s = fract(TIME * speed + phase);\n\tfloat d = UV.x + UV.y * 0.55 - s * 2.4 + 0.5;\n\tfloat band = smoothstep(0.0, 0.07, d) * (1.0 - smoothstep(0.07, 0.17, d));\n\tCOLOR = vec4(vec3(1.0, 0.97, 0.85) * band * strength * t.a, t.a * band * strength);\n}\n"
+	var tr := TextureRect.new()
+	tr.texture = ui(tex_name)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m := ShaderMaterial.new()
+	m.shader = _shine
+	m.set_shader_parameter("strength", strength)
+	m.set_shader_parameter("speed", speed)
+	m.set_shader_parameter("phase", randf())
+	tr.material = m
+	root.add_child(tr)
+
+
+## Casilla con marco segun rareza. item = {type, r, lvl} o null (vacia).
+static func item_slot(item: Variant, size := 84.0, show_level := true, selected := false, empty_icon := "") -> Control:
+	var Data = load("res://scripts/data.gd")
+	var root := Control.new()
+	root.custom_minimum_size = Vector2(size, size)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var frame := "ui_slot_empty" if item == null else "ui_slot_%d" % item.r
+	var bg := TextureRect.new()
+	bg.texture = ui(frame)
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bg)
+	if item != null:
+		var ic := icon(Data.ITEMS[item.type].icon, int(size))
+		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+		var pad := size * 0.1
+		ic.offset_left = pad
+		ic.offset_right = -pad
+		ic.offset_top = pad * 0.7
+		ic.offset_bottom = -pad * 1.5
+		root.add_child(ic)
+		if show_level:
+			var l := label("Nv %d" % item.lvl, int(size * 0.2), Color.WHITE, 5)
+			l.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			l.offset_top = -size * 0.3
+			l.offset_bottom = -size * 0.04
+			root.add_child(l)
+		var tier: int = Data.gear_tier(item)
+		if tier > 0:
+			var pp := pips(tier, 4, Color("#ffd84a"), int(size * 0.11))
+			pp.position = Vector2(size * 0.12, size * 0.1)
+			root.add_child(pp)
+		if item.r >= 2:
+			shine(root, frame, 0.5 if item.r == 3 else 0.38, 0.4)
+	elif empty_icon != "":
+		var ic2 := icon(empty_icon, int(size))
+		ic2.set_anchors_preset(Control.PRESET_FULL_RECT)
+		ic2.offset_left = size * 0.18
+		ic2.offset_right = -size * 0.18
+		ic2.offset_top = size * 0.15
+		ic2.offset_bottom = -size * 0.2
+		ic2.modulate = Color(0.55, 0.5, 0.75, 0.35)
+		root.add_child(ic2)
+	if selected:
+		var sel := TextureRect.new()
+		sel.texture = ui("ui_slot_sel")
+		sel.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		sel.stretch_mode = TextureRect.STRETCH_SCALE
+		sel.set_anchors_preset(Control.PRESET_FULL_RECT)
+		sel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sel.modulate = Color(1, 1, 1, 0.85)
+		sel.self_modulate = Color(1, 1, 1, 0.9)
+		root.add_child(sel)
+	return root
+
+
+static func slot_button(item: Variant, size := 84.0, selected := false, empty_icon := "") -> Button:
+	var b := tap_area()
+	b.custom_minimum_size = Vector2(size, size)
+	var s := item_slot(item, size, true, selected, empty_icon)
+	s.set_anchors_preset(Control.PRESET_FULL_RECT)
+	b.add_child(s)
+	return b
+
+
+static func badge(level: int, size := 64.0) -> Control:
+	var root := Control.new()
+	root.custom_minimum_size = Vector2(size, size)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t := ui_image("ui_badge", Vector2(size, size))
+	t.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(t)
+	var l := label(str(level), int(size * 0.42), Color.WHITE, 5)
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	root.add_child(l)
+	return root
+
+
 static func pop(node: Control, delay := 0.0) -> void:
 	node.pivot_offset = node.size / 2.0
 	node.scale = Vector2(0.6, 0.6)
@@ -150,3 +372,15 @@ static func pop(node: Control, delay := 0.0) -> void:
 static func fmt_time(t: float) -> String:
 	var s := int(t)
 	return "%02d:%02d" % [s / 60, s % 60]
+
+
+static func fmt_num(n: int) -> String:
+	var s := str(n)
+	var out := ""
+	var c := 0
+	for i in range(s.length() - 1, -1, -1):
+		out = s[i] + out
+		c += 1
+		if c % 3 == 0 and i > 0:
+			out = "." + out
+	return out

@@ -175,6 +175,70 @@ void fragment() {
 }
 """
 
+const SH_TORNADO := """
+shader_type spatial;
+render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec4 color : source_color = vec4(0.8, 0.95, 1.0, 1.0);
+uniform float spin = 3.0;
+uniform float alpha = 1.0;
+uniform float fade = 1.0;
+uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
+void fragment() {
+	float h = 1.0 - UV.y;
+	float x = UV.x + TIME * spin * 0.12 + h * 0.6;
+	float n = texture(noise, vec2(x * 3.0, UV.y * 1.6 - TIME * 0.5)).r;
+	float stripes = smoothstep(0.38, 0.78, n);
+	float body = smoothstep(0.0, 0.18, h) * (1.0 - smoothstep(0.82, 1.0, h));
+	ALBEDO = mix(color.rgb * 0.75, vec3(1.0), stripes * 0.8);
+	ALPHA = clamp((0.12 + stripes * 0.7) * body * alpha * fade, 0.0, 1.0);
+}
+"""
+
+const SH_POOL := """
+shader_type spatial;
+render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec4 color : source_color = vec4(0.35, 0.85, 0.15, 1.0);
+uniform float fade = 1.0;
+uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float d = length(p);
+	float n = texture(noise, p * 0.9 + vec2(TIME * 0.05, -TIME * 0.07)).r;
+	float n2 = texture(noise, p * 2.2 - vec2(TIME * 0.12, TIME * 0.06)).r;
+	float edge = 1.0 - smoothstep(0.78 + 0.1 * n, 1.0, d);
+	float rim = smoothstep(0.62, 0.86, d) * edge;
+	float bubbles = smoothstep(0.74, 0.84, n2) * edge;
+	vec3 c = mix(color.rgb * 0.5, color.rgb, n);
+	c = mix(c, vec3(0.8, 1.0, 0.35), clamp(rim * 0.75 + bubbles * 0.7, 0.0, 1.0));
+	ALBEDO = c * 1.15;
+	ALPHA = edge * (0.6 + 0.25 * n) * fade;
+}
+"""
+
+const SH_CRACK := """
+shader_type spatial;
+render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
+uniform float progress = 0.0;
+uniform float fade = 1.0;
+uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
+void fragment() {
+	float x = UV.x;
+	float wob = (texture(noise, vec2(x * 3.0, 0.3)).r - 0.5) * 0.34;
+	float y = (UV.y - 0.5) + wob;
+	float w = mix(0.13, 0.03, x);
+	float core = 1.0 - smoothstep(0.0, w, abs(y));
+	float glow = 1.0 - smoothstep(0.0, w * 3.4, abs(y));
+	float y2 = (UV.y - 0.5) + (texture(noise, vec2(x * 5.0 + 4.0, 0.6)).r - 0.5) * 0.5 - 0.2;
+	float y3 = (UV.y - 0.5) + (texture(noise, vec2(x * 5.0 + 9.0, 0.2)).r - 0.5) * 0.5 + 0.2;
+	float side = (1.0 - smoothstep(0.0, 0.025, abs(y2))) * 0.8 + (1.0 - smoothstep(0.0, 0.025, abs(y3))) * 0.8;
+	float reveal = step(x, progress);
+	float a = clamp(max(glow * 0.85, side) * reveal * fade, 0.0, 1.0);
+	vec3 c = mix(vec3(1.0, 0.55, 0.12), vec3(0.07, 0.035, 0.02), clamp(core * 1.2 + side * 0.4, 0.0, 1.0));
+	ALBEDO = c;
+	ALPHA = a;
+}
+"""
+
 var items: Array = []
 var trails: Array = []
 var lights: Array = []
@@ -215,6 +279,9 @@ func _ready() -> void:
 	_shaders["ribbon"] = _mk(SH_RIBBON)
 	_shaders["spark"] = _mk(SH_SPARK)
 	_shaders["ice"] = _mk(SH_ICE.replace("cull_back,", "cull_back, blend_mix,"))
+	_shaders["tornado"] = _mk(SH_TORNADO)
+	_shaders["pool"] = _mk(SH_POOL)
+	_shaders["crack"] = _mk(SH_CRACK)
 
 
 func _mk(code: String) -> Shader:
@@ -744,6 +811,131 @@ func number(pos: Vector3, text: String, color: Color, size := 1.0) -> void:
 	add(l, 0.75, "number", {"vx": randf_range(-0.8, 0.8), "p0": pos, "size": size})
 
 
+
+# ------------------------------------------------------------------ PODERES NUEVOS
+
+func tornado(r: float) -> Node3D:
+	var root := Node3D.new()
+	for L in [[1.0, Color(0.75, 0.92, 1.0), 3.0, 1.0], [0.72, Color(1, 1, 1), -4.5, 0.85], [0.45, Color(0.65, 0.88, 1.0), 6.0, 0.8]]:
+		var cm := CylinderMesh.new()
+		cm.top_radius = r * 1.15 * L[0]
+		cm.bottom_radius = r * 0.22 * L[0]
+		cm.height = 4.4
+		cm.radial_segments = 28
+		cm.rings = 4
+		cm.cap_top = false
+		cm.cap_bottom = false
+		var mi := MeshInstance3D.new()
+		mi.mesh = cm
+		mi.material_override = smat("tornado", {"color": L[1], "spin": L[2], "alpha": L[3]})
+		mi.position.y = 2.2
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+	var dust := emitter(Color(0.85, 0.93, 1.0), 16, 0.8, 0.9, 0.8)
+	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	dust.emission_ring_axis = Vector3.UP
+	dust.emission_ring_radius = r * 0.8
+	dust.emission_ring_inner_radius = r * 0.3
+	dust.emission_ring_height = 0.1
+	dust.position.y = 0.2
+	root.add_child(dust)
+	var gl := billboard("fx_glow", Vector3(0, 0.4, 0), r * 3.2, Color(0.7, 0.9, 1.0, 0.3))
+	gl.reparent(root, false)
+	gl.position = Vector3(0, 0.4, 0)
+	return root
+
+
+func poison_pool(pos: Vector2, r: float, life: float) -> void:
+	var root := Node3D.new()
+	root.position = Vector3(pos.x, 0.05, pos.y)
+	add_child(root)
+	var m := smat("pool", {"color": Color(0.35, 0.85, 0.15)})
+	var mi := MeshInstance3D.new()
+	mi.mesh = _quad
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.basis = Basis(Vector3.RIGHT, -PI / 2.0)
+	mi.scale = Vector3.ONE * r * 2.3
+	root.add_child(mi)
+	var em := emitter(Color(0.55, 1.0, 0.2), 12, 0.9, 0.5, 1.4)
+	em.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	em.emission_ring_axis = Vector3.UP
+	em.emission_ring_radius = r * 0.8
+	em.emission_ring_inner_radius = 0.0
+	em.emission_ring_height = 0.1
+	em.position.y = 0.1
+	root.add_child(em)
+	var li := OmniLight3D.new()
+	li.light_color = Color(0.4, 1.0, 0.2)
+	li.light_energy = 1.2
+	li.omni_range = r * 2.2
+	li.position.y = 0.8
+	root.add_child(li)
+	add(root, life, "pool", {"mat": m, "em": em, "light": li})
+
+
+func crack_line(pos: Vector2, dir: Vector2, length: float, dur: float) -> void:
+	var m := smat("crack", {"progress": 0.0})
+	var mi := MeshInstance3D.new()
+	mi.mesh = _quad
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var c := pos + dir * length / 2.0
+	mi.position = Vector3(c.x, 0.055, c.y)
+	mi.basis = Basis(Vector3.UP, -dir.angle()) * Basis(Vector3.RIGHT, -PI / 2.0)
+	mi.scale = Vector3(length, 2.4, 1.0)
+	add_child(mi)
+	add(mi, dur, "crack")
+	flash_light(Vector3(pos.x, 0.8, pos.y) + Vector3(dir.x, 0, dir.y) * length * 0.35, Color(1.0, 0.55, 0.15), 2.5, 7.0, 0.5)
+
+
+func flame_cone(length: float, half: float) -> Node3D:
+	var root := Node3D.new()
+	for k in range(2):
+		var cm := CylinderMesh.new()
+		cm.top_radius = length * tan(half) * (1.0 if k == 0 else 0.55)
+		cm.bottom_radius = 0.12
+		cm.height = length
+		cm.radial_segments = 20
+		cm.rings = 4
+		cm.cap_top = false
+		cm.cap_bottom = false
+		var mi := MeshInstance3D.new()
+		mi.mesh = cm
+		mi.material_override = smat("fire", {"hot": Color(1.0, 0.97, 0.7), "mid": Color(1.0, 0.38, 0.06) if k == 0 else Color(1.0, 0.75, 0.2),
+			"energy": 1.5 if k == 0 else 2.0})
+		mi.rotation.x = PI / 2.0
+		mi.position.z = length / 2.0
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+	var em := emitter(Color(1.0, 0.45, 0.08), 44, 0.55, 0.9, 0.6)
+	em.direction = Vector3(0, 0, 1)
+	em.spread = rad_to_deg(half) * 0.8
+	em.initial_velocity_min = length / 0.55 * 0.6
+	em.initial_velocity_max = length / 0.55
+	root.add_child(em)
+	var li := OmniLight3D.new()
+	li.light_color = Color(1.0, 0.55, 0.2)
+	li.light_energy = 2.2
+	li.omni_range = length * 1.1
+	li.position = Vector3(0, 0, length * 0.4)
+	root.add_child(li)
+	return root
+
+
+func flame_stop(node: Node3D) -> void:
+	for ch in node.get_children():
+		if ch is CPUParticles3D:
+			ch.emitting = false
+		elif ch is MeshInstance3D:
+			ch.visible = false
+		elif ch is OmniLight3D:
+			ch.light_energy = 0.0
+	var tw := node.create_tween()
+	tw.tween_interval(0.7)
+	tw.tween_callback(node.queue_free)
+
+
 # ------------------------------------------------------------------ ACTUALIZACION
 
 var fixed_delta := 0.0
@@ -792,6 +984,17 @@ func _process(delta: float) -> void:
 				n.position.y = e.h * 0.5 * n.scale.y
 			"fade_shader":
 				(n.material_override as ShaderMaterial).set_shader_parameter("fade", 1.0 - pr)
+			"pool":
+				var left: float = e.dur - e.t
+				var f := clampf(left / 0.7, 0.0, 1.0)
+				(e.mat as ShaderMaterial).set_shader_parameter("fade", f)
+				(e.light as OmniLight3D).light_energy = 1.2 * f
+				if left < 0.9:
+					(e.em as CPUParticles3D).emitting = false
+			"crack":
+				var cm2: ShaderMaterial = n.material_override
+				cm2.set_shader_parameter("progress", clampf(e.t / 0.35, 0.0, 1.0))
+				cm2.set_shader_parameter("fade", 1.0 - clampf((pr - 0.55) / 0.45, 0.0, 1.0))
 			"ring_tex", "fade":
 				_alpha(n, e.col, 1.0 - pr)
 			"fade_late":

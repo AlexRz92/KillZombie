@@ -2,7 +2,7 @@ extends Node
 ## Sonidos y musica. Uso: Sfx.play("hit")
 
 const NAMES := ["slash", "hit", "kunai", "bolt", "frost", "boom", "gem", "coin", "levelup", "hurt", "die", "roar",
-	"click", "upgrade", "chest", "gameover", "spit"]
+	"click", "upgrade", "chest", "gameover", "spit", "whoosh", "rumble", "fire", "tab", "open", "epic", "legend"]
 
 var streams := {}
 var players: Array = []

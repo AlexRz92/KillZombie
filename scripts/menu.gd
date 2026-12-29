@@ -1,315 +1,484 @@
 extends Control
-## Menu principal: heroe, equipo, inventario, cofres y boton de jugar.
+## Menu principal: Inicio (heroe 3D), Equipo, Heroe (nivel y puntos) y Tienda (cofres).
 
 const Data = preload("res://scripts/data.gd")
 const UI = preload("res://scripts/ui.gd")
-const CHEST_COST := 300
 
+var page_area: Control
+var pages := {}
+var nav := {}
+var cur := "home"
+var overlay: Control
 var gold_label: Label
-var power_label: Label
-var hp_label: Label
-var atk_label: Label
+var top_name: Label
+var top_xp: ProgressBar
+var top_xp_label: Label
+var top_badge_box: Control
 var hero_view: SubViewportContainer
 var stage: SubViewport
 var stage_hero: Dictionary = {}
 var stage_root: Node3D
-var hero_name: Label
-var hero_desc: Label
-var hero_btn: Button
 var hero_idx := 0
 var drag_rot := 0.0
 var dragging := false
-var slot_box := {}
-var inv_grid: GridContainer
-var overlay: Control
+var sel_item := -1
 var t := 0.0
+var confirm_sell := -1
+var confirm_reset := false
+var hero_dot: Label
+var play_glow: Control
+var chest_tw: Tween
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	hero_idx = maxi(0, Data.HERO_ORDER.find(Save.hero))
 	_build()
-	_refresh()
+	_goto("home", true)
 	Sfx.start_music()
-	if Save.last_loot.size() > 0:
-		var loot := Save.last_loot.duplicate()
-		Save.last_loot = []
-		_show_loot(loot, "¡BOTÍN DE LA PARTIDA!")
+	if Save.last_run.get("points", 0) > 0:
+		var pts: int = Save.last_run.points
+		var lv: int = Save.last_run.lv_to
+		Save.last_run = {}
+		_popup_levelup(lv, pts)
+	else:
+		Save.last_run = {}
 
 
 func _process(delta: float) -> void:
 	t += delta
 	if stage_root and not dragging:
-		drag_rot = lerp_angle(drag_rot, 0.35 + sin(t * 0.5) * 0.25, delta * 1.5)
+		drag_rot = lerp_angle(drag_rot, 0.3 + sin(t * 0.5) * 0.22, delta * 1.5)
 	if stage_root:
 		stage_root.rotation.y = drag_rot
+	if not stage_hero.is_empty() and stage_hero.has("ring") and is_instance_valid(stage_hero.ring):
+		stage_hero.ring.rotation.y = t * 0.8
+	if play_glow and is_instance_valid(play_glow):
+		play_glow.modulate.a = 0.35 + 0.35 * (0.5 + 0.5 * sin(t * 3.0))
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and overlay:
-		_close_overlay()
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if overlay:
+			_close_overlay()
+		elif cur != "home":
+			_goto("home")
 
 
-# ------------------------------------------------------------------ CONSTRUCCION
+# ================================================================== ESTRUCTURA
 
 func _build() -> void:
 	var bg := TextureRect.new()
-	var gt := GradientTexture2D.new()
-	var gr := Gradient.new()
-	gr.set_color(0, Color("#3a2a6a"))
-	gr.set_color(1, Color("#1a1030"))
-	gt.gradient = gr
-	gt.fill_from = Vector2(0.5, 0.0)
-	gt.fill_to = Vector2(0.5, 1.0)
-	bg.texture = gt
+	bg.texture = UI.ui("bg_menu")
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_SCALE
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	var shade := ColorRect.new()
-	shade.color = Color(0.1, 0.05, 0.2, 0.0)
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(shade)
+	# brasas flotantes
+	var em := CPUParticles2D.new()
+	em.amount = 26
+	em.lifetime = 7.0
+	em.preprocess = 7.0
+	em.texture = load("res://assets/sprites/fx_glow.png")
+	em.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	em.emission_rect_extents = Vector2(300, 10)
+	em.position = Vector2(270, 980)
+	em.direction = Vector2(0, -1)
+	em.spread = 12.0
+	em.gravity = Vector2.ZERO
+	em.initial_velocity_min = 40.0
+	em.initial_velocity_max = 95.0
+	em.scale_amount_min = 0.1
+	em.scale_amount_max = 0.35
+	var gr := Gradient.new()
+	gr.set_color(0, Color(1.0, 0.7, 0.3, 0.0))
+	gr.add_point(0.3, Color(1.0, 0.75, 0.35, 0.7))
+	gr.set_color(gr.get_point_count() - 1, Color(0.8, 0.4, 1.0, 0.0))
+	em.color_ramp = gr
+	add_child(em)
 
-	var root := UI.vbox(10)
+	var root := UI.vbox(0)
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var m := UI.margin(root, 16, 14, 16, 16)
-	m.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(m)
+	add_child(root)
+	root.add_child(_build_top())
+	page_area = Control.new()
+	page_area.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page_area.clip_contents = false
+	root.add_child(page_area)
+	root.add_child(_build_nav())
+	for k in ["shop", "gear", "home", "hero"]:
+		var p := Control.new()
+		p.set_anchors_preset(Control.PRESET_FULL_RECT)
+		p.visible = false
+		page_area.add_child(p)
+		pages[k] = p
 
-	# barra superior
-	var top := UI.hbox(8)
-	root.add_child(top)
-	var gp := UI.panel(Color("#2a1f40"), UI.OUTLINE, 20)
-	var gh := UI.hbox(6)
-	gh.add_child(UI.icon("coin", 32))
-	gold_label = UI.label("0", 24, Color("#ffd84a"))
+
+func _build_top() -> Control:
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 14)
+	m.add_theme_constant_override("margin_right", 14)
+	m.add_theme_constant_override("margin_top", 12)
+	m.add_theme_constant_override("margin_bottom", 4)
+	var h := UI.hbox(10)
+	m.add_child(h)
+	top_badge_box = Control.new()
+	top_badge_box.custom_minimum_size = Vector2(66, 66)
+	h.add_child(top_badge_box)
+	var v := UI.vbox(2)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(v)
+	top_name = UI.label("", 24)
+	v.add_child(top_name)
+	var xr := Control.new()
+	xr.custom_minimum_size = Vector2(0, 22)
+	top_xp = UI.bar("blue", 22)
+	top_xp.set_anchors_preset(Control.PRESET_FULL_RECT)
+	xr.add_child(top_xp)
+	top_xp_label = UI.label("", 14, Color.WHITE, 4)
+	top_xp_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	top_xp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	top_xp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	xr.add_child(top_xp_label)
+	v.add_child(xr)
+	var gp := UI.panel("glass")
+	var gs := UI.sbt("ui_panel_glass", 40, 40, 40, 40, 10)
+	gs.content_margin_left = 16
+	gs.content_margin_right = 20
+	gs.content_margin_top = 8
+	gs.content_margin_bottom = 8
+	gp.add_theme_stylebox_override("panel", gs)
+	var gh := UI.hbox(8)
+	gh.add_child(UI.icon("coin", 34))
+	gold_label = UI.label("0", 26, Color("#ffd84a"))
 	gh.add_child(gold_label)
 	gp.add_child(gh)
-	top.add_child(gp)
-	var best := UI.label("Récord " + UI.fmt_time(Save.best_time), 18, Color("#e8dcff"))
-	best.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	best.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	top.add_child(best)
-	var mus := UI.button("♪" if Save.music_on else "✕♪", Color("#5a8fe0"), 22, Vector2(56, 52))
-	mus.pressed.connect(func():
-		Save.music_on = not Save.music_on
-		mus.text = "♪" if Save.music_on else "✕♪"
-		if Save.music_on:
-			Sfx.start_music()
-		else:
-			Sfx.stop_music()
-		Save.save_game())
-	top.add_child(mus)
-	var snd := UI.button("🔊" if Save.sfx_on else "🔇", Color("#5a8fe0"), 20, Vector2(56, 52))
-	snd.text = "SFX" if Save.sfx_on else "OFF"
-	snd.pressed.connect(func():
-		Save.sfx_on = not Save.sfx_on
-		snd.text = "SFX" if Save.sfx_on else "OFF"
-		Save.save_game())
-	top.add_child(snd)
-
-	# titulo
-	var title := UI.label("KILL ZOMBIE", 58, Color("#ffcf3a"), 12)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.label_settings.shadow_offset = Vector2(0, 6)
-	root.add_child(title)
-
-	# panel del heroe con el equipo
-	var hp := UI.panel(Color("#f3e3c3"), UI.OUTLINE, 26)
-	root.add_child(hp)
-	var hv := UI.vbox(6)
-	hp.add_child(hv)
-	var row := UI.hbox(4)
-	hv.add_child(row)
-	var left := UI.vbox(10)
-	var right := UI.vbox(10)
-	row.add_child(left)
-	hero_view = SubViewportContainer.new()
-	hero_view.custom_minimum_size = Vector2(220, 280)
-	hero_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hero_view.stretch = true
-	hero_view.gui_input.connect(_on_stage_input)
-	_build_stage()
-	row.add_child(hero_view)
-	row.add_child(right)
-	for i in range(6):
-		var s: String = Data.SLOTS[i]
-		var b := _slot_button(s)
-		(left if i < 3 else right).add_child(b)
-	# estadisticas
-	var stats := UI.hbox(10)
-	stats.alignment = BoxContainer.ALIGNMENT_CENTER
-	hv.add_child(stats)
-	stats.add_child(UI.icon("s_heart", 28))
-	hp_label = UI.label("", 20)
-	stats.add_child(hp_label)
-	stats.add_child(UI.icon("i_sword", 28))
-	atk_label = UI.label("", 20)
-	stats.add_child(atk_label)
-	stats.add_child(UI.icon("s_fury", 28))
-	power_label = UI.label("", 20, Color("#ffd84a"))
-	stats.add_child(power_label)
-	var sel := UI.hbox(8)
-	sel.alignment = BoxContainer.ALIGNMENT_CENTER
-	hv.add_child(sel)
-	var prev := UI.button("◀", Color("#8a6ae0"), 26, Vector2(56, 52))
-	prev.pressed.connect(func(): _change_hero(-1))
-	sel.add_child(prev)
-	var nv := UI.vbox(0)
-	nv.custom_minimum_size = Vector2(240, 0)
-	hero_name = UI.label("", 26, Color("#3a2a3a"), 0)
-	hero_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nv.add_child(hero_name)
-	hero_desc = UI.label("", 15, Color("#7a5a4a"), 0)
-	hero_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nv.add_child(hero_desc)
-	sel.add_child(nv)
-	var nxt := UI.button("▶", Color("#8a6ae0"), 26, Vector2(56, 52))
-	nxt.pressed.connect(func(): _change_hero(1))
-	sel.add_child(nxt)
-	hero_btn = UI.button("", Color("#ffb02a"), 22, Vector2(0, 52))
-	hero_btn.pressed.connect(_hero_action)
-	hv.add_child(hero_btn)
-
-	# inventario
-	var invp := UI.panel(Color("#3b2d5c"), UI.OUTLINE, 22)
-	invp.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_child(invp)
-	var iv := UI.vbox(6)
-	invp.add_child(iv)
-	var ih := UI.hbox(8)
-	iv.add_child(ih)
-	var it := UI.label("INVENTARIO", 22)
-	it.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ih.add_child(it)
-	var chest := UI.button("Cofre  %d" % CHEST_COST, Color("#c27a3a"), 20, Vector2(150, 48))
-	chest.icon = UI.tex("coin")
-	chest.expand_icon = false
-	chest.add_theme_constant_override("icon_max_width", 26)
-	chest.pressed.connect(_buy_chest)
-	ih.add_child(chest)
-	var sc := ScrollContainer.new()
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	iv.add_child(sc)
-	inv_grid = GridContainer.new()
-	inv_grid.columns = 5
-	inv_grid.add_theme_constant_override("h_separation", 8)
-	inv_grid.add_theme_constant_override("v_separation", 8)
-	inv_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.add_child(inv_grid)
-
-	# jugar
-	var play := UI.button("¡JUGAR!", Color("#ff7a2a"), 40, Vector2(0, 86))
-	play.pressed.connect(func():
-		get_tree().change_scene_to_file("res://scenes/game.tscn"))
-	root.add_child(play)
-
-
-func _slot_button(slot: String) -> Button:
-	var b := Button.new()
-	b.custom_minimum_size = Vector2(76, 76)
-	b.focus_mode = Control.FOCUS_NONE
-	b.pressed.connect(func():
+	h.add_child(gp)
+	var gear := tap_icon("ui_gear", 58)
+	gear.pressed.connect(func():
 		Sfx.play("click")
-		var idx: int = Save.equipped[slot]
-		if idx >= 0:
-			_show_item(idx))
-	var ic := UI.icon("i_sword", 56)
-	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
-	ic.offset_left = 8
-	ic.offset_top = 6
-	ic.offset_right = -8
-	ic.offset_bottom = -12
-	b.add_child(ic)
-	var lv := UI.label("", 14)
-	lv.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	lv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lv.offset_top = -22
-	lv.offset_bottom = -2
-	b.add_child(lv)
-	slot_box[slot] = {"btn": b, "icon": ic, "lvl": lv}
+		_popup_settings())
+	h.add_child(gear)
+	return m
+
+
+func tap_icon(ui_name: String, size: int) -> Button:
+	var b := UI.tap_area()
+	b.custom_minimum_size = Vector2(size, size)
+	var img := UI.ui_image(ui_name, Vector2(size, size))
+	img.set_anchors_preset(Control.PRESET_FULL_RECT)
+	b.add_child(img)
 	return b
 
 
-func _item_style(r: int, empty := false) -> StyleBoxFlat:
-	var c: Color = Data.RARITY[r].color
-	var s := UI.box(Color("#d9c9a8") if empty else c.darkened(0.15), UI.OUTLINE, 14, 4, 4)
-	if not empty:
-		s.bg_color = c
-		s.border_width_bottom = 7
-	return s
+func _build_nav() -> Control:
+	var p := PanelContainer.new()
+	var sb := UI.sbt("ui_tabbar", 44, 44, 44, 44, 8)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 12
+	sb.content_margin_bottom = 10
+	p.add_theme_stylebox_override("panel", sb)
+	var h := UI.hbox(6)
+	p.add_child(h)
+	var defs := [["shop", "chest_2", "Tienda"], ["gear", "i_armor", "Equipo"], ["home", "s_slash", "Inicio"], ["hero", "i_helmet", "Héroe"]]
+	for d in defs:
+		var b := UI.tap_area()
+		b.custom_minimum_size = Vector2(0, 92)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var bgt := UI.ui_image("ui_tab_off", Vector2.ZERO)
+		bgt.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bgt.stretch_mode = TextureRect.STRETCH_SCALE
+		b.add_child(bgt)
+		var v := UI.vbox(0)
+		v.set_anchors_preset(Control.PRESET_FULL_RECT)
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ic := UI.icon(d[1], 52)
+		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(ic)
+		var l := UI.label(d[2], 16, Color.WHITE, 4)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+		b.add_child(v)
+		var key: String = d[0]
+		b.pressed.connect(func():
+			Sfx.play("tab")
+			_goto(key))
+		h.add_child(b)
+		nav[key] = {"btn": b, "bg": bgt, "icon": ic, "label": l}
+		if key == "hero":
+			hero_dot = UI.label("", 14, Color.WHITE, 4)
+			hero_dot.position = Vector2(8, 4)
+			b.add_child(hero_dot)
+	return p
 
 
-func _style_item_button(b: Button, r: int, empty := false) -> void:
-	for st in ["normal", "hover", "pressed", "focus"]:
-		b.add_theme_stylebox_override(st, _item_style(r, empty))
+func _goto(key: String, instant := false) -> void:
+	cur = key
+	confirm_sell = -1
+	confirm_reset = false
+	for k in pages.keys():
+		pages[k].visible = k == key
+	for k in nav.keys():
+		var on: bool = k == key
+		nav[k].bg.texture = UI.ui("ui_tab_on" if on else "ui_tab_off")
+		nav[k].icon.modulate = Color.WHITE if on else Color(1, 1, 1, 0.65)
+		nav[k].label.modulate = Color.WHITE if on else Color(1, 1, 1, 0.65)
+	_refresh_top()
+	match key:
+		"home": _fill_home()
+		"gear": _fill_gear()
+		"hero": _fill_hero()
+		"shop": _fill_shop()
+	if not instant:
+		var pg: Control = pages[key]
+		pg.modulate.a = 0.0
+		var tw := create_tween()
+		tw.tween_property(pg, "modulate:a", 1.0, 0.18)
 
 
-# ------------------------------------------------------------------ REFRESCO
+func _clear(c: Node) -> void:
+	for ch in c.get_children():
+		c.remove_child(ch)
+		ch.queue_free()
 
-func _refresh() -> void:
-	gold_label.text = str(Save.gold)
-	var st := Save.hero_stats()
-	hp_label.text = str(int(st.hp))
-	atk_label.text = str(int(st.atk))
-	power_label.text = str(Save.power())
-	if hero_name:
-		_refresh_hero_ui()
-	for s in Data.SLOTS:
-		var it = Save.equipped_item(s)
-		var sb: Dictionary = slot_box[s]
-		if it == null:
-			_style_item_button(sb.btn, 0, true)
-			var def_icon := {"arma": "i_sword", "casco": "i_helmet", "armadura": "i_armor", "guantes": "i_gloves", "botas": "i_boots", "anillo": "i_ring"}
-			sb.icon.texture = UI.tex(def_icon[s])
-			sb.icon.modulate = Color(0, 0, 0, 0.25)
-			sb.lvl.text = Data.SLOT_NAMES[s]
-		else:
-			_style_item_button(sb.btn, it.r)
-			sb.icon.texture = UI.tex(Data.ITEMS[it.type].icon)
-			sb.icon.modulate = Color.WHITE
-			sb.lvl.text = "Nv %d" % it.lvl
-	for c in inv_grid.get_children():
-		c.queue_free()
-	var order: Array = range(Save.items.size())
-	order.sort_custom(func(a, b):
-		var ia: Dictionary = Save.items[a]
-		var ib: Dictionary = Save.items[b]
-		if ia.r != ib.r:
-			return ia.r > ib.r
-		return ia.lvl > ib.lvl)
-	for i in order:
-		if Save.is_equipped(i):
-			continue
-		var it: Dictionary = Save.items[i]
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(84, 84)
-		b.focus_mode = Control.FOCUS_NONE
-		_style_item_button(b, it.r)
-		var ic := UI.icon(Data.ITEMS[it.type].icon, 56)
-		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
-		ic.offset_left = 8
-		ic.offset_top = 6
-		ic.offset_right = -8
-		ic.offset_bottom = -14
-		b.add_child(ic)
-		var lv := UI.label("Nv %d" % it.lvl, 14)
-		lv.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		lv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lv.offset_top = -22
-		lv.offset_bottom = -2
-		b.add_child(lv)
-		var idx: int = i
+
+func _refresh_top() -> void:
+	gold_label.text = UI.fmt_num(Save.gold)
+	var e := Save.hdata()
+	top_name.text = Data.HEROES[Save.hero].name
+	_clear(top_badge_box)
+	var bd := UI.badge(e.lvl, 66)
+	bd.set_anchors_preset(Control.PRESET_FULL_RECT)
+	top_badge_box.add_child(bd)
+	var need := Data.hero_xp_need(e.lvl)
+	top_xp.max_value = need
+	top_xp.value = e.xp if e.lvl < Data.HERO_MAX_LEVEL else need
+	top_xp_label.text = "%d / %d" % [e.xp, need] if e.lvl < Data.HERO_MAX_LEVEL else "NIVEL MÁXIMO"
+	hero_dot.text = ("  %d  " % e.free) if e.free > 0 else ""
+	if e.free > 0:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color("#e84a4a")
+		sb.set_corner_radius_all(14)
+		sb.border_color = UI.OUTLINE
+		sb.set_border_width_all(3)
+		hero_dot.label_settings.font_size = 16
+		hero_dot.add_theme_stylebox_override("normal", sb)
+
+
+# ================================================================== INICIO
+
+func _fill_home() -> void:
+	var p: Control = pages.home
+	_clear(p)
+	stage_hero = {}
+	var v := UI.vbox(8)
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 14
+	v.offset_right = -14
+	v.offset_top = 4
+	v.offset_bottom = -10
+	p.add_child(v)
+	# logo
+	var logo := UI.ui_image("logo", Vector2(0, 118))
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	v.add_child(logo)
+	# escenario 3D
+	var holder := Control.new()
+	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	holder.custom_minimum_size = Vector2(0, 300)
+	v.add_child(holder)
+	hero_view = SubViewportContainer.new()
+	hero_view.stretch = true
+	hero_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hero_view.gui_input.connect(_on_stage_input)
+	holder.add_child(hero_view)
+	_build_stage()
+	# casillas de equipo a los lados
+	var left := UI.vbox(8)
+	left.position = Vector2(0, 14)
+	var right := UI.vbox(8)
+	right.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	right.offset_left = -64
+	right.offset_top = 14
+	var empty_icons := {"arma": "i_sword", "casco": "i_helmet", "armadura": "i_armor", "guantes": "i_gloves", "botas": "i_boots", "anillo": "i_ring"}
+	for i in range(6):
+		var s: String = Data.SLOTS[i]
+		var b := UI.slot_button(Save.equipped_item(s), 64.0, false, empty_icons[s])
 		b.pressed.connect(func():
 			Sfx.play("click")
-			_show_item(idx))
-		inv_grid.add_child(b)
-	if inv_grid.get_child_count() == 0:
-		var l := UI.label("Abre cofres o vence jefes para conseguir equipo", 16, Color(1, 1, 1, 0.7), 4)
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD
-		l.custom_minimum_size = Vector2(420, 0)
-		inv_grid.add_child(l)
+			sel_item = Save.equipped[s]
+			_goto("gear"))
+		(left if i < 3 else right).add_child(b)
+	holder.add_child(left)
+	holder.add_child(right)
+	# flechas de seleccion de heroe
+	var prev := tap_icon("ui_arrow", 52)
+	prev.pressed.connect(func(): _change_hero(-1))
+	prev.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	prev.position = Vector2(2, 140)
+	prev.offset_left = 4
+	prev.offset_top = -64
+	prev.offset_right = 56
+	prev.offset_bottom = -12
+	prev.get_child(0).flip_h = true
+	holder.add_child(prev)
+	var nxt := tap_icon("ui_arrow", 52)
+	nxt.pressed.connect(func(): _change_hero(1))
+	nxt.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	nxt.offset_left = -56
+	nxt.offset_top = -64
+	nxt.offset_right = -4
+	nxt.offset_bottom = -12
+	holder.add_child(nxt)
+	# nombre
+	var id: String = Data.HERO_ORDER[hero_idx]
+	var hd: Dictionary = Data.HEROES[id]
+	var nm := UI.vbox(0)
+	nm.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	nm.offset_top = -64
+	nm.offset_bottom = -4
+	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var nl := UI.label(hd.name.to_upper(), 30, hd.color.lightened(0.35), 8)
+	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nm.add_child(nl)
+	var dl := UI.label(hd.desc, 15, Color("#e8dcff"), 4)
+	dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nm.add_child(dl)
+	holder.add_child(nm)
+	# informacion
+	var ip := UI.panel("glass")
+	var ih := UI.hbox(14)
+	ih.alignment = BoxContainer.ALIGNMENT_CENTER
+	ip.add_child(ih)
+	ih.add_child(UI.icon("s_fury", 34))
+	var pw := UI.vbox(-4)
+	pw.add_child(UI.label("PODER", 13, Color("#bba8ff"), 3))
+	pw.add_child(UI.label(UI.fmt_num(Save.power(id)), 26, Color("#ffd84a")))
+	ih.add_child(pw)
+	var sep := ColorRect.new()
+	sep.color = Color(1, 1, 1, 0.12)
+	sep.custom_minimum_size = Vector2(2, 44)
+	ih.add_child(sep)
+	ih.add_child(UI.icon("u_skull", 34))
+	var bw := UI.vbox(-4)
+	bw.add_child(UI.label("MEJOR OLEADA", 13, Color("#bba8ff"), 3))
+	bw.add_child(UI.label("%d / %d" % [Save.best_wave, Data.FINAL_WAVE], 26))
+	ih.add_child(bw)
+	v.add_child(ip)
+	# dificultad
+	var dh := UI.hbox(8)
+	dh.alignment = BoxContainer.ALIGNMENT_CENTER
+	var dprev := tap_icon("ui_arrow", 40)
+	dprev.get_child(0).flip_h = true
+	dprev.pressed.connect(func(): _change_diff(-1))
+	dh.add_child(dprev)
+	var df: Dictionary = Data.DIFFICULTY[Save.difficulty]
+	var dv := UI.vbox(-2)
+	dv.custom_minimum_size = Vector2(250, 0)
+	var dn := UI.label("DIFICULTAD: " + df.name.to_upper(), 20, df.color, 5)
+	dn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dv.add_child(dn)
+	var sub := "Recompensas x%.1f" % df.gold if Save.difficulty > 0 else "Vence 20 oleadas para subir"
+	if Save.difficulty < 2 and Save.diff_unlocked <= Save.difficulty and Save.difficulty > 0:
+		sub = "Recompensas x%.1f" % df.gold
+	var dsl := UI.label(sub, 14, Color("#d8ccff"), 3)
+	dsl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dv.add_child(dsl)
+	dh.add_child(dv)
+	var dnext := tap_icon("ui_arrow", 40)
+	dnext.pressed.connect(func(): _change_diff(1))
+	dh.add_child(dnext)
+	v.add_child(dh)
+	# jugar
+	var owned := Save.heroes.has(id)
+	var pb: Button
+	if owned:
+		pb = UI.button("¡JUGAR!", "orange", 44, Vector2(0, 98))
+		pb.pressed.connect(func():
+			Sfx.play("levelup", -6.0)
+			Save.hero = id
+			Save.save_game()
+			get_tree().change_scene_to_file("res://scenes/game.tscn"))
+	else:
+		pb = UI.button("DESBLOQUEAR  %s" % UI.fmt_num(hd.cost), "purple", 34, Vector2(0, 98))
+		pb.icon = UI.tex("coin")
+		pb.disabled = Save.gold < hd.cost
+		pb.pressed.connect(func():
+			if Save.unlock_hero(id):
+				Sfx.play("epic")
+				_goto("home", true))
+	v.add_child(pb)
+	if owned:
+		var g := TextureRect.new()
+		g.texture = load("res://assets/sprites/fx_glow.png")
+		g.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		g.stretch_mode = TextureRect.STRETCH_SCALE
+		g.modulate = Color(1.0, 0.6, 0.2, 0.5)
+		g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		g.set_anchors_preset(Control.PRESET_FULL_RECT)
+		g.offset_left = -40
+		g.offset_right = 40
+		g.offset_top = -30
+		g.offset_bottom = 30
+		g.show_behind_parent = true
+		pb.add_child(g)
+		play_glow = g
+
+
+func _change_hero(d: int) -> void:
+	Sfx.play("click")
+	hero_idx = posmod(hero_idx + d, Data.HERO_ORDER.size())
+	var id: String = Data.HERO_ORDER[hero_idx]
+	if Save.heroes.has(id):
+		Save.hero = id
+		Save.save_game()
+	_fill_home()
+	_refresh_top_hero(id)
+
+
+func _refresh_top_hero(id: String) -> void:
+	var e := Save.hdata(id)
+	top_name.text = Data.HEROES[id].name
+	_clear(top_badge_box)
+	var bd := UI.badge(e.lvl, 66)
+	bd.set_anchors_preset(Control.PRESET_FULL_RECT)
+	top_badge_box.add_child(bd)
+	var need := Data.hero_xp_need(e.lvl)
+	top_xp.max_value = need
+	top_xp.value = e.xp
+	top_xp_label.text = "%d / %d" % [e.xp, need]
+
+
+func _change_diff(d: int) -> void:
+	var nd := clampi(Save.difficulty + d, 0, 2)
+	if nd > Save.diff_unlocked:
+		Sfx.play("hurt", -6.0)
+		_toast("Vence 20 oleadas en %s para desbloquear" % Data.DIFFICULTY[Save.diff_unlocked].name)
+		return
+	Sfx.play("click")
+	Save.difficulty = nd
+	Save.save_game()
+	_fill_home()
+
+
+func _toast(text: String) -> void:
+	var l := UI.label(text, 18, Color.WHITE, 6)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	l.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	l.anchor_left = 0.0
+	l.anchor_right = 1.0
+	l.offset_left = 30
+	l.offset_right = -30
+	l.offset_top = 300
+	add_child(l)
+	var tw := l.create_tween()
+	tw.tween_interval(1.6)
+	tw.tween_property(l, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(l.queue_free)
 
 
 func _build_stage() -> void:
@@ -324,49 +493,62 @@ func _build_stage() -> void:
 	env.ambient_light_color = Color("#c8d0ff")
 	env.ambient_light_energy = 0.6
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.glow_enabled = false
 	var we := WorldEnvironment.new()
 	we.environment = env
 	stage.add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-40, 35, 0)
-	sun.light_energy = 1.0
+	sun.rotation_degrees = Vector3(-38, 38, 0)
+	sun.light_energy = 1.25
 	sun.shadow_enabled = true
 	stage.add_child(sun)
 	var back := OmniLight3D.new()
-	back.position = Vector3(-2, 3, -2.5)
-	back.light_color = Color("#ffb070")
-	back.light_energy = 2.0
-	back.omni_range = 8.0
+	back.position = Vector3(-2.2, 3, -2.5)
+	back.light_color = Color("#ff9a60")
+	back.light_energy = 2.4
+	back.omni_range = 9.0
 	stage.add_child(back)
-	# pedestal de pasto
-	var disc := MeshInstance3D.new()
+	var rim2 := OmniLight3D.new()
+	rim2.position = Vector3(2.5, 2.5, -2.0)
+	rim2.light_color = Color("#8a7aff")
+	rim2.light_energy = 2.0
+	rim2.omni_range = 9.0
+	stage.add_child(rim2)
+	# pedestal
+	var base := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 1.9
-	cm.bottom_radius = 2.1
-	cm.height = 0.35
-	cm.radial_segments = 32
-	var dm := StandardMaterial3D.new()
-	dm.albedo_color = Color("#4e9a38")
-	dm.rim_enabled = true
-	cm.material = dm
-	disc.mesh = cm
-	disc.position = Vector3(0, -0.18, 0)
-	stage.add_child(disc)
-	for g in [["nature/Grass_1_A_Color1.gltf", Vector3(1.3, 0, 0.6)], ["nature/Grass_2_A_Color1.gltf", Vector3(-1.2, 0, 0.9)],
-			["halloween/pumpkin_orange_jackolantern.gltf", Vector3(-1.4, 0, -0.5)], ["nature/Rock_1_A_Color1.gltf", Vector3(1.4, 0, -0.7)]]:
-		var pr := Models.prop(g[0], true)
-		pr.position = g[1]
-		var sz := Models.size_of(g[0])
-		pr.scale = Vector3.ONE * ((0.7 if g[0].contains("Grass") else 0.9) / maxf(sz.x, maxf(sz.y, sz.z)))
-		stage.add_child(pr)
+	cm.bottom_radius = 2.05
+	cm.height = 0.3
+	cm.radial_segments = 40
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = Color("#3a2a6a")
+	bm.metallic = 0.5
+	bm.roughness = 0.35
+	cm.material = bm
+	base.mesh = cm
+	base.position = Vector3(0, -0.15, 0)
+	stage.add_child(base)
+	var ringm := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 1.86
+	tm.outer_radius = 1.96
+	tm.rings = 48
+	tm.ring_segments = 8
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color("#ffcf3a")
+	rmat.emission_enabled = true
+	rmat.emission = Color("#ff9a20")
+	rmat.emission_energy_multiplier = 1.6
+	tm.material = rmat
+	ringm.mesh = tm
+	ringm.position = Vector3(0, 0.0, 0)
+	stage.add_child(ringm)
 	stage_root = Node3D.new()
 	stage.add_child(stage_root)
 	var cam := Camera3D.new()
 	cam.fov = 34
-	cam.transform = Transform3D(Basis(), Vector3(0, 2.2, 6.4)).looking_at(Vector3(0, 1.15, 0))
+	cam.transform = Transform3D(Basis(), Vector3(0, 2.3, 6.6)).looking_at(Vector3(0, 1.2, 0))
 	stage.add_child(cam)
-	hero_idx = maxi(0, Data.HERO_ORDER.find(Save.hero))
 	_show_stage_hero()
 
 
@@ -378,11 +560,14 @@ func _show_stage_hero() -> void:
 	stage_hero = Models.character({"model": h.model, "weapon_r": h.get("weapon_r", ""), "weapon_l": h.get("weapon_l", "")}, true)
 	stage_root.add_child(stage_hero.root)
 	stage_hero.anim.play("Idle_A")
+	stage_hero.anim.seek(randf() * 1.0, true)
 	var locked := not Save.heroes.has(id)
-	for mi in stage_hero.meshes:
-		mi.material_overlay = _locked_mat() if locked else null
-	if hero_name:
-		_refresh_hero_ui()
+	if locked:
+		Models.apply_gear_fx(stage_hero, null, 0, 0)
+		for mi in stage_hero.meshes:
+			mi.material_overlay = _locked_mat()
+	else:
+		Models.apply_gear_fx(stage_hero, Save.weapon_item(), Save.body_tier(), Save.body_rarity())
 
 
 var _lock_mat: StandardMaterial3D
@@ -390,45 +575,9 @@ func _locked_mat() -> StandardMaterial3D:
 	if _lock_mat == null:
 		_lock_mat = StandardMaterial3D.new()
 		_lock_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_lock_mat.albedo_color = Color(0.1, 0.05, 0.2, 0.75)
+		_lock_mat.albedo_color = Color(0.1, 0.05, 0.2, 0.78)
 		_lock_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	return _lock_mat
-
-
-func _refresh_hero_ui() -> void:
-	var id: String = Data.HERO_ORDER[hero_idx]
-	var h: Dictionary = Data.HEROES[id]
-	hero_name.text = h.name
-	hero_desc.text = h.desc
-	if Save.heroes.has(id):
-		if Save.hero == id:
-			hero_btn.text = "✔ ELEGIDO"
-			hero_btn.disabled = true
-		else:
-			hero_btn.text = "ELEGIR"
-			hero_btn.disabled = false
-	else:
-		hero_btn.text = "DESBLOQUEAR  %d" % h.cost
-		hero_btn.disabled = Save.gold < h.cost
-
-
-func _change_hero(d: int) -> void:
-	hero_idx = posmod(hero_idx + d, Data.HERO_ORDER.size())
-	_show_stage_hero()
-
-
-func _hero_action() -> void:
-	var id: String = Data.HERO_ORDER[hero_idx]
-	if Save.heroes.has(id):
-		Save.hero = id
-		Save.save_game()
-		Sfx.play("upgrade")
-	elif Save.unlock_hero(id):
-		Sfx.play("chest")
-		_show_stage_hero()
-		if stage_hero.anim.has_animation("Cheering"):
-			stage_hero.anim.play("Cheering")
-	_refresh()
 
 
 func _on_stage_input(e: InputEvent) -> void:
@@ -438,162 +587,644 @@ func _on_stage_input(e: InputEvent) -> void:
 		drag_rot += e.relative.x * 0.012
 
 
-# ------------------------------------------------------------------ VENTANAS
+# ================================================================== EQUIPO
 
-func _open_overlay() -> VBoxContainer:
-	_close_overlay()
-	overlay = Control.new()
-	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(overlay)
-	var dim := ColorRect.new()
-	dim.color = Color(0.05, 0.02, 0.1, 0.75)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.gui_input.connect(func(e):
-		if e is InputEventMouseButton and e.pressed:
-			_close_overlay())
-	overlay.add_child(dim)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	overlay.add_child(center)
-	var p := UI.panel(Color("#f3e3c3"), UI.OUTLINE, 26)
-	p.custom_minimum_size = Vector2(440, 0)
-	center.add_child(p)
-	var v := UI.vbox(12)
-	p.add_child(UI.margin(v, 10, 10, 10, 10))
-	UI.pop.call_deferred(p)
-	return v
+func _fill_gear() -> void:
+	var p: Control = pages.gear
+	_clear(p)
+	var v := UI.vbox(8)
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 14
+	v.offset_right = -14
+	v.offset_top = 6
+	v.offset_bottom = -8
+	p.add_child(v)
+	var title := UI.label("EQUIPO", 36, Color("#ffcf3a"), 8)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(title)
+	# casillas equipadas
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 6)
+	v.add_child(row)
+	var empty_icons := {"arma": "i_sword", "casco": "i_helmet", "armadura": "i_armor", "guantes": "i_gloves", "botas": "i_boots", "anillo": "i_ring"}
+	for s in Data.SLOTS:
+		var col := UI.vbox(0)
+		var idx: int = Save.equipped[s]
+		var b := UI.slot_button(Save.equipped_item(s), 78.0, idx >= 0 and idx == sel_item, empty_icons[s])
+		var slot_name: String = s
+		b.pressed.connect(func():
+			Sfx.play("click")
+			var i2: int = Save.equipped[slot_name]
+			if i2 >= 0:
+				sel_item = i2
+				confirm_sell = -1
+				_fill_gear())
+		col.add_child(b)
+		var sl := UI.label(Data.SLOT_NAMES[s], 12, Color("#bba8ff"), 3)
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(sl)
+		row.add_child(col)
+	# detalle
+	var dp := UI.panel("dark")
+	dp.custom_minimum_size = Vector2(0, 300)
+	v.add_child(dp)
+	var dc := UI.vbox(8)
+	dp.add_child(dc)
+	_fill_detail(dc)
+	# mochila
+	var bag_head := UI.hbox(6)
+	var bn := 0
+	for i in range(Save.items.size()):
+		if not Save.is_equipped(i):
+			bn += 1
+	bag_head.add_child(UI.label("MOCHILA", 20, Color("#e8dcff"), 5))
+	var cnt := UI.label("(%d)" % bn, 18, Color("#bba8ff"), 4)
+	bag_head.add_child(cnt)
+	v.add_child(bag_head)
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(grid)
+	var order: Array = []
+	for i in range(Save.items.size()):
+		if not Save.is_equipped(i):
+			order.append(i)
+	order.sort_custom(func(a, b):
+		var ia: Dictionary = Save.items[a]
+		var ib: Dictionary = Save.items[b]
+		if ia.r != ib.r:
+			return ia.r > ib.r
+		return ia.lvl > ib.lvl)
+	for i in order:
+		var b2 := UI.slot_button(Save.items[i], 92.0, i == sel_item)
+		var ii: int = i
+		b2.pressed.connect(func():
+			Sfx.play("click")
+			sel_item = ii
+			confirm_sell = -1
+			_fill_gear())
+		grid.add_child(b2)
+	if order.is_empty():
+		var hint := UI.label("Consigue equipo en la tienda o venciendo jefes", 16, Color(1, 1, 1, 0.6), 4)
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD
+		hint.custom_minimum_size = Vector2(440, 0)
+		grid.add_child(hint)
 
 
-func _close_overlay() -> void:
-	if overlay:
-		overlay.queue_free()
-		overlay = null
-
-
-func _show_item(index: int) -> void:
-	var it: Dictionary = Save.items[index]
+func _fill_detail(dc: VBoxContainer) -> void:
+	if sel_item < 0 or sel_item >= Save.items.size():
+		var l := UI.label("Toca una pieza para ver sus detalles", 20, Color(1, 1, 1, 0.65), 4)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		dc.add_child(l)
+		return
+	var it: Dictionary = Save.items[sel_item]
 	var base: Dictionary = Data.ITEMS[it.type]
-	var rar: Dictionary = Data.RARITY[it.r]
-	var v := _open_overlay()
+	var rcol: Color = Data.RARITY[it.r].color
 	var head := UI.hbox(14)
-	v.add_child(head)
-	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", _item_style(it.r))
-	frame.add_child(UI.icon(base.icon, 96))
-	head.add_child(frame)
-	var info := UI.vbox(2)
+	dc.add_child(head)
+	head.add_child(UI.item_slot(it, 100.0, false))
+	var info := UI.vbox(0)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.alignment = BoxContainer.ALIGNMENT_CENTER
 	head.add_child(info)
-	info.add_child(UI.label(base.name, 32, rar.color.lightened(0.2)))
-	info.add_child(UI.label("%s  ·  Nv %d/%d" % [rar.name, it.lvl, Data.max_level(it)], 18, Color("#5a3a2a"), 0))
-	info.add_child(UI.label(Data.SLOT_NAMES[base.slot], 16, Color("#8a6a4a"), 0))
-	if base.has("desc"):
-		var dl := UI.label(base.desc, 18, Color("#5a3a2a"), 0)
-		v.add_child(dl)
+	info.add_child(UI.label(base.name, 32, rcol.lightened(0.25), 7))
+	info.add_child(UI.label("%s · %s" % [Data.RARITY[it.r].name, Data.SLOT_NAMES[base.slot]], 17, rcol.lightened(0.4), 4))
+	var maxl := Data.max_level(it)
+	info.add_child(UI.label("Nivel %d / %d" % [it.lvl, maxl], 20, Color.WHITE, 5))
+	# estadisticas
 	var stats := Data.item_stats(it)
 	var nxt := it.duplicate()
 	nxt.lvl += 1
 	var nstats := Data.item_stats(nxt)
 	for k in stats.keys():
-		var row := UI.hbox(8)
-		var l := UI.label(Data.fmt_stat(k, stats[k]), 22, Color("#3a8a3a") if k != "def" else Color("#3a6ab5"), 0)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(l)
-		if it.lvl < Data.max_level(it):
-			row.add_child(UI.label("→ " + Data.fmt_stat(k, nstats[k]).substr(1), 18, Color("#8a6a4a"), 0))
-		v.add_child(row)
-	var btns := UI.hbox(10)
-	v.add_child(btns)
+		var r := UI.hbox(8)
+		var lb := UI.label(Data.fmt_stat(k, stats[k]), 22, Color("#8dff8d") if k != "def" else Color("#8dc8ff"), 5)
+		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.add_child(lb)
+		if it.lvl < maxl:
+			r.add_child(UI.label("> " + Data.fmt_stat(k, nstats[k]).substr(1), 17, Color("#ffe27a"), 4))
+		dc.add_child(r)
+	# efectos por nivel
+	var tier := Data.gear_tier(it)
+	var names := Data.gear_fx_names(base.slot)
+	var er := HBoxContainer.new()
+	er.add_theme_constant_override("separation", 4)
+	for i in range(4):
+		var on: bool = tier > i
+		var cell := UI.vbox(0)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var nl := UI.label(names[i], 12, Color("#ffe27a") if on else Color(1, 1, 1, 0.45), 3)
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cell.add_child(nl)
+		var req := UI.label("Nv %d" % Data.GEAR_TIERS[i], 12, Color("#8dff8d") if on else Color("#ff9a9a"), 3)
+		req.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cell.add_child(req)
+		er.add_child(cell)
+	dc.add_child(er)
+	# botones
+	var br := UI.hbox(8)
+	dc.add_child(br)
 	var cost := Data.upgrade_cost(it)
-	var up := UI.button("MEJORAR  %d" % cost, Color("#4ac25a"), 22)
-	up.icon = UI.tex("coin")
-	up.add_theme_constant_override("icon_max_width", 26)
+	var up := UI.button("MEJORAR  %s" % UI.fmt_num(cost), "green", 21, Vector2(0, 62))
 	up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	up.disabled = Save.gold < cost or it.lvl >= Data.max_level(it)
-	if it.lvl >= Data.max_level(it):
+	up.icon = UI.tex("coin")
+	up.disabled = Save.gold < cost or it.lvl >= maxl
+	if it.lvl >= maxl:
 		up.text = "NIVEL MÁX"
 		up.icon = null
+	var idx := sel_item
 	up.pressed.connect(func():
-		if Save.upgrade(index):
+		if Save.upgrade(idx):
 			Sfx.play("upgrade")
-			_refresh()
-			_show_item(index))
-	btns.add_child(up)
-	var slot: String = base.slot
-	if Save.is_equipped(index):
-		if slot != "arma":
-			var un := UI.button("QUITAR", Color("#8a7a9a"), 22)
+			var nt := Data.gear_tier(Save.items[idx])
+			if nt > tier:
+				Sfx.play("epic")
+				_toast("¡Efecto desbloqueado: %s!" % names[nt - 1])
+			_refresh_top()
+			_fill_gear())
+	br.add_child(up)
+	var slot_name: String = base.slot
+	if Save.is_equipped(idx):
+		if slot_name != "arma":
+			var un := UI.button("QUITAR", "gray", 20, Vector2(110, 62))
 			un.pressed.connect(func():
-				Save.unequip(slot)
-				_close_overlay()
-				_refresh())
-			btns.add_child(un)
+				Save.unequip(slot_name)
+				_fill_gear())
+			br.add_child(un)
 	else:
-		var eq := UI.button("EQUIPAR", Color("#3a8fe0"), 22)
+		var eq := UI.button("EQUIPAR", "blue", 21, Vector2(130, 62))
 		eq.pressed.connect(func():
-			Save.equip(index)
+			Save.equip(idx)
 			Sfx.play("upgrade")
-			_close_overlay()
-			_refresh())
-		btns.add_child(eq)
-		var sell := UI.button("VENDER +%d" % Data.sell_value(it), Color("#e05a4a"), 18)
+			_fill_gear())
+		br.add_child(eq)
+		var sell_txt := "VENDER +%s" % UI.fmt_num(Data.sell_value(it)) if confirm_sell != idx else "¿SEGURO? +%s" % UI.fmt_num(Data.sell_value(it))
+		var sell := UI.button(sell_txt, "red", 17, Vector2(140, 62))
 		sell.pressed.connect(func():
-			Save.gold += Data.sell_value(it)
-			Save.remove_item(index)
+			if confirm_sell != idx:
+				confirm_sell = idx
+				_fill_gear()
+				return
+			Save.gold += Data.sell_value(Save.items[idx])
+			Save.remove_item(idx)
 			Sfx.play("coin")
-			_close_overlay()
-			_refresh())
-		v.add_child(sell)
-	var close := UI.button("CERRAR", Color("#8a7a9a"), 20, Vector2(0, 54))
-	close.pressed.connect(_close_overlay)
-	v.add_child(close)
+			sel_item = -1
+			confirm_sell = -1
+			_refresh_top()
+			_fill_gear())
+		br.add_child(sell)
 
 
-func _buy_chest() -> void:
-	if Save.gold < CHEST_COST:
-		var v := _open_overlay()
-		var l := UI.label("Te falta oro.\nJuega partidas y recoge monedas.", 24, Color("#5a3a2a"), 0)
+# ================================================================== HEROE
+
+func _fill_hero() -> void:
+	var p: Control = pages.hero
+	_clear(p)
+	var sc := ScrollContainer.new()
+	sc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	p.add_child(sc)
+	var v := UI.vbox(10)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var mg := UI.margin(v, 14, 6, 14, 12)
+	mg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(mg)
+	var id := Save.hero
+	var e := Save.hdata(id)
+	var hd: Dictionary = Data.HEROES[id]
+	var title := UI.label("HÉROE", 36, Color("#ffcf3a"), 8)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(title)
+	# tarjeta de nivel
+	var card := UI.panel("dark")
+	v.add_child(card)
+	var ch := UI.hbox(14)
+	card.add_child(ch)
+	ch.add_child(UI.badge(e.lvl, 96))
+	var cv := UI.vbox(4)
+	cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cv.alignment = BoxContainer.ALIGNMENT_CENTER
+	ch.add_child(cv)
+	cv.add_child(UI.label(hd.name, 32, hd.color.lightened(0.35), 7))
+	var need := Data.hero_xp_need(e.lvl)
+	var xr := Control.new()
+	xr.custom_minimum_size = Vector2(0, 26)
+	var xb := UI.bar("blue", 26)
+	xb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	xb.max_value = need
+	xb.value = e.xp
+	xr.add_child(xb)
+	var xl := UI.label("%d / %d XP" % [e.xp, need] if e.lvl < Data.HERO_MAX_LEVEL else "NIVEL MÁXIMO", 15, Color.WHITE, 4)
+	xl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	xl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	xl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	xr.add_child(xl)
+	cv.add_child(xr)
+	var pts_l := UI.label("Puntos disponibles: %d" % e.free, 22, Color("#ffe27a") if e.free > 0 else Color(1, 1, 1, 0.6), 6)
+	cv.add_child(pts_l)
+	# estadisticas
+	var sp := UI.panel("deep")
+	v.add_child(sp)
+	var sv := UI.vbox(6)
+	sp.add_child(sv)
+	for k in Data.POINT_ORDER:
+		var ps: Dictionary = Data.POINT_STATS[k]
+		var used: int = e.pts[k]
+		var r := UI.hbox(10)
+		r.add_child(UI.icon(ps.icon, 44))
+		var nv := UI.vbox(0)
+		nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var nr := UI.hbox(6)
+		nr.add_child(UI.label(ps.name, 20, Color.WHITE, 5))
+		var bonus := UI.label(Data.fmt_point_bonus(k, used) if used > 0 else "", 18, Color("#8dff8d"), 4)
+		nr.add_child(bonus)
+		nv.add_child(nr)
+		var pr := Control.new()
+		pr.custom_minimum_size = Vector2(0, 18)
+		var pb := UI.bar("gold", 18)
+		pb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		pb.max_value = ps.max
+		pb.value = used
+		pr.add_child(pb)
+		nv.add_child(pr)
+		r.add_child(nv)
+		var cl := UI.label("%d/%d" % [used, ps.max], 16, Color(1, 1, 1, 0.8), 4)
+		cl.custom_minimum_size = Vector2(56, 0)
+		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		r.add_child(cl)
+		var plus := UI.button("+", "green", 34, Vector2(60, 56))
+		plus.disabled = e.free <= 0 or used >= ps.max
+		var key: String = k
+		plus.pressed.connect(func():
+			if Save.spend_point(key):
+				Sfx.play("upgrade")
+				_fill_hero()
+				_refresh_top())
+		r.add_child(plus)
+		sv.add_child(r)
+	var rb := UI.button("REINICIAR PUNTOS  %d" % Data.RESET_POINTS_COST, "gray", 18, Vector2(0, 54))
+	rb.icon = UI.tex("coin")
+	var spent := 0
+	for k in Data.POINT_ORDER:
+		spent += e.pts[k]
+	rb.disabled = spent == 0 or Save.gold < Data.RESET_POINTS_COST
+	rb.pressed.connect(func():
+		if Save.reset_points():
+			Sfx.play("coin")
+			_fill_hero()
+			_refresh_top())
+	v.add_child(rb)
+	# lista de heroes
+	var hl := UI.label("TUS HÉROES", 22, Color("#e8dcff"), 5)
+	v.add_child(hl)
+	var hr := UI.hbox(8)
+	for hid in Data.HERO_ORDER:
+		hr.add_child(_hero_card(hid))
+	var hs := ScrollContainer.new()
+	hs.custom_minimum_size = Vector2(0, 190)
+	hs.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	hs.add_child(hr)
+	v.add_child(hs)
+
+
+func _hero_card(hid: String) -> Control:
+	var hd: Dictionary = Data.HEROES[hid]
+	var owned := Save.heroes.has(hid)
+	var sel: bool = Save.hero == hid
+	var b := UI.tap_area()
+	b.custom_minimum_size = Vector2(124, 176)
+	var pn := UI.panel("dark" if not sel else "gold")
+	pn.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(pn)
+	var v := UI.vbox(0)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pn.add_child(v)
+	var ic := UI.icon("h_" + hid, 92)
+	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	if not owned:
+		ic.modulate = Color(0.25, 0.2, 0.4)
+	v.add_child(ic)
+	var nl := UI.label(hd.name, 18, Color.WHITE, 5)
+	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(nl)
+	var sl: Label
+	if owned:
+		sl = UI.label("Nv %d" % Save.hdata(hid).lvl, 16, Color("#ffe27a") if not sel else Color("#3a2a3a"), 4 if not sel else 0)
+	else:
+		sl = UI.label("%s" % UI.fmt_num(hd.cost), 16, Color("#ffd84a"), 4)
+	sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(sl)
+	b.pressed.connect(func():
+		Sfx.play("click")
+		if owned:
+			Save.hero = hid
+			hero_idx = Data.HERO_ORDER.find(hid)
+			Save.save_game()
+			_fill_hero()
+			_refresh_top()
+		else:
+			hero_idx = Data.HERO_ORDER.find(hid)
+			_goto("home"))
+	return b
+
+
+# ================================================================== TIENDA
+
+func _fill_shop() -> void:
+	var p: Control = pages.shop
+	_clear(p)
+	var v := UI.vbox(10)
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 14
+	v.offset_right = -14
+	v.offset_top = 6
+	v.offset_bottom = -8
+	p.add_child(v)
+	var title := UI.label("TIENDA", 36, Color("#ffcf3a"), 8)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(title)
+	for ch in Data.CHESTS:
+		v.add_child(_chest_card(ch))
+	var note := UI.label("Los jefes también sueltan cofres con equipo", 15, Color(1, 1, 1, 0.55), 4)
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(note)
+
+
+func _chest_card(ch: Dictionary) -> Control:
+	var pn := UI.panel("dark")
+	pn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var h := UI.hbox(12)
+	pn.add_child(h)
+	var ic := UI.icon(ch.model, 128)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ic)
+	var v := UI.vbox(4)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(v)
+	v.add_child(UI.label(ch.name, 26, ch.color.lightened(0.3), 6))
+	v.add_child(UI.label(ch.desc, 14, Color("#d8ccff"), 3))
+	# probabilidades
+	var ob := HBoxContainer.new()
+	ob.add_theme_constant_override("separation", 3)
+	for i in range(4):
+		var pr: float = ch.odds[i]
+		if pr <= 0.0:
+			continue
+		var seg := PanelContainer.new()
+		seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		seg.size_flags_stretch_ratio = maxf(pr, 0.08)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = UI.RARITY_COL[i].darkened(0.1)
+		sb.set_corner_radius_all(8)
+		sb.border_color = UI.OUTLINE
+		sb.set_border_width_all(2)
+		sb.set_content_margin_all(2)
+		seg.add_theme_stylebox_override("panel", sb)
+		var l := UI.label("%d%%" % int(round(pr * 100.0)), 13, Color.WHITE, 4)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(l)
-		var ok := UI.button("OK", Color("#3a8fe0"))
-		ok.pressed.connect(_close_overlay)
-		v.add_child(ok)
+		seg.add_child(l)
+		ob.add_child(seg)
+	v.add_child(ob)
+	var legend := HBoxContainer.new()
+	legend.add_theme_constant_override("separation", 10)
+	for i in range(4):
+		if ch.odds[i] > 0.0:
+			var ln := UI.label(UI.RARITY_NAME[i], 11, UI.RARITY_COL[i], 3)
+			legend.add_child(ln)
+	v.add_child(legend)
+	if ch.pity > 0:
+		var cnt: int = int(Save.pity.get(ch.id, 0))
+		var pl := UI.label("%s en %d cofres" % [UI.RARITY_NAME[ch.pity_min], maxi(1, ch.pity - cnt)], 14, Color("#ffe27a"), 4)
+		v.add_child(pl)
+	var buy := UI.button("ABRIR  %s" % UI.fmt_num(ch.cost), "orange" if Save.gold >= ch.cost else "gray", 24, Vector2(0, 62))
+	buy.icon = UI.tex("coin")
+	var cid: String = ch.id
+	buy.pressed.connect(func(): _buy_chest(cid))
+	v.add_child(buy)
+	return pn
+
+
+func _buy_chest(id: String) -> void:
+	var res := Save.buy_chest(id)
+	if res.is_empty():
+		Sfx.play("hurt", -4.0)
+		_toast("Te falta oro. Juega partidas para conseguir más.")
 		return
-	Save.gold -= CHEST_COST
-	var it := Data.random_item(0.04)
-	Save.add_item(it)
-	Save.save_game()
-	Sfx.play("chest")
-	_refresh()
-	_show_loot([it], "¡COFRE ABIERTO!")
+	_refresh_top()
+	var ch: Dictionary = {}
+	for c in Data.CHESTS:
+		if c.id == id:
+			ch = c
+	_chest_opening(ch, res)
 
 
-func _show_loot(loot: Array, title: String) -> void:
-	var v := _open_overlay()
-	var l := UI.label(title, 32, Color("#ffcf3a"), 8)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(l)
-	v.add_child(UI.icon("chest", 96))
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	var cc := CenterContainer.new()
-	cc.add_child(grid)
-	v.add_child(cc)
-	var i := 0
-	for it in loot:
-		var vb := UI.vbox(2)
-		var fr := PanelContainer.new()
-		fr.add_theme_stylebox_override("panel", _item_style(it.r))
-		fr.add_child(UI.icon(Data.ITEMS[it.type].icon, 72))
-		vb.add_child(fr)
-		var nl := UI.label(Data.RARITY[it.r].name, 14, Data.RARITY[it.r].color.lightened(0.3), 4)
+func _chest_opening(ch: Dictionary, res: Dictionary) -> void:
+	var v := _open_overlay(Color(0.03, 0.01, 0.08, 0.94))
+	var it: Dictionary = res.item
+	var rcol: Color = UI.RARITY_COL[it.r]
+	var ok_btn := UI.button("¡GENIAL!", "green", 32, Vector2(0, 76))
+	ok_btn.disabled = true
+	var stage_box := Control.new()
+	stage_box.custom_minimum_size = Vector2(440, 440)
+	v.add_child(stage_box)
+	# resplandor
+	var glow := TextureRect.new()
+	glow.texture = load("res://assets/sprites/fx_glow.png")
+	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glow.stretch_mode = TextureRect.STRETCH_SCALE
+	glow.set_anchors_preset(Control.PRESET_FULL_RECT)
+	glow.modulate = Color(rcol, 0.0)
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage_box.add_child(glow)
+	var chest := UI.icon(ch.model, 220)
+	chest.set_anchors_preset(Control.PRESET_CENTER)
+	chest.offset_left = -130
+	chest.offset_right = 130
+	chest.offset_top = -130
+	chest.offset_bottom = 130
+	chest.pivot_offset = Vector2(130, 130)
+	stage_box.add_child(chest)
+	Sfx.play("open")
+	var tw := create_tween()
+	chest_tw = tw
+	for i in range(7):
+		tw.tween_property(chest, "rotation", deg_to_rad(8.0 if i % 2 == 0 else -8.0), 0.07)
+	tw.tween_property(chest, "rotation", 0.0, 0.05)
+	tw.tween_property(chest, "scale", Vector2(1.25, 1.25), 0.12)
+	tw.tween_callback(func():
+		if not is_instance_valid(stage_box) or not is_instance_valid(ok_btn):
+			return
+		ok_btn.disabled = false
+		chest.visible = false
+		glow.modulate = Color(rcol, 0.9)
+		Sfx.play("legend" if it.r == 3 else ("epic" if it.r == 2 else "chest"))
+		var card := UI.item_slot(it, 190.0, false)
+		card.set_anchors_preset(Control.PRESET_CENTER)
+		card.offset_left = -95
+		card.offset_right = 95
+		card.offset_top = -120
+		card.offset_bottom = 70
+		card.pivot_offset = Vector2(95, 95)
+		stage_box.add_child(card)
+		UI.pop(card)
+		var nl := UI.label(Data.ITEMS[it.type].name, 34, rcol.lightened(0.3), 8)
+		nl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vb.add_child(nl)
-		grid.add_child(vb)
-		UI.pop.call_deferred(fr, 0.15 + i * 0.12)
-		i += 1
-	var ok := UI.button("¡GENIAL!", Color("#4ac25a"))
-	ok.pressed.connect(_close_overlay)
-	v.add_child(ok)
+		nl.anchor_left = 0.0
+		nl.anchor_right = 1.0
+		nl.offset_top = -90
+		stage_box.add_child(nl)
+		var rl := UI.label(UI.RARITY_NAME[it.r].to_upper(), 24, rcol, 6)
+		rl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rl.anchor_left = 0.0
+		rl.anchor_right = 1.0
+		rl.offset_top = -48
+		stage_box.add_child(rl)
+		var em := CPUParticles2D.new()
+		em.position = Vector2(220, 170)
+		em.emitting = true
+		em.one_shot = true
+		em.amount = 40
+		em.explosiveness = 0.95
+		em.lifetime = 1.2
+		em.texture = load("res://assets/sprites/fx_spark.png")
+		em.spread = 180.0
+		em.initial_velocity_min = 120.0
+		em.initial_velocity_max = 300.0
+		em.gravity = Vector2(0, 220)
+		em.scale_amount_min = 0.3
+		em.scale_amount_max = 0.8
+		em.color = rcol.lightened(0.3)
+		stage_box.add_child(em))
+	if res.forced:
+		var gl := UI.label("¡Premio garantizado!", 20, Color("#ffe27a"), 5)
+		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(gl)
+	var st := Data.item_stats(it)
+	var sl := UI.vbox(0)
+	for k in st.keys():
+		var l := UI.label(Data.fmt_stat(k, st[k]), 20, Color("#8dff8d"), 5)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sl.add_child(l)
+	v.add_child(sl)
+	ok_btn.pressed.connect(func():
+		_close_overlay()
+		sel_item = Save.items.size() - 1
+		_fill_shop())
+	v.add_child(ok_btn)
+
+
+# ================================================================== VENTANAS
+
+func _open_overlay(dim := Color(0.03, 0.01, 0.08, 0.8)) -> VBoxContainer:
+	_close_overlay()
+	overlay = Control.new()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(overlay)
+	var d := ColorRect.new()
+	d.color = dim
+	d.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(d)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(cc)
+	var v := UI.vbox(12)
+	v.custom_minimum_size = Vector2(460, 0)
+	cc.add_child(v)
+	return v
+
+
+func _close_overlay() -> void:
+	if chest_tw != null and chest_tw.is_valid():
+		chest_tw.kill()
+	if overlay:
+		overlay.queue_free()
+		overlay = null
+
+
+func _popup_settings() -> void:
+	var v := _open_overlay()
+	var pn := UI.panel("dark")
+	v.add_child(pn)
+	var c := UI.vbox(12)
+	pn.add_child(c)
+	var t := UI.label("AJUSTES", 36, Color("#ffcf3a"), 8)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(t)
+	var mus := UI.button("MÚSICA: " + ("SÍ" if Save.music_on else "NO"), "blue" if Save.music_on else "gray", 24, Vector2(0, 66))
+	mus.pressed.connect(func():
+		Save.music_on = not Save.music_on
+		if Save.music_on:
+			Sfx.start_music()
+		else:
+			Sfx.stop_music()
+		Save.save_game()
+		_popup_settings())
+	c.add_child(mus)
+	var snd := UI.button("EFECTOS: " + ("SÍ" if Save.sfx_on else "NO"), "blue" if Save.sfx_on else "gray", 24, Vector2(0, 66))
+	snd.pressed.connect(func():
+		Save.sfx_on = not Save.sfx_on
+		Save.save_game()
+		_popup_settings())
+	c.add_child(snd)
+	var rs := UI.button("BORRAR PROGRESO" if not confirm_reset else "¿SEGURO? TOCA OTRA VEZ", "red", 20, Vector2(0, 58))
+	rs.pressed.connect(func():
+		if not confirm_reset:
+			confirm_reset = true
+			_popup_settings()
+			return
+		confirm_reset = false
+		Save.reset_progress()
+		_close_overlay()
+		hero_idx = 0
+		_goto("home", true))
+	c.add_child(rs)
+	var ver := UI.label("Kill Zombie 4.0 · Gráficos 3D: KayKit (CC0)", 13, Color(1, 1, 1, 0.5), 3)
+	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(ver)
+	var cl := UI.button("CERRAR", "orange", 26, Vector2(0, 66))
+	cl.pressed.connect(func():
+		confirm_reset = false
+		_close_overlay())
+	c.add_child(cl)
+
+
+func _popup_levelup(lv: int, pts: int) -> void:
+	var v := _open_overlay()
+	var pn := UI.panel("gold")
+	v.add_child(pn)
+	var c := UI.vbox(10)
+	pn.add_child(c)
+	var t := UI.label("¡SUBISTE DE NIVEL!", 36, Color.WHITE, 8)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(t)
+	var bc := CenterContainer.new()
+	bc.add_child(UI.badge(lv, 120))
+	c.add_child(bc)
+	var l := UI.label("+%d punto%s para mejorar a tu héroe" % [pts, "" if pts == 1 else "s"], 22, Color("#3a2a3a"), 0)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(l)
+	var go := UI.button("ASIGNAR PUNTOS", "green", 28, Vector2(0, 72))
+	go.pressed.connect(func():
+		_close_overlay()
+		_goto("hero"))
+	c.add_child(go)
+	var later := UI.button("MÁS TARDE", "gray", 20, Vector2(0, 54))
+	later.pressed.connect(_close_overlay)
+	c.add_child(later)
+	Sfx.play("levelup")
+	UI.pop.call_deferred(pn)
