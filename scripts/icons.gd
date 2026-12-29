@@ -225,7 +225,7 @@ func _defs() -> Dictionary:
 		"i_gloves": _ic_gloves, "i_boots": _ic_boots, "i_ring": _ic_ring,
 		"chest_1": _ic_chest1, "chest_2": _ic_chest2, "chest_3": _ic_chest3,
 		"coin": _ic_coin, "u_skull": _ic_skull, "meat": _ic_potion,
-		"h_knight": func(): return _ic_hero("knight"), "h_barbarian": func(): return _ic_hero("barbarian"),
+		"h_novato": func(): return _ic_hero("novato"), "h_knight": func(): return _ic_hero("knight"), "h_barbarian": func(): return _ic_hero("barbarian"),
 		"h_rogue": func(): return _ic_hero("rogue"), "h_mage": func(): return _ic_hero("mage"),
 		"h_ranger": func(): return _ic_hero("ranger"),
 	}
@@ -636,7 +636,7 @@ func _ic_ring() -> Node3D:
 
 func _ic_hero(id: String) -> Node3D:
 	var h: Dictionary = Data.HEROES[id]
-	var c := Models.character({"model": h.model}, false)
+	var c := Models.character({"model": h.model, "hide": h.get("hide", [])}, false)
 	var r: Node3D = c.root
 	c.anim.autoplay = "Idle_A"
 	r.rotation_degrees = Vector3(0, 16, 0)

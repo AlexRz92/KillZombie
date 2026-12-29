@@ -17,8 +17,6 @@ func _ready() -> void:
 	var h := OS.get_environment("SIM_HERO")
 	if h != "" and Data.HEROES.has(h):
 		Save.hero = h
-		if not Save.heroes.has(h):
-			Save.heroes.append(h)
 	if OS.get_environment("SIM_DIFF") != "":
 		Save.difficulty = int(OS.get_environment("SIM_DIFF"))
 	var g := int(OS.get_environment("SIM_GEAR"))

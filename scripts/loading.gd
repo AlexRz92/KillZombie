@@ -1,5 +1,5 @@
 extends Control
-## Pantalla de carga: marca del juego, barra de progreso y precarga de modelos e iconos.
+## Pantalla de carga: barra de progreso y precarga de modelos e iconos.
 
 const UI = preload("res://scripts/ui.gd")
 
@@ -16,10 +16,8 @@ const TIPS := [
 
 var bar: ProgressBar
 var status: Label
-var logo: TextureRect
 var shown := 0.0
 var target := 0.0
-var t := 0.0
 
 
 func _ready() -> void:
@@ -51,30 +49,6 @@ func _ready() -> void:
 	gr.set_color(gr.get_point_count() - 1, Color(0.8, 0.4, 1.0, 0.0))
 	em.color_ramp = gr
 	add_child(em)
-	var glow := TextureRect.new()
-	glow.texture = load("res://assets/sprites/fx_glow.png")
-	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	glow.stretch_mode = TextureRect.STRETCH_SCALE
-	glow.modulate = Color(0.7, 0.45, 1.0, 0.45)
-	glow.set_anchors_preset(Control.PRESET_CENTER)
-	glow.offset_left = -330
-	glow.offset_right = 330
-	glow.offset_top = -420
-	glow.offset_bottom = 120
-	add_child(glow)
-	logo = UI.ui_image("logo", Vector2(480, 335))
-	logo.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	logo.offset_left = -240
-	logo.offset_right = 240
-	logo.offset_top = 150
-	logo.offset_bottom = 485
-	logo.pivot_offset = Vector2(240, 167)
-	logo.scale = Vector2(0.4, 0.4)
-	logo.modulate.a = 0.0
-	add_child(logo)
-	var tw := create_tween()
-	tw.tween_property(logo, "modulate:a", 1.0, 0.25)
-	tw.parallel().tween_property(logo, "scale", Vector2.ONE, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var bottom := UI.vbox(10)
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.offset_left = 50
@@ -95,12 +69,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	t += delta
 	shown = move_toward(shown, target, delta * 0.9)
 	if bar:
 		bar.value = shown * 100.0
-	if logo:
-		logo.position.y = sin(t * 2.0) * 4.0
 
 
 func _model_paths() -> Array:

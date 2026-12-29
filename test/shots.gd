@@ -13,14 +13,12 @@ func _ready() -> void:
 	Save.reset_defaults()
 	Save.gold = 5400
 	var hid := OS.get_environment("SHOT_HERO") if OS.get_environment("SHOT_HERO") != "" else "knight"
-	Save.heroes = ["knight", "barbarian", "mage"]
 	Save.hero = hid
-	Save.hero_data["knight"].lvl = 12
-	Save.hero_data["knight"].free = 3
-	Save.hero_data["knight"].xp = 300
-	Save.hero_data["knight"].pts = {"hp": 6, "atk": 4, "def": 2, "crit": 3, "spd": 1, "cdr": 0}
-	Save.hero_data[hid].lvl = 12
-	Save.hero_data[hid].free = 3
+	Save.ranks = {hid: 2}
+	Save.hdata().lvl = 12
+	Save.hdata().free = 3
+	Save.hdata().xp = 300
+	Save.hdata().pts = {"hp": 6, "atk": 4, "def": 2, "crit": 3, "spd": 1, "cdr": 0}
 	Save.best_wave = 14
 	Save.diff_unlocked = 1
 	Save.items = [{"type": "espada", "r": 3, "lvl": 32}, {"type": "casco", "r": 2, "lvl": 22}, {"type": "armadura", "r": 3, "lvl": 31},
@@ -76,17 +74,18 @@ func _menu_phase() -> void:
 	await shot("01_loading_a")
 	await frames(40)
 	await shot("01_loading_b")
-	await ld.finished
+	if is_instance_valid(ld):
+		await ld.finished
 	await frames(3)
 	print("iconos listos: ", Icons.tex.size())
 	await _icon_sheet()
 	var m: Node = await load_scene("res://scenes/menu.tscn")
 	await frames(40)
 	await shot("02_home")
-	m._change_hero(1)
+	m._popup_ascension("mage")
 	await frames(30)
-	await shot("02b_home_otro")
-	m._change_hero(-1)
+	await shot("02b_ascenso")
+	m._close_overlay()
 	m.sel_item = 0
 	m._goto("gear")
 	await frames(25)
@@ -106,6 +105,11 @@ func _menu_phase() -> void:
 	await shot("06_cofre_a")
 	await frames(60)
 	await shot("06_cofre_b")
+	m._close_overlay()
+	Save.gold = 9000
+	m._buy_pack("silver")
+	await frames(70)
+	await shot("06_cofres_x5")
 	m._close_overlay()
 	m._popup_levelup(13, 2)
 	await frames(15)

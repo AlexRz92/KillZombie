@@ -19,7 +19,7 @@ var run_loot: Array = []
 var next_id := 1
 
 # heroe
-var hero_id := "knight"
+var hero_id := "novato"
 var hdef: Dictionary
 var style: Dictionary
 var pos := Vector2.ZERO
@@ -161,7 +161,7 @@ func _ready() -> void:
 
 
 func _make_hero() -> void:
-	var def := {"model": hdef.model, "weapon_r": hdef.get("weapon_r", ""), "weapon_l": hdef.get("weapon_l", "")}
+	var def := Data.hero_model(hero_id)
 	hero = Models.character(def, true)
 	add_child(hero.root)
 	var ap: AnimationPlayer = hero.anim
@@ -1818,7 +1818,7 @@ func _portrait() -> Texture2D:
 	portrait_vp.transparent_bg = true
 	portrait_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(portrait_vp)
-	var c := Models.character({"model": hdef.model}, false)
+	var c := Models.character({"model": hdef.model, "hide": hdef.get("hide", [])}, false)
 	portrait_vp.add_child(c.root)
 	c.anim.play("Idle_A")
 	var pc := Camera3D.new()

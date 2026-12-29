@@ -11,9 +11,11 @@ var best_time := 0.0
 var best_kills := 0
 var best_wave := 0
 var games := 0
-var hero := "knight"
-var heroes: Array = ["knight"]
-var hero_data := {}          # id -> {lvl, xp, free, pts{stat: puntos}}
+var hero := "novato"         # rama actual del heroe (ver Data.HEROES)
+var ranks := {}              # rama -> rango (1..Data.MAX_RANK)
+var progress := {}           # {lvl, xp, free, pts{stat: puntos}} del heroe
+# precios de los heroes de la version anterior, para devolver el oro
+const OLD_HERO_COSTS := {"barbarian": 500, "rogue": 800, "mage": 1100, "ranger": 1400}
 var pity := {}               # id de cofre -> aperturas sin premio mayor
 var difficulty := 0
 var diff_unlocked := 0
@@ -44,26 +46,33 @@ func reset_defaults() -> void:
 		equipped[s] = -1
 	equipped["arma"] = 0
 	equipped["botas"] = 1
-	hero = "knight"
-	heroes = ["knight"]
+	hero = Data.NOVICE
+	ranks = {}
 	difficulty = 0
 	diff_unlocked = 0
-	hero_data = {}
+	progress = _new_hero_entry()
 	pity = {}
 	best_time = 0.0
 	best_kills = 0
 	best_wave = 0
 	games = 0
-	for id in Data.HEROES.keys():
-		hero_data[id] = _new_hero_entry()
 
 
-func hdata(id := "") -> Dictionary:
-	if id == "":
-		id = hero
-	if not hero_data.has(id):
-		hero_data[id] = _new_hero_entry()
-	return hero_data[id]
+## Nivel y puntos del heroe: son unicos y se conservan al cambiar de rama.
+func hdata(_id := "") -> Dictionary:
+	return progress
+
+
+func _read_entry(src: Dictionary) -> Dictionary:
+	var e := _new_hero_entry()
+	e.lvl = clampi(int(src.get("lvl", 1)), 1, Data.HERO_MAX_LEVEL)
+	e.xp = maxi(0, int(src.get("xp", 0)))
+	e.free = maxi(0, int(src.get("free", 0)))
+	var pp = src.get("pts", {})
+	if typeof(pp) == TYPE_DICTIONARY:
+		for k in Data.POINT_ORDER:
+			e.pts[k] = clampi(int(pp.get(k, 0)), 0, Data.POINT_STATS[k].max)
+	return e
 
 
 func load_game() -> void:
@@ -77,17 +86,22 @@ func load_game() -> void:
 	if typeof(d) != TYPE_DICTIONARY:
 		return
 	gold = int(d.get("gold", gold))
-	var hs = d.get("heroes", ["knight"])
-	if typeof(hs) == TYPE_ARRAY:
-		heroes = []
-		for h in hs:
-			if Data.HEROES.has(str(h)) and not heroes.has(str(h)):
-				heroes.append(str(h))
-	if not heroes.has("knight"):
-		heroes.append("knight")
-	hero = str(d.get("hero", "knight"))
-	if not heroes.has(hero):
-		hero = "knight"
+	hero = str(d.get("hero", d.get("cls", Data.NOVICE)))
+	var old = d.get("heroes", [])
+	if typeof(old) == TYPE_ARRAY and not old.is_empty():
+		# partida con varios heroes: se devuelve el oro y se empieza sin rama
+		hero = Data.NOVICE
+		for h in old:
+			gold += int(OLD_HERO_COSTS.get(str(h), 0))
+	if not Data.HEROES.has(hero):
+		hero = Data.NOVICE
+	var rk = d.get("ranks", {})
+	if typeof(rk) == TYPE_DICTIONARY:
+		for k in rk.keys():
+			if Data.CLASS_ORDER.has(str(k)):
+				ranks[str(k)] = clampi(int(rk[k]), 1, Data.MAX_RANK)
+	if hero != Data.NOVICE and not ranks.has(hero):
+		ranks[hero] = 1
 	best_time = float(d.get("best_time", 0.0))
 	best_kills = int(d.get("best_kills", 0))
 	best_wave = int(d.get("best_wave", 0))
@@ -101,20 +115,19 @@ func load_game() -> void:
 	if typeof(pt) == TYPE_DICTIONARY:
 		for k in pt.keys():
 			pity[str(k)] = int(pt[k])
-	var hd = d.get("hero_data", {})
-	if typeof(hd) == TYPE_DICTIONARY:
-		for id in hd.keys():
-			if not Data.HEROES.has(str(id)) or typeof(hd[id]) != TYPE_DICTIONARY:
-				continue
-			var e := _new_hero_entry()
-			e.lvl = clampi(int(hd[id].get("lvl", 1)), 1, Data.HERO_MAX_LEVEL)
-			e.xp = maxi(0, int(hd[id].get("xp", 0)))
-			e.free = maxi(0, int(hd[id].get("free", 0)))
-			var pp = hd[id].get("pts", {})
-			if typeof(pp) == TYPE_DICTIONARY:
-				for k in Data.POINT_ORDER:
-					e.pts[k] = clampi(int(pp.get(k, 0)), 0, Data.POINT_STATS[k].max)
-			hero_data[str(id)] = e
+	var saved = d.get("progress", null)
+	if typeof(saved) == TYPE_DICTIONARY:
+		progress = _read_entry(saved)
+	else:
+		# partida anterior: se conserva el heroe con mas nivel
+		var hd = d.get("hero_data", {})
+		if typeof(hd) == TYPE_DICTIONARY:
+			for id in hd.keys():
+				if typeof(hd[id]) != TYPE_DICTIONARY:
+					continue
+				var e := _read_entry(hd[id])
+				if e.lvl > progress.lvl or (e.lvl == progress.lvl and e.xp > progress.xp):
+					progress = e
 	var its = d.get("items", [])
 	if typeof(its) == TYPE_ARRAY and its.size() > 0:
 		items = []
@@ -141,8 +154,8 @@ func save_game() -> void:
 	if f == null:
 		return
 	f.store_string(JSON.stringify({"gold": gold, "items": items, "equipped": equipped, "best_time": best_time,
-		"best_kills": best_kills, "best_wave": best_wave, "games": games, "hero": hero, "heroes": heroes,
-		"hero_data": hero_data, "pity": pity, "difficulty": difficulty, "diff_unlocked": diff_unlocked, "music_on": music_on, "sfx_on": sfx_on}))
+		"best_kills": best_kills, "best_wave": best_wave, "games": games, "hero": hero, "ranks": ranks,
+		"progress": progress, "pity": pity, "difficulty": difficulty, "diff_unlocked": diff_unlocked, "music_on": music_on, "sfx_on": sfx_on}))
 
 
 func reset_progress() -> void:
@@ -208,20 +221,42 @@ func upgrade(index: int) -> bool:
 
 ## Compra y abre un cofre. Devuelve {} si falta oro.
 func buy_chest(id: String) -> Dictionary:
-	var ch: Dictionary = {}
-	for c in Data.CHESTS:
-		if c.id == id:
-			ch = c
+	var ch := chest_def(id)
 	if ch.is_empty() or gold < ch.cost:
 		return {}
 	gold -= ch.cost
-	var cnt: int = int(pity.get(id, 0)) + 1
-	var forced: bool = ch.pity > 0 and cnt >= ch.pity
-	var it := Data.random_item(ch.odds, ch.pity_min if forced else 0)
-	if ch.pity > 0:
-		pity[id] = 0 if it.r >= ch.pity_min else cnt
-	add_item(it)
+	var res := _open_chest(ch, ch.odds)
 	save_game()
+	return res
+
+
+## Compra x5 con probabilidades algo mejores. Devuelve [] si falta oro.
+func buy_chest_pack(id: String) -> Array:
+	var ch := chest_def(id)
+	if ch.is_empty() or gold < ch.cost * Data.PACK_SIZE:
+		return []
+	gold -= ch.cost * Data.PACK_SIZE
+	var out: Array = []
+	for i in range(Data.PACK_SIZE):
+		out.append(_open_chest(ch, Data.pack_odds(ch.odds)))
+	save_game()
+	return out
+
+
+func chest_def(id: String) -> Dictionary:
+	for c in Data.CHESTS:
+		if c.id == id:
+			return c
+	return {}
+
+
+func _open_chest(ch: Dictionary, odds: Array) -> Dictionary:
+	var cnt: int = int(pity.get(ch.id, 0)) + 1
+	var forced: bool = ch.pity > 0 and cnt >= ch.pity
+	var it := Data.random_item(odds, ch.pity_min if forced else 0)
+	if ch.pity > 0:
+		pity[ch.id] = 0 if it.r >= ch.pity_min else cnt
+	add_item(it)
 	return {"item": it, "forced": forced and it.r == ch.pity_min}
 
 
@@ -266,25 +301,53 @@ func reset_points(id := "") -> bool:
 	return true
 
 
-func unlock_hero(id: String) -> bool:
-	var cost: int = Data.HEROES[id].cost
-	if heroes.has(id) or gold < cost:
+func rank_of(c: String) -> int:
+	return int(ranks.get(c, 1))
+
+
+func ascend_cost() -> int:
+	return Data.ASCEND_COST if hero == Data.NOVICE else Data.CHANGE_COST
+
+
+func ascend(id: String) -> bool:
+	var cost := ascend_cost()
+	if id == hero or not Data.CLASS_ORDER.has(id) or gold < cost:
 		return false
 	gold -= cost
-	heroes.append(id)
 	hero = id
+	if not ranks.has(id):
+		ranks[id] = 1
 	save_game()
 	return true
 
 
-## Estadisticas del heroe: base + bono del personaje + puntos + equipo.
-func hero_stats(id := "") -> Dictionary:
+func rank_cost() -> int:
+	return Data.RANK_COST * rank_of(hero)
+
+
+func rank_up() -> bool:
+	var cost := rank_cost()
+	if hero == Data.NOVICE or rank_of(hero) >= Data.MAX_RANK or gold < cost:
+		return false
+	gold -= cost
+	ranks[hero] = rank_of(hero) + 1
+	save_game()
+	return true
+
+
+## Estadisticas del heroe: base + rama y rango + puntos + equipo.
+## Con otra rama o rango se calcula como quedaria (para comparar).
+func hero_stats(id := "", rank := 0) -> Dictionary:
 	if id == "":
 		id = hero
-	var st := {"atk": 10.0, "hp": 100.0, "def": 0.0, "crit": 0.05, "spd": 0.0, "cdr": 0.0, "atkp": 0.0}
-	var hb: Dictionary = Data.HEROES[id].bonus
-	for k in hb.keys():
-		st[k] += hb[k]
+	if rank <= 0:
+		rank = rank_of(id)
+	var st: Dictionary = Data.BASE_STATS.duplicate()
+	var h: Dictionary = Data.HEROES[id]
+	for k in h.bonus.keys():
+		st[k] += h.bonus[k]
+	for k in h.growth.keys():
+		st[k] += h.growth[k] * (rank - 1)
 	var e := hdata(id)
 	for k in Data.POINT_ORDER:
 		st[k] += Data.POINT_STATS[k].per * e.pts[k]
