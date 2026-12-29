@@ -13,6 +13,7 @@ var best_wave := 0
 var games := 0
 var hero := "novato"         # rama actual del heroe (ver Data.HEROES)
 var ranks := {}              # rama -> rango (1..Data.MAX_RANK)
+var trial := ""              # prueba de ascenso en curso (no se guarda)
 var progress := {}           # {lvl, xp, free, pts{stat: puntos}} del heroe
 # precios de los heroes de la version anterior, para devolver el oro
 const OLD_HERO_COSTS := {"barbarian": 500, "rogue": 800, "mage": 1100, "ranger": 1400}
@@ -309,16 +310,36 @@ func ascend_cost() -> int:
 	return Data.ASCEND_COST if hero == Data.NOVICE else Data.CHANGE_COST
 
 
+## Cambia a una rama que ya se gano.
 func ascend(id: String) -> bool:
 	var cost := ascend_cost()
-	if id == hero or not Data.CLASS_ORDER.has(id) or gold < cost:
+	if id == hero or not ranks.has(id) or gold < cost:
 		return false
 	gold -= cost
 	hero = id
-	if not ranks.has(id):
-		ranks[id] = 1
 	save_game()
 	return true
+
+
+## Puede entrar a la prueba de una rama nueva: nivel, puntos especificos y oro.
+func can_trial(id: String) -> bool:
+	if ranks.has(id) or not Data.TRIALS.has(id):
+		return false
+	if hdata().lvl < Data.TRIAL_LEVEL or gold < ascend_cost():
+		return false
+	var req: Dictionary = Data.TRIALS[id].req
+	for k in req.keys():
+		if hdata().pts[k] < req[k]:
+			return false
+	return true
+
+
+## Guardian vencido: se paga el oro y se gana la rama.
+func complete_trial(id: String) -> void:
+	gold = maxi(0, gold - ascend_cost())
+	hero = id
+	ranks[id] = 1
+	save_game()
 
 
 func rank_cost() -> int:

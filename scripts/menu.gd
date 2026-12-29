@@ -468,31 +468,64 @@ func _popup_ascension(selected: String) -> void:
 	branches.add_theme_constant_override("v_separation", 6)
 	c.add_child(branches)
 	for id in Data.CLASS_ORDER:
-		var b := UI.button(Data.HEROES[id].name, "orange" if id == selected else "gray", 19, Vector2(128, 52))
+		var b := UI.button(Data.HEROES[id].name, "orange" if id == selected else "gray", 18, Vector2(128, 46))
 		var cid: String = id
 		b.pressed.connect(func(): _popup_ascension(cid))
 		branches.add_child(b)
 	var sh: Dictionary = Data.HEROES[selected]
-	var ic := UI.icon("h_" + selected, 96)
-	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	c.add_child(ic)
-	var desc := UI.label(sh.desc, 17, sh.color.lightened(0.4), 4)
-	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	c.add_child(desc)
+	var ab: Dictionary = Data.ABILITIES[selected]
+	var head := UI.hbox(10)
+	head.add_child(UI.icon("h_" + selected, 80))
+	var info := UI.vbox(0)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for line in [[sh.desc, 15, sh.color.lightened(0.45)], ["Habilidad: " + ab.name, 18, Color("#ffe27a")], [ab.desc, 14, Color("#e8dcff")]]:
+		var l := UI.label(line[0], line[1], line[2], 4)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
+		l.custom_minimum_size = Vector2(320, 0)
+		info.add_child(l)
+	head.add_child(info)
+	c.add_child(head)
 	c.add_child(_stat_table(Save.hero_stats(), Save.hero_stats(selected)))
 	var current := selected == Save.hero
-	var go := UI.button("TU RAMA ACTUAL" if current else "ASCENDER  %s" % UI.fmt_num(Save.ascend_cost()), "green", 26, Vector2(0, 68))
-	if not current:
+	var owned := Save.ranks.has(selected)
+	var go: Button
+	if current:
+		go = UI.button("TU RAMA ACTUAL", "green", 24, Vector2(0, 64))
+		go.disabled = true
+	elif owned:
+		go = UI.button("CAMBIAR  %s" % UI.fmt_num(Save.ascend_cost()), "green", 24, Vector2(0, 64))
 		go.icon = UI.tex("coin")
-	go.disabled = current or Save.gold < Save.ascend_cost()
-	go.pressed.connect(func():
-		if Save.ascend(selected):
-			_close_overlay()
-			_celebrate())
+		go.disabled = Save.gold < Save.ascend_cost()
+		go.pressed.connect(func():
+			if Save.ascend(selected):
+				_close_overlay()
+				_celebrate())
+	else:
+		var tr: Dictionary = Data.TRIALS[selected]
+		c.add_child(_req_line("Nivel de cuenta %d" % Data.TRIAL_LEVEL, Save.hdata().lvl, Data.TRIAL_LEVEL))
+		for k in tr.req.keys():
+			c.add_child(_req_line("Puntos en %s" % Data.POINT_STATS[k].name, Save.hdata().pts[k], tr.req[k]))
+		c.add_child(_req_line("Oro (se cobra si ganas)", Save.gold, Save.ascend_cost()))
+		go = UI.button("DESAFIAR AL GUARDIÁN", "orange", 24, Vector2(0, 64))
+		go.disabled = not Save.can_trial(selected)
+		go.pressed.connect(func():
+			if Save.can_trial(selected):
+				Save.trial = selected
+				get_tree().change_scene_to_file("res://scenes/game.tscn"))
 	c.add_child(go)
-	var close := UI.button("CERRAR", "gray", 20, Vector2(0, 54))
+	var close := UI.button("CERRAR", "gray", 20, Vector2(0, 50))
 	close.pressed.connect(_close_overlay)
 	c.add_child(close)
+
+
+func _req_line(text: String, have: int, need: int) -> Control:
+	var ok := have >= need
+	var r := UI.hbox(8)
+	var l := UI.label(("✔ " if ok else "✖ ") + text, 17, Color("#8dff8d") if ok else Color("#ff9a9a"), 4)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.add_child(l)
+	r.add_child(UI.label("%s / %s" % [UI.fmt_num(mini(have, need)), UI.fmt_num(need)], 17, Color.WHITE, 4))
+	return r
 
 
 func _popup_rank_up() -> void:

@@ -124,6 +124,27 @@ const HEROES := {
 }
 const CLASS_ORDER := ["knight", "barbarian", "rogue", "mage", "ranger"]
 
+# Habilidad unica de cada rama (boton en la partida). El dano crece con el rango.
+const ABILITIES := {
+	"knight": {"name": "Bastión", "icon": "s_shield", "cd": 14.0, "desc": "Invulnerable 3,5 s y onda que aturde y empuja."},
+	"barbarian": {"name": "Furia", "icon": "s_fury", "cd": 20.0, "desc": "7 s con más daño, velocidad y robo de vida."},
+	"rogue": {"name": "Sombras", "icon": "s_kunai", "cd": 12.0, "desc": "Salta entre enemigos con una cadena de golpes."},
+	"mage": {"name": "Cataclismo", "icon": "s_meteor", "cd": 15.0, "desc": "Nova de hielo y lluvia de meteoros arcanos."},
+	"ranger": {"name": "Andanada", "icon": "s_arrows", "cd": 11.0, "desc": "Flechas en todas direcciones que atraviesan."},
+}
+
+# Prueba de ascenso: la primera vez que eliges una rama hay que tener nivel, puntos y vencer a su guardian.
+const TRIAL_LEVEL := 8
+const TRIALS := {
+	"knight": {"boss": 0, "name": "Guardián del Acero", "req": {"hp": 3, "def": 2}},
+	"barbarian": {"boss": 2, "name": "Guardián de la Furia", "req": {"hp": 3, "atk": 2}},
+	"rogue": {"boss": 2, "name": "Guardián de las Sombras", "req": {"spd": 3, "crit": 2}},
+	"mage": {"boss": 1, "name": "Guardián Arcano", "req": {"atk": 3, "cdr": 2}},
+	"ranger": {"boss": 1, "name": "Guardián del Viento", "req": {"crit": 3, "atk": 2}},
+}
+const TRIAL_BOSS_HP := 2400.0
+const TRIAL_BOSS_DMG := 24.0
+
 
 ## Definicion del modelo 3D del heroe para Models.character().
 static func hero_model(id: String) -> Dictionary:

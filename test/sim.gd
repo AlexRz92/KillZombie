@@ -43,6 +43,16 @@ func _ready() -> void:
 			i += 1
 			if i > 500:
 				break
+	var tc := OS.get_environment("SIM_TRIAL")
+	if tc != "":
+		# jugador que apenas cumple los requisitos de la prueba
+		Save.hero = "novato"
+		Save.ranks = {}
+		Save.trial = tc
+		var pe := Save.hdata()
+		pe.lvl = Data.TRIAL_LEVEL
+		for k in Data.POINT_ORDER:
+			pe.pts[k] = Data.TRIALS[tc].req.get(k, 0)
 	super._ready()
 
 
@@ -58,7 +68,7 @@ func _bot_move() -> void:
 		if d < 4.0 + float(z.r):
 			near_cnt += 1
 			centroid += z.pos
-		if z.boss and d < 9.0:
+		if z.boss and d < 9.0 and trial == "":
 			near_cnt += 3
 			centroid += z.pos * 3.0
 		if d < nd:
@@ -129,6 +139,11 @@ func _boss_dead(z: Dictionary) -> void:
 
 
 func _finish() -> void:
+	if trial != "":
+		print("TRIAL %s win=%s time=%.0f hp=%d%% boss=%d%%" % [trial, str(Save.last_run.get("win", false)), time, int(hp / max_hp * 100.0),
+			int(boss.hp / boss.maxhp * 100.0) if boss != null else 0])
+		get_tree().quit()
+		return
 	print("RESULT hero=%s gear=%s lvl=%s win=%s wave=%d time=%.0f kills=%d level=%d gold=%d runxp=%d skills=%s" % [
 		hero_id, OS.get_environment("SIM_GEAR"), OS.get_environment("SIM_LVL"), str(Save.last_run.get("win", false)), Save.last_run.get("wave", wave),
 		time, kills, level, Save.last_run.get("gold", 0), Save.last_run.get("xp", 0), _skills_str()])

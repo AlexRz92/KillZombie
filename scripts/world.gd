@@ -40,8 +40,8 @@ func _setup_env() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("#9fc6e8")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#b8c8ff")
-	env.ambient_light_energy = 0.45
+	env.ambient_light_color = Color("#9fb4ff")
+	env.ambient_light_energy = 0.4
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.0
 	env.glow_enabled = true
@@ -58,14 +58,15 @@ func _setup_env() -> void:
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-58, 38, 0)
-	sun.light_color = Color("#fff0d8")
-	sun.light_energy = 1.15
+	sun.rotation_degrees = Vector3(-48, 42, 0)
+	sun.light_color = Color("#ffe6bc")
+	sun.light_energy = 1.3
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.04
-	sun.shadow_blur = 1.2
-	sun.directional_shadow_max_distance = 45.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.shadow_blur = 1.4
+	sun.shadow_opacity = 0.85
+	sun.directional_shadow_max_distance = 40.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 
 

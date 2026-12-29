@@ -6,6 +6,7 @@ const Data = preload("res://scripts/data.gd")
 const UI = preload("res://scripts/ui.gd")
 const WorldScript = preload("res://scripts/world.gd")
 const FxScript = preload("res://scripts/fx.gd")
+const Abilities = preload("res://scripts/abilities.gd")
 
 const MAX_GEMS := 160
 const CELL := 2.0
@@ -114,6 +115,13 @@ var joy_vec := Vector2.ZERO
 
 var _mesh_cache := {}
 
+var ability := Abilities.new()
+var trial := ""               # rama que se intenta ganar ("" = partida normal)
+var trial_spawned := false
+var dust_t := 0.0
+var motes: CPUParticles3D
+var hurt_vig: ColorRect
+
 
 # ================================================================== INICIO
 
@@ -133,7 +141,9 @@ func _ready() -> void:
 	cam.look_at(Vector3(pos.x, 0.8, pos.y))
 
 	hero_id = Save.hero
-	diff = Data.DIFFICULTY[Save.difficulty]
+	trial = Save.trial
+	Save.trial = ""
+	diff = Data.DIFFICULTY[0 if trial != "" else Save.difficulty]
 	hdef = Data.HEROES[hero_id]
 	style = hdef.style
 	var st := Save.hero_stats()
@@ -148,7 +158,11 @@ func _ready() -> void:
 		timers[k] = 0.5
 	_make_hero()
 	Models.apply_gear_fx(hero, Save.weapon_item(), Save.body_tier(), Save.body_rarity())
+	if trial != "":
+		skills = {"slash": 3}
 	_build_hud()
+	ability.setup(self)
+	_build_atmosphere()
 	_refresh_skills()
 	world.update(pos)
 	# precarga de enemigos para evitar tirones
@@ -157,7 +171,7 @@ func _ready() -> void:
 			if i < 4:
 				_release(_new_enemy_model(m), m)
 	Sfx.start_music()
-	_banner("¡SOBREVIVE!", Color("#ffcf3a"))
+	_banner("PRUEBA DE ASCENSO" if trial != "" else "¡SOBREVIVE!", Color("#ffcf3a"))
 
 
 func _make_hero() -> void:
@@ -220,8 +234,20 @@ func _notification(what: int) -> void:
 
 # ================================================================== ENTRADA
 
+func _input(event: InputEvent) -> void:
+	# cualquier dedo puede usar la habilidad mientras otro mueve el joystick
+	if state == "play" and event is InputEventScreenTouch and event.pressed and ability.hit_test(event.position):
+		ability.use()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if state != "play":
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and ability.hit_test(event.position):
+		ability.use()
+		return
+	if event is InputEventKey and event.pressed and event.keycode == KEY_SPACE:
+		ability.use()
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
@@ -260,6 +286,8 @@ func _process(delta: float) -> void:
 		_update_tornados(delta)
 		_update_pools(delta)
 		_update_dragon(delta)
+		ability.update(delta)
+		_update_atmosphere(delta)
 		enemies = enemies.filter(func(z): return not z.dead)
 		_check_level()
 		_update_hud()
@@ -280,7 +308,7 @@ func _update_player(delta: float) -> void:
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.y += 1
 	v = v.normalized() if v != Vector2.ZERO else joy_vec
 	moving = v.length() > 0.1
-	pos += v * speed * delta
+	pos += v * speed * (1.3 if ability.buff_t > 0.0 else 1.0) * delta
 	pos = world.push_out(pos, 0.6)
 	aim_lock = maxf(0.0, aim_lock - delta)
 	if moving and aim_lock <= 0.0:
@@ -320,6 +348,10 @@ func _spawn_point(extra := 3.0) -> Vector2:
 
 
 func _update_waves(delta: float) -> void:
+	if trial != "":
+		if not trial_spawned and time > 2.0:
+			_spawn_trial_boss()
+		return
 	if wave_state == "break":
 		break_t -= delta
 		if break_t <= 0.0:
@@ -462,6 +494,36 @@ func _spawn_boss(bi: int) -> void:
 	_banner("¡JEFE: %s!" % b.name.to_upper(), Color("#ff4a5a"))
 
 
+func _spawn_trial_boss() -> void:
+	trial_spawned = true
+	wave = 1
+	var t: Dictionary = Data.TRIALS[trial]
+	_spawn_boss(t.boss)
+	boss.name = t.name
+	# con equipo muy fuerte el guardian aguanta mas, para que siga siendo un combate
+	boss.maxhp = maxf(Data.TRIAL_BOSS_HP, base_atk * 45.0)
+	boss.hp = boss.maxhp
+	boss.dmg = Data.TRIAL_BOSS_DMG
+	boss_name.text = t.name
+
+
+## El guardian se enfurece a media vida: ataca mas seguido y avanza mas rapido.
+func _check_enrage(z: Dictionary, delta: float) -> void:
+	if trial == "" or z.hp > z.maxhp * 0.5:
+		return
+	if not z.has("enraged"):
+		z["enraged"] = true
+		z.speed *= 1.25
+		_banner("¡EL GUARDIÁN SE ENFURECE!", Color("#ff4a3a"))
+		Sfx.play("roar")
+		shake = 1.6
+		fx.ring(z.pos, 5.0, Color(1.0, 0.2, 0.1), 0.6)
+	z.atk -= delta * 0.6
+	z.atk2 -= delta * 0.6
+	if randf() < delta * 14.0:
+		fx.burst(Vector3(z.pos.x, 1.5, z.pos.y), Color(1.0, 0.25, 0.08), 3, 1.5, 0.6, 0.6, -3.0, "fx_spark", true)
+
+
 func _place_enemy(z: Dictionary) -> void:
 	var c: Dictionary = z.c
 	c.root.position = Vector3(z.pos.x, 0, z.pos.y)
@@ -499,6 +561,7 @@ func _update_enemies(delta: float) -> void:
 		var sp: float = z.speed * (0.35 if z.slow > 0.0 else 1.0)
 		var vel := dir * sp
 		if z.boss:
+			_check_enrage(z, delta)
 			vel = _boss_ai(z, dir, dist, delta)
 		elif z.kind == "spitter":
 			z.atk -= delta
@@ -686,7 +749,7 @@ func _cd(base: float) -> float:
 
 
 func _dmg(base: float) -> float:
-	return base * base_atk / 10.0 * dmg_mult
+	return base * base_atk / 10.0 * dmg_mult * (1.6 if ability.buff_t > 0.0 else 1.0)
 
 
 func _nearest(p: Vector2, max_d: float, exclude := {}) -> Variant:
@@ -729,7 +792,7 @@ func _update_skills(delta: float) -> void:
 			"quake": ok = _do_quake(lv)
 			"arrows": ok = _do_arrows(lv)
 			"dragon": ok = _do_dragon(lv)
-		timers[id] = _cd(_base_cd(id, lv)) if ok else 0.1
+		timers[id] = _cd(_base_cd(id, lv)) * (0.65 if id == "slash" and ability.buff_t > 0.0 else 1.0) if ok else 0.1
 
 
 func _base_cd(id: String, lv: int) -> float:
@@ -1239,6 +1302,8 @@ func _hit(z: Dictionary, dmg: float, knock: Vector2, can_crit := true) -> void:
 	if is_crit:
 		dmg *= 2.0
 	z.hp -= dmg
+	if ability.buff_t > 0.0:
+		hp = minf(max_hp, hp + minf(dmg * 0.03, max_hp * 0.01))
 	z.kb += knock * (0.12 if z.boss else 1.0)
 	if z.flash <= 0.0:
 		Models.set_overlay(z.c.meshes, Models.boss_flash_mat if z.boss else Models.flash_mat)
@@ -1375,6 +1440,10 @@ func _pickup(k: String, p: Vector2, val: int) -> void:
 func _boss_dead(z: Dictionary) -> void:
 	boss = null
 	boss_panel.visible = false
+	if trial != "":
+		fx.explosion(z.pos, 5.0)
+		_end(true)
+		return
 	shake = 2.0
 	Sfx.play("boom")
 	fx.explosion(z.pos, 4.0)
@@ -1408,7 +1477,7 @@ func _update_shots(delta: float) -> void:
 			if s.k == "kunai":
 				s.node.basis = Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, PI / 2.0)
 			elif s.k == "arrow":
-				s.node.basis = Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, PI / 2.0)
+				s.node.basis = Basis(Vector3.UP, a).scaled(Vector3.ONE * 1.5)
 			for z in enemies:
 				if z.dead or s.hit.has(z.id):
 					continue
@@ -1634,7 +1703,76 @@ func _pick(id: String) -> void:
 	_check_level()
 
 
+func _end_trial(win: bool) -> void:
+	state = "end"
+	Engine.time_scale = 1.0
+	joy_on = false
+	if win:
+		Save.complete_trial(trial)
+	if sim_mode:
+		Save.last_run = {"win": win, "wave": 0, "gold": 0, "xp": 0}
+		return
+	htree.active = false
+	hero.anim.play(("Cheering" if hero.anim.has_animation("Cheering") else "Idle_A") if win else "Death_A", 0.2)
+	Sfx.play("levelup" if win else "gameover")
+	var v := _open_overlay(Color(0.02, 0.1, 0.08, 0.7) if win else Color(0.2, 0.02, 0.05, 0.7))
+	var h: Dictionary = Data.HEROES[trial]
+	var t := UI.label("¡AHORA ERES %s!" % h.name.to_upper() if win else "EL GUARDIÁN TE VENCIÓ", 38, Color("#ffcf3a") if win else Color("#ff6a6a"), 10)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	UI.pop.call_deferred(t)
+	var ab: Dictionary = Data.ABILITIES[trial]
+	var l := UI.label("Habilidad nueva: %s\n%s" % [ab.name, ab.desc] if win else "No perdiste oro. Mejora tu equipo o puntos\ny vuelve a intentarlo.", 20, Color.WHITE, 6)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	v.add_child(l)
+	var b := UI.button("CONTINUAR", "orange", 32, Vector2(0, 80))
+	b.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/menu.tscn"))
+	v.add_child(b)
+
+
+# ================================================================== AMBIENTE
+
+func _build_atmosphere() -> void:
+	# sombra de contacto del heroe
+	var sh := fx.flat("fx_shadow", Vector3.ZERO, 1.9, Color(0, 0, 0, 0.55), false)
+	sh.reparent(hero.root, false)
+	sh.position = Vector3(0, 0.025, 0)
+	# motas de luz flotando alrededor
+	motes = fx.emitter(Color(1.0, 0.85, 0.45), 22, 4.0, 0.055, 0.35)
+	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	motes.emission_box_extents = Vector3(11, 2.0, 13)
+	motes.local_coords = false
+	fx.add_child(motes)
+	# borde rojo al recibir dano o con poca vida
+	hurt_vig = ColorRect.new()
+	hurt_vig.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hurt_vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var code := Shader.new()
+	code.code = "shader_type canvas_item;\nuniform float amount = 0.0;\nvoid fragment() {\n\tfloat v = smoothstep(0.25, 0.75, length((UV - 0.5) * vec2(1.0, 0.8)));\n\tCOLOR = vec4(0.75, 0.02, 0.02, v * amount);\n}\n"
+	var m := ShaderMaterial.new()
+	m.shader = code
+	hurt_vig.material = m
+	hud.add_child(hurt_vig)
+	hud.move_child(hurt_vig, 1)
+
+
+func _update_atmosphere(delta: float) -> void:
+	motes.position = Vector3(pos.x, 1.8, pos.y)
+	dust_t -= delta
+	if moving and dust_t <= 0.0:
+		dust_t = 0.16
+		fx.burst(Vector3(pos.x - sin(facing) * 0.5, 0.15, pos.y - cos(facing) * 0.5), Color(0.72, 0.62, 0.45, 0.55), 3, 0.9, 0.45, 0.5, -0.5)
+	var amount := clampf(hurt_cd / 0.55, 0.0, 1.0) * 0.6 if hurt_cd <= 0.55 else 0.0
+	if hp < max_hp * 0.3:
+		amount = maxf(amount, 0.35 + 0.2 * sin(time * 6.0))
+	(hurt_vig.material as ShaderMaterial).set_shader_parameter("amount", amount)
+
+
 func _end(win: bool) -> void:
+	if trial != "":
+		_end_trial(win)
+		return
 	state = "end"
 	Engine.time_scale = 1.0
 	joy_on = false
@@ -1886,7 +2024,10 @@ func _update_hud() -> void:
 	hp_bar.max_value = max_hp
 	hp_bar.value = hp
 	hp_label.text = "%d / %d" % [int(ceil(hp)), int(max_hp)]
-	if wave > 0:
+	if trial != "":
+		lbl_wave.text = "PRUEBA"
+		wave_bar.value = 0.0
+	elif wave > 0:
 		lbl_wave.text = "OLEADA %d/%d" % [wave, Data.FINAL_WAVE] if wave_state == "active" else "¡SUPERADA!"
 		var rem := float(wave_alive + wave_left) / maxf(1.0, float(wave_total))
 		wave_bar.max_value = 1.0

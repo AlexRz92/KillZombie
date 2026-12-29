@@ -85,6 +85,9 @@ func _menu_phase() -> void:
 	m._popup_ascension("mage")
 	await frames(30)
 	await shot("02b_ascenso")
+	m._popup_ascension("ranger")
+	await frames(20)
+	await shot("02c_prueba_requisitos")
 	m._close_overlay()
 	m.sel_item = 0
 	m._goto("gear")
@@ -192,6 +195,19 @@ func _game_phase() -> void:
 	g._end(true)
 	await frames(15)
 	await shot("32_resultados")
+	# habilidad de la rama
+	var a: Node = await load_scene("res://test/shot_game.tscn")
+	await frames(60)
+	a.ability.cd_left = 0.0
+	await frames(2)
+	await shot("33_habilidad_lista")
+	a.ability.use()
+	await frames(14)
+	await shot("34_habilidad")
+	Save.trial = Save.hero if Save.hero != "novato" else "knight"
+	var tr: Node = await load_scene("res://scenes/game.tscn")
+	await frames(130)
+	await shot("35_prueba")
 
 
 func _slash_phase() -> void:
