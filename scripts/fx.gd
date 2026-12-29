@@ -135,6 +135,25 @@ void fragment() {
 }
 """
 
+# columnas, haces y medias lunas: mezcla normal para que el color no se queme sobre el pasto claro
+const SH_COLUMN := """
+shader_type spatial;
+render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec4 color : source_color = vec4(1.0);
+uniform float fade = 1.0;
+uniform float alpha = 0.8;
+uniform float flow = 3.0;
+uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
+void fragment() {
+	float facing = abs(dot(NORMAL, VIEW));
+	float n = texture(noise, vec2(UV.x * 4.0, UV.y * 1.3 - TIME * flow)).r;
+	float streak = smoothstep(0.35, 0.75, n);
+	float core = smoothstep(0.7, 1.0, facing);
+	ALBEDO = mix(color.rgb, vec3(1.0), core * 0.55 + streak * 0.2) * 1.15;
+	ALPHA = clamp((0.15 + 0.55 * streak + 0.4 * core) * alpha * fade, 0.0, 1.0);
+}
+"""
+
 const SH_SPARK := """
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
@@ -278,6 +297,7 @@ func _ready() -> void:
 	_shaders["fire"] = _mk(SH_FIRE)
 	_shaders["ribbon"] = _mk(SH_RIBBON)
 	_shaders["spark"] = _mk(SH_SPARK)
+	_shaders["column"] = _mk(SH_COLUMN)
 	_shaders["ice"] = _mk(SH_ICE.replace("cull_back,", "cull_back, blend_mix,"))
 	_shaders["tornado"] = _mk(SH_TORNADO)
 	_shaders["pool"] = _mk(SH_POOL)
@@ -618,7 +638,19 @@ func bolt(a: Vector3, b: Vector3) -> void:
 			var e: Vector3 = s + Vector3(randf_range(-2, 2), randf_range(-1.0, 0.2), randf_range(-2, 2))
 			p = _jagged(s, e, 5, 0.35)
 		_build_ribbon_even(im, p, 0.32 if main else 0.16, _cam_pos())
-		add(mi, 0.28 if main else 0.18, "fade_shader")
+		add(mi, 0.32 if main else 0.2, "fade_shader")
+		if main:
+			# halo azul de mezcla normal: hace que el rayo se lea sobre el suelo claro
+			var halo := MeshInstance3D.new()
+			var him := ImmediateMesh.new()
+			halo.mesh = him
+			var hm := smat("column", {"color": Color(0.12, 0.3, 1.0), "alpha": 0.85, "flow": 6.0})
+			hm.render_priority = -1
+			halo.material_override = hm
+			halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(halo)
+			_build_ribbon_even(him, pts, 0.55, _cam_pos())
+			add(halo, 0.32, "fade_shader")
 	spark(b, 3.0, Color(0.6, 0.85, 1.0), 0.22, 3.0)
 	burst(b, Color(0.7, 0.9, 1.0), 8, 6.0, 0.2, 0.3, -4.0, "fx_spark", true)
 	var sc := flat("fx_shadow", Vector3(b.x, 0.03, b.z), 1.6, Color(0.05, 0.05, 0.12, 0.5), false)
@@ -646,11 +678,100 @@ func _build_ribbon_even(mesh: ImmediateMesh, pts: Array, width: float, cam: Vect
 		var q: Vector3 = pts[mini(i + 1, n - 1)]
 		var dir: Vector3 = (q - p) if i < n - 1 else (p - pts[i - 1])
 		var side := dir.cross(cam - p).normalized()
+		mesh.surface_set_normal(Vector3.UP)
 		mesh.surface_set_uv(Vector2(0.15, 0))
 		mesh.surface_add_vertex(p - side * width)
 		mesh.surface_set_uv(Vector2(0.15, 1))
 		mesh.surface_add_vertex(p + side * width)
 	mesh.surface_end()
+
+
+# ------------------------------------------------------------------ COLUMNAS, HACES Y MEDIAS LUNAS
+
+## Columna de luz o fuego que cae sobre un punto.
+func pillar(pos: Vector2, r: float, color: Color, height := 10.0, dur := 0.5) -> void:
+	for k in range(2):
+		var cm := CylinderMesh.new()
+		cm.top_radius = r * (0.55 if k == 0 else 0.18)
+		cm.bottom_radius = r * (0.85 if k == 0 else 0.3)
+		cm.height = height
+		cm.radial_segments = 20
+		cm.rings = 2
+		cm.cap_top = false
+		cm.cap_bottom = false
+		var mi := MeshInstance3D.new()
+		mi.mesh = cm
+		mi.material_override = smat("column", {"color": color.lightened(0.45 * k), "alpha": 0.55 + 0.3 * k, "flow": 3.0 + 2.0 * k})
+		mi.position = Vector3(pos.x, height / 2.0, pos.y)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		add(mi, dur, "fade_shader")
+
+
+## Haz horizontal entre dos puntos (nucleo claro y halo de color).
+func beam(a: Vector3, b: Vector3, r: float, color: Color, dur := 0.5) -> void:
+	var dir := b - a
+	for k in range(2):
+		var cm := CylinderMesh.new()
+		cm.top_radius = r * [0.75, 0.3][k]
+		cm.bottom_radius = cm.top_radius * 0.5
+		cm.height = dir.length()
+		cm.radial_segments = 16
+		cm.rings = 2
+		cm.cap_top = false
+		cm.cap_bottom = false
+		var mi := MeshInstance3D.new()
+		mi.mesh = cm
+		mi.material_override = smat("column", {"color": color.lightened(0.5 * k), "alpha": 0.6 + 0.35 * k, "flow": 5.0})
+		mi.position = (a + b) / 2.0
+		mi.quaternion = Quaternion(Vector3.UP, dir.normalized())
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		add(mi, dur, "fade_shader")
+
+
+## Explosion compacta: bola pequena, humo de color (sin sumar luz), chispas y marca en el suelo.
+## Permite lanzar muchas a la vez sin tapar la pantalla.
+func blast(pos: Vector2, r: float, hot: Color, mid: Color) -> void:
+	var p3 := Vector3(pos.x, 0.5, pos.y)
+	var ball := MeshInstance3D.new()
+	ball.mesh = _sphere
+	ball.material_override = smat("column", {"color": mid, "alpha": 0.95, "flow": 4.0})
+	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ball.position = p3
+	add_child(ball)
+	add(ball, 0.3, "fireball_grow", {"r": r * 0.3})
+	ring(pos, r, mid, 0.35, 0.07, 0.12)
+	burst(p3, Color(mid, 0.9), 9, r * 1.8, r * 0.6, 0.45, 2.0)
+	burst(p3 + Vector3(0, 0.5, 0), Color(0.16, 0.13, 0.13, 0.65), 5, r * 0.9, r * 0.65, 0.9, 1.6)
+	burst(p3, hot, 8, r * 4.0, 0.16, 0.45, -12.0, "fx_spark", true)
+	scorch(pos, r * 0.7)
+
+
+## Media luna de energia que mira hacia +Z (el llamador la anade, mueve y libera).
+func crescent(radius: float, color: Color) -> Node3D:
+	var im := ImmediateMesh.new()
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	var n := 18
+	for i in range(n + 1):
+		var u := float(i) / n
+		var a := lerpf(-1.25, 1.25, u)
+		var thick := radius * 0.42 * sin(u * PI)
+		var out := Vector3(sin(a), 0, cos(a))
+		im.surface_set_normal(Vector3.UP)
+		im.surface_set_uv(Vector2(u, 0))
+		im.surface_add_vertex(out * radius - Vector3(0, 0, radius * 0.6))
+		im.surface_set_normal(Vector3.UP)
+		im.surface_set_uv(Vector2(u, 1))
+		im.surface_add_vertex(out * (radius - thick - 0.05) - Vector3(0, 0, radius * 0.6))
+	im.surface_end()
+	var root := Node3D.new()
+	var mi := MeshInstance3D.new()
+	mi.mesh = im
+	mi.material_override = smat("column", {"color": color, "alpha": 0.95, "flow": 4.0})
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	return root
 
 
 # ------------------------------------------------------------------ PARTICULAS

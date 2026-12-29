@@ -17,6 +17,8 @@ func _ready() -> void:
 	var h := OS.get_environment("SIM_HERO")
 	if h != "" and Data.HEROES.has(h):
 		Save.hero = h
+		if h != "novato":
+			Save.ranks = {h: maxi(1, int(OS.get_environment("SIM_RANK")))}
 	if OS.get_environment("SIM_DIFF") != "":
 		Save.difficulty = int(OS.get_environment("SIM_DIFF"))
 	var g := int(OS.get_environment("SIM_GEAR"))
@@ -50,9 +52,14 @@ func _ready() -> void:
 		Save.ranks = {}
 		Save.trial = tc
 		var pe := Save.hdata()
-		pe.lvl = Data.TRIAL_LEVEL
+		var target := maxi(1, int(OS.get_environment("SIM_RANK")))
+		if target > 1:
+			Save.hero = tc
+			Save.ranks = {tc: target - 1}
+		var info := Data.trial_info(tc, target)
+		pe.lvl = info.level
 		for k in Data.POINT_ORDER:
-			pe.pts[k] = Data.TRIALS[tc].req.get(k, 0)
+			pe.pts[k] = info.req.get(k, 0)
 	super._ready()
 
 

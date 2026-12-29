@@ -89,7 +89,6 @@ const NOVICE := "novato"
 const ASCEND_COST := 500     # primer ascenso
 const CHANGE_COST := 1000    # cambiar de rama (cada rama conserva su rango)
 const MAX_RANK := 5
-const RANK_COST := 400       # se multiplica por el rango actual
 
 const HEROES := {
 	"novato": {"name": "Aventurero", "model": "Knight", "color": Color("#9aa6b8"),
@@ -114,8 +113,8 @@ const HEROES := {
 	"mage": {"name": "Mago", "model": "Mage", "color": Color("#b05ae0"),
 		"weapon_r": "items/staff.gltf",
 		"bonus": {"atkp": 0.30, "cdr": 0.10}, "growth": {"atkp": 0.08, "cdr": 0.02},
-		"desc": "Orbes mágicos a distancia. Gran daño.",
-		"style": {"type": "ranged", "proj": "orb", "range": 11.0, "cd": 0.7, "speed": 13.0, "pierce": 1, "mult": 1.15, "anim": "Ranged_Magic_Shoot", "fx": Color(0.8, 0.5, 1.0)}},
+		"desc": "Rayos y elementos a distancia. Gran daño.",
+		"style": {"type": "ranged", "proj": "bolt", "range": 11.0, "cd": 0.75, "speed": 13.0, "pierce": 1, "mult": 1.15, "anim": "Ranged_Magic_Shoot", "fx": Color(0.8, 0.5, 1.0)}},
 	"ranger": {"name": "Arquero", "model": "Ranger", "color": Color("#e0c03a"),
 		"weapon_l": "items/bow_withString.gltf",
 		"bonus": {"crit": 0.18, "atk": 2.0, "spd": 0.05}, "growth": {"crit": 0.03, "atk": 2.0},
@@ -144,6 +143,78 @@ const TRIALS := {
 }
 const TRIAL_BOSS_HP := 2400.0
 const TRIAL_BOSS_DMG := 24.0
+
+
+# Cinco rangos por rama. El rango 1 define el ataque; cada rango siguiente suma un poder nuevo
+# que se lanza solo (se conservan los anteriores). fx = color del arma y de los efectos.
+const RANKS := {
+	"knight": [
+		{"name": "Escudero", "fx": Color(1, 1, 1), "power": "Tajo firme", "desc": "Corte de espada frente a ti."},
+		{"name": "Soldado", "fx": Color(0.75, 0.9, 1.0), "power": "Onda cortante", "desc": "Lanza una media luna de acero que atraviesa la horda."},
+		{"name": "Caballero", "fx": Color(0.55, 0.8, 1.0), "power": "Escudo vengador", "desc": "Tu escudo rebota de enemigo en enemigo."},
+		{"name": "Paladín", "fx": Color(1.0, 0.9, 0.55), "power": "Luz sagrada", "desc": "Columnas de luz queman zombis y te curan."},
+		{"name": "Señor de la Guerra", "fx": Color(1.0, 0.78, 0.25), "power": "Espadas del juicio", "desc": "Espadas gigantes caen del cielo sobre toda la zona."},
+	],
+	"barbarian": [
+		{"name": "Bruto", "fx": Color(1.0, 0.7, 0.4), "power": "Hachazo giratorio", "desc": "Golpe circular con el hacha."},
+		{"name": "Saqueador", "fx": Color(1.0, 0.6, 0.3), "power": "Hacha voladora", "desc": "Arroja un hacha enorme que va y vuelve."},
+		{"name": "Berserker", "fx": Color(1.0, 0.45, 0.2), "power": "Pisotón sísmico", "desc": "Grietas en todas direcciones que lanzan por los aires."},
+		{"name": "Caudillo", "fx": Color(1.0, 0.35, 0.1), "power": "Géiseres de lava", "desc": "La tierra estalla en lava bajo los zombis."},
+		{"name": "Titán Primordial", "fx": Color(1.0, 0.25, 0.08), "power": "Ira del titán", "desc": "Cataclismo de fuego y roca que arrasa a tu alrededor."},
+	],
+	"rogue": [
+		{"name": "Ratero", "fx": Color(0.75, 1.0, 0.75), "power": "Doble daga", "desc": "Cortes muy rápidos."},
+		{"name": "Acechador", "fx": Color(0.55, 1.0, 0.6), "power": "Abanico de cuchillas", "desc": "Dagas en abanico hacia el enemigo."},
+		{"name": "Asesino", "fx": Color(0.45, 1.0, 0.35), "power": "Bomba tóxica", "desc": "Nube venenosa que frena y consume."},
+		{"name": "Sombra", "fx": Color(0.6, 0.45, 1.0), "power": "Clones de sombra", "desc": "Dobles oscuros saltan a degollar a varios enemigos."},
+		{"name": "Segador Nocturno", "fx": Color(0.85, 0.25, 1.0), "power": "Danza de la muerte", "desc": "Tormenta de cortes sobre todo lo que te rodea."},
+	],
+	"mage": [
+		{"name": "Hechicero I", "fx": Color(0.55, 0.8, 1.0), "power": "Rayo", "desc": "Un solo rayo sobre el enemigo más cercano."},
+		{"name": "Hechicero II", "fx": Color(0.45, 0.7, 1.0), "power": "Cadena y orbe de trueno", "desc": "El rayo salta a 2 más y un orbe eléctrico recorre la horda."},
+		{"name": "Elementalista", "fx": Color(1.0, 0.55, 0.2), "power": "Nova ígnea", "desc": "Explosión de fuego a tu alrededor que deja llamas."},
+		{"name": "Archimago", "fx": Color(0.7, 0.9, 1.0), "power": "Ventisca", "desc": "Lluvia de estacas de hielo que congela."},
+		{"name": "Archimago Supremo", "fx": Color(0.85, 0.65, 1.0), "power": "Tempestad divina", "desc": "Rayos dobles y una tormenta que fulmina a todos."},
+	],
+	"ranger": [
+		{"name": "Cazador", "fx": Color(1.0, 0.95, 0.6), "power": "Flecha", "desc": "Una flecha certera."},
+		{"name": "Arquero", "fx": Color(1.0, 0.85, 0.4), "power": "Multiflecha", "desc": "Ráfaga de flechas en cono."},
+		{"name": "Tirador Élite", "fx": Color(1.0, 0.55, 0.2), "power": "Flecha explosiva", "desc": "Flecha de fuego que revienta al impactar."},
+		{"name": "Señor del Halcón", "fx": Color(0.55, 0.95, 1.0), "power": "Halcón espectral", "desc": "Un halcón de luz se lanza en picada sin parar."},
+		{"name": "Arquero Celestial", "fx": Color(1.0, 0.92, 0.55), "power": "Flecha celestial", "desc": "Rayo de luz que atraviesa todo y lluvia de flechas divinas."},
+	],
+}
+
+# Requisitos para subir a cada rango: nivel, puntos extra sobre los del primer ascenso, oro y fuerza del guardian.
+const RANK_UPS := {
+	2: {"level": 12, "extra": 2, "gold": 1000, "hp": 3.0, "dmg": 1.1},
+	3: {"level": 16, "extra": 4, "gold": 2000, "hp": 6.0, "dmg": 1.25},
+	4: {"level": 21, "extra": 6, "gold": 3500, "hp": 10.0, "dmg": 1.4},
+	5: {"level": 26, "extra": 8, "gold": 5500, "hp": 15.0, "dmg": 1.6},
+}
+const ROMAN := ["", "I", "II", "III", "IV", "V"]
+
+
+static func rank_info(id: String, rank: int) -> Dictionary:
+	if not RANKS.has(id):
+		return {}
+	return RANKS[id][clampi(rank, 1, MAX_RANK) - 1]
+
+
+static func title(id: String, rank: int) -> String:
+	return rank_info(id, rank).get("name", HEROES[id].name)
+
+
+## Todo lo que pide la prueba para llegar a ese rango de la rama.
+static func trial_info(id: String, rank: int) -> Dictionary:
+	var t: Dictionary = TRIALS[id]
+	if rank <= 1:
+		return {"level": TRIAL_LEVEL, "req": t.req, "gold": 0, "boss": t.boss, "name": t.name, "hp": 1.0, "dmg": 1.0}
+	var u: Dictionary = RANK_UPS[rank]
+	var req := {}
+	for k in t.req.keys():
+		req[k] = int(t.req[k]) + int(u.extra)
+	return {"level": u.level, "req": req, "gold": u.gold, "boss": t.boss, "name": "%s %s" % [t.name, ROMAN[rank]], "hp": u.hp, "dmg": u.dmg}
 
 
 ## Definicion del modelo 3D del heroe para Models.character().

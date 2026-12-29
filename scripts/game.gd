@@ -118,6 +118,8 @@ var _mesh_cache := {}
 var ability := Abilities.new()
 var trial := ""               # rama que se intenta ganar ("" = partida normal)
 var trial_spawned := false
+var trial_rank := 1
+var powers := preload("res://scripts/powers.gd").new()
 var dust_t := 0.0
 var motes: CPUParticles3D
 var hurt_vig: ColorRect
@@ -143,9 +145,14 @@ func _ready() -> void:
 	hero_id = Save.hero
 	trial = Save.trial
 	Save.trial = ""
+	if trial != "":
+		trial_rank = maxi(1, Save.trial_rank(trial))
 	diff = Data.DIFFICULTY[0 if trial != "" else Save.difficulty]
 	hdef = Data.HEROES[hero_id]
-	style = hdef.style
+	style = hdef.style.duplicate()
+	if Data.RANKS.has(hero_id):
+		style.fx = Data.rank_info(hero_id, Save.rank_of(hero_id)).fx
+		style.range = float(style.range) * (1.0 + 0.04 * (Save.rank_of(hero_id) - 1))
 	var st := Save.hero_stats()
 	max_hp = st.hp
 	hp = max_hp
@@ -162,6 +169,7 @@ func _ready() -> void:
 		skills = {"slash": 3}
 	_build_hud()
 	ability.setup(self)
+	powers.setup(self)
 	_build_atmosphere()
 	_refresh_skills()
 	world.update(pos)
@@ -171,7 +179,12 @@ func _ready() -> void:
 			if i < 4:
 				_release(_new_enemy_model(m), m)
 	Sfx.start_music()
-	_banner("PRUEBA DE ASCENSO" if trial != "" else "¡SOBREVIVE!", Color("#ffcf3a"))
+	var opening := "¡SOBREVIVE!"
+	if trial != "":
+		opening = "PRUEBA DE ASCENSO"
+	elif Data.RANKS.has(hero_id):
+		opening = Data.title(hero_id, Save.rank_of(hero_id)).to_upper()
+	_banner(opening, Color("#ffcf3a"))
 
 
 func _make_hero() -> void:
@@ -287,6 +300,7 @@ func _process(delta: float) -> void:
 		_update_pools(delta)
 		_update_dragon(delta)
 		ability.update(delta)
+		powers.update(delta)
 		_update_atmosphere(delta)
 		enemies = enemies.filter(func(z): return not z.dead)
 		_check_level()
@@ -497,13 +511,13 @@ func _spawn_boss(bi: int) -> void:
 func _spawn_trial_boss() -> void:
 	trial_spawned = true
 	wave = 1
-	var t: Dictionary = Data.TRIALS[trial]
+	var t := Data.trial_info(trial, trial_rank)
 	_spawn_boss(t.boss)
 	boss.name = t.name
 	# con equipo muy fuerte el guardian aguanta mas, para que siga siendo un combate
-	boss.maxhp = maxf(Data.TRIAL_BOSS_HP, base_atk * 45.0)
+	boss.maxhp = maxf(Data.TRIAL_BOSS_HP, base_atk * 45.0) * float(t.hp)
 	boss.hp = boss.maxhp
-	boss.dmg = Data.TRIAL_BOSS_DMG
+	boss.dmg = Data.TRIAL_BOSS_DMG * float(t.dmg)
 	boss_name.text = t.name
 
 
@@ -813,6 +827,8 @@ func _base_cd(id: String, lv: int) -> float:
 
 func _do_main(lv: int) -> bool:
 	var mult := 1.0 + 0.3 * (int(lv >= 2) + int(lv >= 4))
+	if style.get("proj", "") == "bolt":
+		return powers.mage_attack(lv)
 	if style.type == "ranged":
 		var t = _nearest(pos, style.range)
 		if t == null:
@@ -824,19 +840,14 @@ func _do_main(lv: int) -> bool:
 			var a := d.angle() + (i - (n - 1) / 2.0) * 0.18
 			var v := Vector2.RIGHT.rotated(a)
 			var node: Node3D
-			if style.proj == "orb":
-				node = fx.fireball(0.32, Color(0.95, 0.85, 1.0), style.fx, 2.6)
-				add_child(node)
-				fx.trail(node, Vector3.ZERO, 12, 0.32, Color(0.95, 0.85, 1.0), style.fx, 2.2)
-			else:
-				node = Models.prop("items/arrow_bow.gltf", false)
-				node.scale = Vector3.ONE * 1.3
-				add_child(node)
-				fx.trail(node, Vector3.ZERO, 10, 0.12, Color(1, 1, 0.9), style.fx, 2.0, 0.0)
+			node = Models.prop("items/arrow_bow.gltf", false)
+			node.scale = Vector3.ONE * 1.3
+			add_child(node)
+			fx.trail(node, Vector3.ZERO, 10, 0.12, Color(1, 1, 0.9), style.fx, 2.0, 0.0)
 			shots.append({"k": style.proj, "node": node, "pos": pos + v * 0.8, "vel": v * style.speed, "life": 1.2,
 				"dmg": _dmg(13.0) * style.mult * mult, "pierce": style.pierce + int(lv >= 4), "hit": {}, "y": 1.5})
 		fx.spark(Vector3(pos.x, 1.5, pos.y) + Vector3(d.x, 0, d.y) * 0.9, 1.4, style.fx, 0.12)
-		Sfx.play("kunai" if style.proj == "arrow" else "frost", -5.0)
+		Sfx.play("kunai", -5.0)
 		return true
 	var rng: float = style.range * (1.2 if lv >= 4 else 1.0)
 	var t = _nearest(pos, rng + 1.2)
@@ -1484,11 +1495,7 @@ func _update_shots(delta: float) -> void:
 				if z.pos.distance_to(s.pos) < z.r + 0.35:
 					s.hit[z.id] = true
 					_hit(z, s.dmg, s.vel.normalized() * 3.0, true)
-					if s.k == "orb":
-						fx.impact(Vector3(s.pos.x, 1.4, s.pos.y), style.fx, true)
-						fx.ring(s.pos, 1.2, style.fx, 0.25, 0.12, 0.3)
-					else:
-						fx.impact(Vector3(s.pos.x, 1.3, s.pos.y), Color(1, 1, 0.85))
+					fx.impact(Vector3(s.pos.x, 1.3, s.pos.y), Color(1, 1, 0.85))
 					s.pierce -= 1
 					if s.pierce <= 0:
 						s.life = 0.0
@@ -1717,12 +1724,16 @@ func _end_trial(win: bool) -> void:
 	Sfx.play("levelup" if win else "gameover")
 	var v := _open_overlay(Color(0.02, 0.1, 0.08, 0.7) if win else Color(0.2, 0.02, 0.05, 0.7))
 	var h: Dictionary = Data.HEROES[trial]
-	var t := UI.label("¡AHORA ERES %s!" % h.name.to_upper() if win else "EL GUARDIÁN TE VENCIÓ", 38, Color("#ffcf3a") if win else Color("#ff6a6a"), 10)
+	var t := UI.label("¡AHORA ERES %s!" % Data.title(trial, trial_rank).to_upper() if win else "EL GUARDIÁN TE VENCIÓ", 38, Color("#ffcf3a") if win else Color("#ff6a6a"), 10)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
 	UI.pop.call_deferred(t)
 	var ab: Dictionary = Data.ABILITIES[trial]
-	var l := UI.label("Habilidad nueva: %s\n%s" % [ab.name, ab.desc] if win else "No perdiste oro. Mejora tu equipo o puntos\ny vuelve a intentarlo.", 20, Color.WHITE, 6)
+	var info := Data.rank_info(trial, trial_rank)
+	var news: String = "Poder nuevo: %s\n%s" % [info.power, info.desc]
+	if trial_rank == 1:
+		news = "Ataque: %s\nHabilidad: %s\n%s" % [info.power, ab.name, ab.desc]
+	var l := UI.label(news if win else "No perdiste oro. Mejora tu equipo o puntos\ny vuelve a intentarlo.", 20, Color.WHITE, 6)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD
 	v.add_child(l)
@@ -2148,6 +2159,8 @@ func _skill_card(id: String) -> Button:
 			name = "Ataque de " + hdef.name
 		var ds: Array = s.desc
 		desc = ds[mini(lv, ds.size() - 1)]
+		if id == "slash" and hero_id == "mage" and lv > 0:
+			desc = "+30% daño del rayo"
 		kind = "PODER DE ATAQUE" if s.type == "weapon" else "MEJORA PASIVA"
 		kcol = Color("#ff9a5a") if s.type == "weapon" else Color("#6ad0ff")
 		icon_node = _skill_slot(id, lv + 1, 100.0, false)

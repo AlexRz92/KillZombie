@@ -322,7 +322,7 @@ func _fill_home() -> void:
 	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var title_txt: String = hd.name.to_upper()
 	if id != Data.NOVICE:
-		title_txt += "  ·  RANGO %d" % Save.rank_of(id)
+		title_txt = Data.title(id, Save.rank_of(id)).to_upper() + "  ·  RANGO %d" % Save.rank_of(id)
 	var nl := UI.label(title_txt, 30, hd.color.lightened(0.35), 8)
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nm.add_child(nl)
@@ -408,9 +408,8 @@ func _ascend_row() -> Control:
 		row.add_child(go)
 		return row
 	var maxed := Save.rank_of(Save.hero) >= Data.MAX_RANK
-	var up := UI.button("RANGO MÁXIMO" if maxed else "MEJORAR RANGO  %s" % UI.fmt_num(Save.rank_cost()), "green", 22, Vector2(0, 60))
+	var up := UI.button("RANGO MÁXIMO" if maxed else "ASCENDER A %s" % Data.title(Save.hero, Save.rank_of(Save.hero) + 1).to_upper(), "green", 22, Vector2(0, 60))
 	up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	up.disabled = maxed
 	up.pressed.connect(_popup_rank_up)
 	row.add_child(up)
 	var br := UI.button("RAMAS", "purple", 22, Vector2(140, 60))
@@ -485,7 +484,9 @@ func _popup_ascension(selected: String) -> void:
 		info.add_child(l)
 	head.add_child(info)
 	c.add_child(head)
-	c.add_child(_stat_table(Save.hero_stats(), Save.hero_stats(selected)))
+	c.add_child(_rank_ladder(selected, Save.rank_of(selected) if Save.ranks.has(selected) else 0))
+	if selected != Save.hero:
+		c.add_child(_stat_table(Save.hero_stats(), Save.hero_stats(selected)))
 	var current := selected == Save.hero
 	var owned := Save.ranks.has(selected)
 	var go: Button
@@ -501,17 +502,7 @@ func _popup_ascension(selected: String) -> void:
 				_close_overlay()
 				_celebrate())
 	else:
-		var tr: Dictionary = Data.TRIALS[selected]
-		c.add_child(_req_line("Nivel de cuenta %d" % Data.TRIAL_LEVEL, Save.hdata().lvl, Data.TRIAL_LEVEL))
-		for k in tr.req.keys():
-			c.add_child(_req_line("Puntos en %s" % Data.POINT_STATS[k].name, Save.hdata().pts[k], tr.req[k]))
-		c.add_child(_req_line("Oro (se cobra si ganas)", Save.gold, Save.ascend_cost()))
-		go = UI.button("DESAFIAR AL GUARDIÁN", "orange", 24, Vector2(0, 64))
-		go.disabled = not Save.can_trial(selected)
-		go.pressed.connect(func():
-			if Save.can_trial(selected):
-				Save.trial = selected
-				get_tree().change_scene_to_file("res://scenes/game.tscn"))
+		go = _trial_block(c, selected)
 	c.add_child(go)
 	var close := UI.button("CERRAR", "gray", 20, Vector2(0, 50))
 	close.pressed.connect(_close_overlay)
@@ -528,27 +519,63 @@ func _req_line(text: String, have: int, need: int) -> Control:
 	return r
 
 
+## Los cinco rangos de una rama: los que tienes, el siguiente y los que faltan.
+func _rank_ladder(id: String, owned: int) -> Control:
+	var v := UI.vbox(2)
+	for r in range(1, Data.MAX_RANK + 1):
+		var info := Data.rank_info(id, r)
+		var have := r <= owned
+		var next := r == owned + 1
+		var col := Color("#8dff8d") if have else (Color("#ffe27a") if next else Color("#8f86b0"))
+		var l := UI.label("%s %s. %s  -  %s" % ["✔" if have else ("▶" if next else "•"), Data.ROMAN[r], info.name, info.power], 16, col, 4)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
+		l.custom_minimum_size = Vector2(420, 0)
+		v.add_child(l)
+	return v
+
+
+## Requisitos de la siguiente prueba y el boton para entrar.
+func _trial_block(c: Control, id: String) -> Button:
+	var rank := Save.trial_rank(id)
+	var info := Data.trial_info(id, rank)
+	c.add_child(_req_line("Nivel de cuenta %d" % info.level, Save.hdata().lvl, info.level))
+	for k in info.req.keys():
+		c.add_child(_req_line("Puntos en %s" % Data.POINT_STATS[k].name, Save.hdata().pts[k], info.req[k]))
+	c.add_child(_req_line("Oro (se cobra si ganas)", Save.gold, Save.trial_cost(id)))
+	var go := UI.button("DESAFIAR AL GUARDIÁN", "orange", 24, Vector2(0, 64))
+	go.disabled = not Save.can_trial(id)
+	go.pressed.connect(func():
+		if Save.can_trial(id):
+			Save.trial = id
+			get_tree().change_scene_to_file("res://scenes/game.tscn"))
+	return go
+
+
 func _popup_rank_up() -> void:
-	var rank := Save.rank_of(Save.hero)
-	if Save.hero == Data.NOVICE or rank >= Data.MAX_RANK:
+	var id := Save.hero
+	var rank := Save.rank_of(id)
+	if id == Data.NOVICE:
 		return
 	var v := _open_overlay()
 	var pn := UI.panel("dark")
 	v.add_child(pn)
 	var c := UI.vbox(10)
 	pn.add_child(c)
-	var title := UI.label("%s: rango %d > %d" % [Data.HEROES[Save.hero].name, rank, rank + 1], 28, Color("#ffcf3a"), 8)
+	var maxed := rank >= Data.MAX_RANK
+	var title := UI.label(Data.title(id, rank if maxed else rank + 1).to_upper(), 30, Color("#ffcf3a"), 8)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(title)
-	c.add_child(_stat_table(Save.hero_stats(), Save.hero_stats(Save.hero, rank + 1)))
-	var go := UI.button("MEJORAR  %s" % UI.fmt_num(Save.rank_cost()), "green", 26, Vector2(0, 68))
-	go.icon = UI.tex("coin")
-	go.disabled = Save.gold < Save.rank_cost()
-	go.pressed.connect(func():
-		if Save.rank_up():
-			_close_overlay()
-			_celebrate())
-	c.add_child(go)
+	if not maxed:
+		var info := Data.rank_info(id, rank + 1)
+		var p := UI.label("Poder nuevo: %s\n%s" % [info.power, info.desc], 17, Color("#e8dcff"), 4)
+		p.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		p.autowrap_mode = TextServer.AUTOWRAP_WORD
+		p.custom_minimum_size = Vector2(420, 0)
+		c.add_child(p)
+	c.add_child(_rank_ladder(id, rank))
+	if not maxed:
+		c.add_child(_stat_table(Save.hero_stats(), Save.hero_stats(id, rank + 1)))
+		c.add_child(_trial_block(c, id))
 	var close := UI.button("CERRAR", "gray", 20, Vector2(0, 54))
 	close.pressed.connect(_close_overlay)
 	c.add_child(close)
@@ -1004,8 +1031,9 @@ func _hero_card(hid: String) -> Control:
 	var nl := UI.label(hd.name, 18, Color.WHITE, 5)
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(nl)
-	var sl := UI.label("Rango %d" % Save.rank_of(hid) if Save.ranks.has(hid) else "Nueva", 16, Color("#ffe27a") if not sel else Color("#3a2a3a"), 4 if not sel else 0)
+	var sl := UI.label(Data.title(hid, Save.rank_of(hid)) if Save.ranks.has(hid) else "Nueva", 16, Color("#ffe27a") if not sel else Color("#3a2a3a"), 4 if not sel else 0)
 	sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sl.clip_text = true
 	v.add_child(sl)
 	b.pressed.connect(func():
 		Sfx.play("click")

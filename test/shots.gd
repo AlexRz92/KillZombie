@@ -64,6 +64,8 @@ func _run() -> void:
 		await _game_phase()
 	if only == "" or only == "slash":
 		await _slash_phase()
+	if only == "powers":
+		await _powers_phase()
 
 
 func _menu_phase() -> void:
@@ -208,6 +210,47 @@ func _game_phase() -> void:
 	var tr: Node = await load_scene("res://scenes/game.tscn")
 	await frames(130)
 	await shot("35_prueba")
+
+
+## Cada poder de cada rama en su rango, y las ventanas de ascenso.
+func _powers_phase() -> void:
+	Save.hdata().lvl = 30
+	for c in ["mage", "knight", "barbarian", "rogue", "ranger"]:
+		Save.hero = c
+		Save.ranks = {c: 1}
+		var g: Node = await load_scene("res://test/shot_game.tscn")
+		await frames(45)
+		g.base_atk = 14.0
+		g.skills = {"slash": 1}
+		g.timers["slash"] = 0.0
+		await frames(2)
+		await shot("50_%s_1" % c)
+		Save.ranks = {c: 5}
+		g = await load_scene("res://test/shot_game.tscn")
+		await frames(40)
+		g.skills = {}
+		g.base_atk = 14.0
+		for r in range(2, 6):
+			for k in g.powers.cds.keys():
+				g.powers.cds[k] = 999.0
+			g.powers._cast(r)
+			var wait: Array = {"mage": [22, 7, 24, 14], "knight": [6, 8, 13, 17], "barbarian": [13, 6, 20, 11],
+				"rogue": [5, 13, 9, 14], "ranger": [5, 9, 7, 16]}[c]
+			await frames(wait[r - 2])
+			await shot("50_%s_%d" % [c, r])
+			await frames(45)
+	Save.hero = "mage"
+	Save.ranks = {"mage": 2}
+	Save.gold = 9000
+	var m: Node = await load_scene("res://scenes/menu.tscn")
+	await frames(30)
+	await shot("60_menu_mago")
+	m._popup_rank_up()
+	await frames(15)
+	await shot("61_subir_rango")
+	m._popup_ascension("knight")
+	await frames(15)
+	await shot("62_ramas")
 
 
 func _slash_phase() -> void:

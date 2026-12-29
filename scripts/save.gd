@@ -321,39 +321,49 @@ func ascend(id: String) -> bool:
 	return true
 
 
-## Puede entrar a la prueba de una rama nueva: nivel, puntos especificos y oro.
+## Rango al que aspira la prueba de esa rama: 1 si es nueva, el siguiente si ya la tienes puesta.
+## Devuelve 0 si no hay prueba (rango maximo o rama propia que no es la actual).
+func trial_rank(id: String) -> int:
+	if not Data.TRIALS.has(id):
+		return 0
+	if not ranks.has(id):
+		return 1
+	if id != hero or rank_of(id) >= Data.MAX_RANK:
+		return 0
+	return rank_of(id) + 1
+
+
+## Oro que se cobra al ganar la prueba.
+func trial_cost(id: String) -> int:
+	var r := trial_rank(id)
+	if r <= 1:
+		return ascend_cost()
+	return Data.trial_info(id, r).gold
+
+
+## Puede entrar a la prueba: nivel, puntos especificos y oro.
 func can_trial(id: String) -> bool:
-	if ranks.has(id) or not Data.TRIALS.has(id):
+	var r := trial_rank(id)
+	if r == 0 or gold < trial_cost(id):
 		return false
-	if hdata().lvl < Data.TRIAL_LEVEL or gold < ascend_cost():
+	var info := Data.trial_info(id, r)
+	if hdata().lvl < info.level:
 		return false
-	var req: Dictionary = Data.TRIALS[id].req
-	for k in req.keys():
-		if hdata().pts[k] < req[k]:
+	for k in info.req.keys():
+		if hdata().pts[k] < info.req[k]:
 			return false
 	return true
 
 
-## Guardian vencido: se paga el oro y se gana la rama.
+## Guardian vencido: se paga el oro y se gana la rama o el rango.
 func complete_trial(id: String) -> void:
-	gold = maxi(0, gold - ascend_cost())
+	var r := trial_rank(id)
+	if r == 0:
+		return
+	gold = maxi(0, gold - trial_cost(id))
 	hero = id
-	ranks[id] = 1
+	ranks[id] = r
 	save_game()
-
-
-func rank_cost() -> int:
-	return Data.RANK_COST * rank_of(hero)
-
-
-func rank_up() -> bool:
-	var cost := rank_cost()
-	if hero == Data.NOVICE or rank_of(hero) >= Data.MAX_RANK or gold < cost:
-		return false
-	gold -= cost
-	ranks[hero] = rank_of(hero) + 1
-	save_game()
-	return true
 
 
 ## Estadisticas del heroe: base + rama y rango + puntos + equipo.

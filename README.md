@@ -4,7 +4,16 @@ Juego 3D para Android hecho con Godot 4.3 (renderizador Mobile/Vulkan, con respa
 Sobrevive a hordas de zombis y esqueletos vistos desde arriba, sube de nivel, elige poderes y vence jefes.
 
 ## Contenido
-- **Un héroe con ascenso**: empieza como Aventurero y elige una rama: Guerrero (espada y escudo), Bárbaro (hacha giratoria), Dagas, Mago (orbes mágicos) o Arquero (flechas que atraviesan). Cada rama tiene sus estadísticas, una habilidad única (botón en la partida) y sube hasta rango 5. Para ganar una rama hace falta nivel 8, puntos en sus estadísticas clave, oro y vencer a su guardián.
+- **Un héroe con ascenso**: empieza como Aventurero y elige una rama. Cada rama tiene sus estadísticas, una habilidad de botón y **5 rangos**; cada rango suma un poder nuevo que se lanza solo.
+- Para ganar la rama o subir de rango hace falta nivel de cuenta (8, 12, 16, 21, 26), puntos en las estadísticas clave, oro y vencer al guardián.
+
+| Rama | I | II | III | IV | V |
+|---|---|---|---|---|---|
+| Mago | Hechicero I (un rayo) | Hechicero II (cadena y orbe) | Elementalista (nova ígnea) | Archimago (ventisca) | Archimago Supremo (tempestad) |
+| Guerrero | Escudero (espada) | Soldado (onda cortante) | Caballero (escudo que rebota) | Paladín (luz sagrada) | Señor de la Guerra (espadas del cielo) |
+| Bárbaro | Bruto (hacha giratoria) | Saqueador (hacha voladora) | Berserker (pisotón sísmico) | Caudillo (géiseres de lava) | Titán Primordial (ira del titán) |
+| Dagas | Ratero (doble daga) | Acechador (abanico) | Asesino (bomba tóxica) | Sombra (clones) | Segador Nocturno (danza de la muerte) |
+| Arquero | Cazador (flecha) | Arquero (multiflecha) | Tirador Élite (flecha explosiva) | Señor del Halcón (halcón espectral) | Arquero Celestial (rayo y lluvia divina) |
 - **Cofres x1 o x5**: comprando 5 sube un poco la probabilidad de épico y legendario.
 - **Enemigos**: zombis (4 aspectos), corredores, esqueletos, guerreros esqueleto, magos esqueleto y zombis bomba.
 - **Jefes** a los 2, 4 y 6 minutos: Rey Zombi (golpe de onda), Nigromante (invoca esqueletos y dispara), Gólem de Huesos (embestida).
