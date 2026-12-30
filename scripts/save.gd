@@ -238,6 +238,24 @@ func remove_item(index: int) -> void:
 	save_game()
 
 
+## Vende varias piezas de una vez (las equipadas se ignoran). Devuelve el oro recibido.
+func sell_items(indices: Array) -> int:
+	var order: Array = indices.duplicate()
+	order.sort()
+	order.reverse()
+	var got := 0
+	var last := -1
+	for i in order:
+		if i == last or i < 0 or i >= items.size() or is_equipped(i):
+			continue
+		last = i
+		got += Data.sell_value(items[i])
+		remove_item(i)
+	gold += got
+	save_game()
+	return got
+
+
 func upgrade(index: int) -> bool:
 	var it: Dictionary = items[index]
 	var cost := Data.upgrade_cost(it)

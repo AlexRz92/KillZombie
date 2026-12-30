@@ -80,70 +80,66 @@ class Canvas:
 
 # ------------------------------------------------------------------ BOTONES
 BTN = {
-    'orange': '#ff8a2a', 'green': '#4cc441', 'blue': '#3d8ee8', 'red': '#e84a4a',
-    'purple': '#9a5ae0', 'gray': '#8d8aa0', 'gold': '#f2b21c', 'dark': '#3a2d5c',
+    'orange': '#d9822b', 'green': '#2f9460', 'blue': '#2f6fb4', 'red': '#a93a48',
+    'purple': '#6549ab', 'gray': '#4a4e69', 'gold': '#c2922c', 'dark': '#2a2c4a',
 }
 
 
-def button(name, base, pressed=False, w=192, h=128, r=36):
+def button(name, base, pressed=False, w=128, h=80, r=18):
+    """Boton sobrio: borde oscuro, filo metalico claro, degradado suave y base fina.
+    Se corta en 9 con margenes de 24, asi se ve bien desde 48 px de alto."""
     c = hexc(base)
-    cv = Canvas(w, h)
-    lip = 10 if not pressed else 4
-    cv.paint(rr_mask(w, h, r), OUTLINE)
-    # cuerpo (con el borde inferior mas grueso = "labio")
-    body = rr_mask(w, h, r, 5)
-    ys = np.arange(h, dtype=np.float32)[:, None]
-    body_top = np.where(ys < h - 5 - lip, 1.0, 0.0)
-    lip_mask = body * (1 - body_top)
-    main = body * body_top
     if pressed:
-        c2 = darken(c, 0.12)
-    else:
-        c2 = c
-    grad = vgrad(w, h, [(0, lighten(c2, 0.30)), (0.45, c2), (1.0, darken(c2, 0.22))])
-    cv.paint(rr_mask(w, h - lip, r - 2, 5) if False else main, grad)
-    cv.paint(lip_mask, darken(c2, 0.42))
-    # brillo superior
-    gl = rr_mask(w, int((h - lip) * 0.46), r - 6, 0)
-    glc = np.zeros((h, w), dtype=np.float32)
-    off = 9
-    glh = gl.shape[0]
-    glc[off:off + glh, :] = gl
-    sh = np.zeros((h, w), dtype=np.float32)
-    sh[:, :] = glc
-    # recorte horizontal para que no toque los bordes
-    xs = np.arange(w, dtype=np.float32)[None, :]
-    fade_x = np.clip((np.minimum(xs, w - 1 - xs) - 14) / 22.0, 0, 1)
-    ys2 = np.arange(h, dtype=np.float32)[:, None]
-    fade_y = np.clip(1.0 - (ys2 - off) / max(glh, 1), 0, 1)
-    cv.paint(sh * fade_x * (0.18 + 0.30 * fade_y), np.array([255, 255, 255], dtype=np.float32))
-    # linea clara interior arriba
-    inner = rr_mask(w, h, r, 5) - rr_mask(w, h, r, 8)
-    top_line = np.clip(1.0 - (ys2 - 5) / 18.0, 0, 1)
-    cv.paint(np.clip(inner, 0, 1) * top_line * 0.9, lighten(c2, 0.6), 0.6)
+        c = darken(c, 0.14)
+    cv = Canvas(w, h)
+    lip = 5 if not pressed else 2
+    cv.paint(rr_mask(w, h, r), OUTLINE)
+    cv.paint(rr_mask(w, h, r, 2), darken(c, 0.45))
+    body = rr_mask(w, h, r, 2)
+    ys = np.arange(h, dtype=np.float32)[:, None]
+    main = body * np.where(ys < h - 2 - lip, 1.0, 0.0)
+    cv.paint(main, vgrad(w, h, [(0, lighten(c, 0.16)), (0.5, c), (1.0, darken(c, 0.16))]))
+    rim = np.clip(rr_mask(w, h, r, 2) - rr_mask(w, h, r, 4), 0, 1) * main
+    cv.paint(rim, lighten(c, 0.55), 0.85)
+    gloss = rr_mask(w, h, r, 5) * np.clip(1.0 - (ys - 5) / (h * 0.42), 0, 1) * np.where(ys < h * 0.47, 1.0, 0.0)
+    cv.paint(gloss, np.array([255, 255, 255], dtype=np.float32), 0.10)
     cv.save(name)
 
 
 # ------------------------------------------------------------------ PANELES
-def panel(name, top, bottom, edge, w=160, h=160, r=34, line=None, hi=0.10):
+def panel(name, top, bottom, edge, w=160, h=160, r=24, line=None, hi=0.05):
     cv = Canvas(w, h)
     cv.paint(rr_mask(w, h, r), OUTLINE)
-    body = rr_mask(w, h, r, 5)
+    body = rr_mask(w, h, r, 3)
     cv.paint(body, vgrad(w, h, [(0, hexc(top)), (1, hexc(bottom))]))
-    # borde de color (marco interior)
-    ring = rr_mask(w, h, r, 5) - rr_mask(w, h, r, 9)
-    cv.paint(np.clip(ring, 0, 1), hexc(edge), 0.9)
-    # linea clara interior
-    if line:
-        ring2 = rr_mask(w, h, r, 11) - rr_mask(w, h, r, 13)
-        cv.paint(np.clip(ring2, 0, 1), hexc(line), 0.35)
-    # brillo en la mitad superior
+    ring = rr_mask(w, h, r, 3) - rr_mask(w, h, r, 5)
     ys = np.arange(h, dtype=np.float32)[:, None]
-    top_hi = np.clip(1 - ys / (h * 0.5), 0, 1) ** 1.5
+    ring_col = vgrad(w, h, [(0, lighten(hexc(edge), 0.35)), (0.5, hexc(edge)), (1, darken(hexc(edge), 0.3))])
+    cv.paint(np.clip(ring, 0, 1), ring_col, 0.95)
+    if line:
+        ring2 = rr_mask(w, h, r, 8) - rr_mask(w, h, r, 9)
+        cv.paint(np.clip(ring2, 0, 1), hexc(line), 0.22)
+    top_hi = np.clip(1 - ys / (h * 0.4), 0, 1) ** 1.5
     cv.paint(body * top_hi, np.array([255, 255, 255], dtype=np.float32), hi)
-    # sombra interior abajo
-    bot = np.clip((ys - h * 0.7) / (h * 0.3), 0, 1)
-    cv.paint(body * bot, np.array([0, 0, 0], dtype=np.float32), 0.18)
+    cv.save(name)
+
+
+# ------------------------------------------------------------------ BOTON DE PAUSA
+def pause_button(name='ui_pause_btn.png', s=128):
+    cv = Canvas(s, s)
+    ys, xs = np.mgrid[0:s, 0:s].astype(np.float32)
+    d = np.sqrt((xs - s / 2) ** 2 + (ys - s / 2) ** 2) / (s / 2)
+    aa = lambda r: np.clip((r - d) * (s / 2) / 1.2, 0, 1)
+    cv.paint(aa(1.0), OUTLINE, 0.9)
+    cv.paint(aa(0.94), vgrad(s, s, [(0, hexc('#f0d490')), (0.5, hexc('#b8914a')), (1, hexc('#7a5a28'))]))
+    cv.paint(aa(0.82), OUTLINE)
+    cv.paint(aa(0.79), vgrad(s, s, [(0, hexc('#343a60')), (1, hexc('#141730'))]))
+    bars = Image.new('L', (s * SS, s * SS), 0)
+    bd = ImageDraw.Draw(bars)
+    for x0 in (0.335, 0.545):
+        bd.rounded_rectangle([x0 * s * SS, 0.30 * s * SS, (x0 + 0.12) * s * SS, 0.70 * s * SS], radius=0.045 * s * SS, fill=255)
+    m = np.asarray(bars.resize((s, s), Image.LANCZOS), dtype=np.float32) / 255.0
+    cv.paint(m, vgrad(s, s, [(0, hexc('#ffffff')), (1, hexc('#d8d4ee'))]))
     cv.save(name)
 
 
@@ -206,9 +202,9 @@ def badge(name='ui_badge.png', s=128):
 # ------------------------------------------------------------------ FONDO DEL MENU
 def menu_bg(name='bg_menu.png', w=540, h=960):
     rng = np.random.RandomState(5)
-    base = vgrad(w, h, [(0, hexc('#3b2478')), (0.45, hexc('#26164f')), (1, hexc('#0f0820'))])
+    base = vgrad(w, h, [(0, hexc('#242a55')), (0.45, hexc('#191a3a')), (1, hexc('#0a0a18'))])
     glow = radial(w, h, w * 0.5, h * 0.36, w * 0.75, h * 0.4, 1.5)[:, :, None]
-    base = base + glow * hexc('#7a52ff') * 0.42
+    base = base + glow * hexc('#5a62d0') * 0.34
     # bokeh
     img = Image.fromarray(np.clip(base, 0, 255).astype(np.uint8), 'RGB').convert('RGBA')
     over = Image.new('RGBA', (w, h), (0, 0, 0, 0))
@@ -217,7 +213,7 @@ def menu_bg(name='bg_menu.png', w=540, h=960):
         x, y, r = rng.randint(0, w), rng.randint(0, h), rng.randint(6, 34)
         a = rng.randint(10, 34)
         col = [(160, 120, 255), (255, 170, 90), (110, 190, 255)][rng.randint(0, 3)]
-        d.ellipse([x - r, y - r, x + r, y + r], fill=col + (a,))
+        d.ellipse([x - r, y - r, x + r, y + r], fill=col + (int(a * 0.6),))
     over = over.filter(ImageFilter.GaussianBlur(5))
     img = Image.alpha_composite(img, over)
     # rejilla de rombos muy sutil
@@ -332,11 +328,12 @@ def main():
     for k, v in BTN.items():
         button('ui_btn_%s.png' % k, v)
         button('ui_btn_%s_p.png' % k, v, pressed=True)
-    panel('ui_panel_dark.png', '#3d2f6e', '#1c1238', '#5a43a6', line='#9a82ff')
-    panel('ui_panel_deep.png', '#241a46', '#120b28', '#3a2c70', line='#6a52c0', hi=0.05)
+    panel('ui_panel_dark.png', '#262a4c', '#14162c', '#8d7443', line='#c9b06c')
+    panel('ui_panel_deep.png', '#191b34', '#0f1022', '#4a4c74', hi=0.02)
     panel('ui_panel_cream.png', '#fbefd2', '#e6cf9c', '#c9a15a', line='#ffffff', hi=0.25)
-    panel('ui_panel_gold.png', '#ffd96a', '#e2931a', '#fff0a8', line='#ffffff', hi=0.2)
-    panel('ui_panel_glass.png', '#4a3a86', '#2a1d52', '#7a62d0', line='#c0aaff', w=128, h=128, r=28)
+    panel('ui_panel_gold.png', '#f4d58a', '#c8942f', '#fff0b8', line='#ffffff', hi=0.12)
+    panel('ui_panel_glass.png', '#2b2f55', '#191c38', '#65608c', w=128, h=128, r=22)
+    pause_button()
     slot('ui_slot_0.png', '#8f9bb0', '#59657c', '#2f3750', '#b8c6dc')
     slot('ui_slot_1.png', '#3aa6f0', '#2a6fb8', '#16335e', '#5ec4ff')
     slot('ui_slot_2.png', '#b64cf0', '#8a38c8', '#3a1a66', '#d880ff')
@@ -355,9 +352,9 @@ def main():
     for n, c in [('green', '#52d84a'), ('red', '#f0453a'), ('blue', '#3fa4ff'), ('gold', '#ffc928'), ('purple', '#b050f0')]:
         bar_fill('ui_bar_fill_%s.png' % n, c)
     badge()
-    panel('ui_tabbar.png', '#2a1d52', '#0e0820', '#6a52c0', w=160, h=140, r=30, line='#9a82ff', hi=0.08)
-    panel('ui_tab_on.png', '#ffb83a', '#e8741a', '#fff0a8', w=128, h=128, r=30, line='#ffffff', hi=0.25)
-    panel('ui_tab_off.png', '#3a2c6c', '#241a48', '#4a3a88', w=128, h=128, r=30, line='#8a74e0', hi=0.1)
+    panel('ui_tabbar.png', '#1b1d38', '#0b0c1a', '#8d7443', w=160, h=140, r=24)
+    panel('ui_tab_on.png', '#e8a84a', '#b0661e', '#fff0b8', w=128, h=128, r=22, hi=0.14)
+    panel('ui_tab_off.png', '#2a2e52', '#1a1d38', '#474a72', w=128, h=128, r=22, hi=0.04)
     menu_bg()
     logo()
     print('ok')

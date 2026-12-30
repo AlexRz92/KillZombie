@@ -100,6 +100,26 @@ func _menu_phase() -> void:
 	m._fill_gear()
 	await frames(10)
 	await shot("03b_equipo_arma")
+	m._goto("gear")
+	m.sell_mode = true
+	m.bag_filter = 0
+	for i in m._bag_order():
+		m.sell_sel[i] = true
+	m.bag_filter = -1
+	m._fill_gear()
+	await frames(10)
+	await shot("03c_vender")
+	m._popup_confirm_sell()
+	await frames(10)
+	await shot("03d_confirmar")
+	m._close_overlay()
+	m._popup_ascension(hid_now())
+	await frames(20)
+	await shot("02d_arbol_actual")
+	m._popup_ascension("mage", 4)
+	await frames(20)
+	await shot("02e_arbol_bloqueado")
+	m._close_overlay()
 	m._goto("hero")
 	await frames(25)
 	await shot("04_heroe")
@@ -269,3 +289,7 @@ func _slash_phase() -> void:
 		if z.hp < 99999.0:
 			n += 1
 	print("golpeados: ", n, " de ", g.enemies.size())
+
+
+func hid_now() -> String:
+	return Save.hero

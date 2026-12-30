@@ -2,7 +2,7 @@ extends RefCounted
 ## Utilidades de interfaz: botones, paneles, barras y marcos con texturas tipo juego movil actual.
 
 const FONT_PATH := "res://assets/fonts/LilitaOne-Regular.ttf"
-const OUTLINE := Color("#28181f")
+const OUTLINE := Color("#14101f")
 const RARITY_COL := [Color("#b8c2cc"), Color("#4ab8ff"), Color("#c05aff"), Color("#ffb02a")]
 const RARITY_NAME := ["Común", "Raro", "Épico", "Legendario"]
 const BTN_COLORS := {
@@ -111,9 +111,9 @@ static func _btn_key(c: Variant) -> String:
 
 
 static func _btn_sb(key: String, pressed: bool) -> StyleBoxTexture:
-	var s := sbt("ui_btn_%s%s" % [key, "_p" if pressed else ""], 44, 40, 44, 48, 14)
-	s.content_margin_top = 14 if pressed else 8
-	s.content_margin_bottom = 12 if pressed else 18
+	var s := sbt("ui_btn_%s%s" % [key, "_p" if pressed else ""], 24, 24, 24, 28, 12)
+	s.content_margin_top = 11 if pressed else 8
+	s.content_margin_bottom = 9 if pressed else 12
 	return s
 
 
@@ -129,7 +129,7 @@ static func button(text: String, color: Variant = "orange", size := 28, min_size
 		b.add_theme_color_override(st, Color.WHITE)
 	b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.55))
 	b.add_theme_color_override("font_outline_color", OUTLINE)
-	b.add_theme_constant_override("outline_size", 7)
+	b.add_theme_constant_override("outline_size", 5)
 	b.add_theme_constant_override("icon_max_width", 30)
 	b.add_theme_constant_override("h_separation", 8)
 	b.add_theme_stylebox_override("normal", _btn_sb(key, false))

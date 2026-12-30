@@ -1937,12 +1937,16 @@ func _build_hud() -> void:
 	lbl_gold = UI.label("0", 18, Color("#ffd84a"))
 	kr.add_child(lbl_gold)
 	mid.add_child(kr)
-	var pb := UI.button("", "blue", 20, Vector2(64, 64))
-	pb.icon = fx.tex("u_pause")
-	pb.expand_icon = true
-	pb.add_theme_constant_override("icon_max_width", 30)
-	pb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pb.pressed.connect(_show_pause)
+	var pb := UI.tap_area()
+	pb.custom_minimum_size = Vector2(62, 62)
+	var pimg := UI.ui_image("ui_pause_btn", Vector2.ZERO)
+	pimg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pb.add_child(pimg)
+	pb.button_down.connect(func(): pimg.modulate = Color(0.7, 0.7, 0.75))
+	pb.button_up.connect(func(): pimg.modulate = Color.WHITE)
+	pb.pressed.connect(func():
+		Sfx.play("click")
+		_show_pause())
 	pb.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	top.add_child(pb)
 
@@ -2146,28 +2150,25 @@ func _show_levelup() -> void:
 		i += 1
 
 
+## Carta de mejora. Alturas fijas para que nada se salga del cuadro:
+## icono a la izquierda; nombre y nivel, tipo, descripcion y barra de niveles a la derecha.
 func _skill_card(id: String) -> Button:
 	var b := UI.tap_area()
-	b.custom_minimum_size = Vector2(490, 138)
+	b.custom_minimum_size = Vector2(490, 156)
 	var name := ""
 	var desc := ""
 	var lv := 0
-	var is_new := false
-	var kind := ""
-	var kcol := Color("#ffcf3a")
-	var icon_node: Control
+	var kind := "PREMIO"
+	var kcol := Color("#e9c46a")
+	var icon_name := ""
+	var frame := 3
 	if id == "_heal" or id == "_gold":
 		name = "Curación total" if id == "_heal" else "Bolsa de oro"
 		desc = "Recuperas toda la vida" if id == "_heal" else "+25 de oro"
-		var frame := UI.item_slot(null, 96.0)
-		var ic := UI.icon("meat" if id == "_heal" else "coin", 96)
-		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
-		frame.add_child(ic)
-		icon_node = frame
+		icon_name = "meat" if id == "_heal" else "coin"
 	else:
 		var s: Dictionary = Data.SKILLS[id]
 		lv = skills.get(id, 0)
-		is_new = lv == 0
 		name = s.name
 		if id == "slash":
 			name = "Ataque de " + hdef.name
@@ -2175,41 +2176,66 @@ func _skill_card(id: String) -> Button:
 		desc = ds[mini(lv, ds.size() - 1)]
 		if id == "slash" and Data.ATTACK_DESC.has(hero_id):
 			desc = Data.ATTACK_DESC[hero_id][mini(lv, 4)]
-		kind = "PODER DE ATAQUE" if s.type == "weapon" else "MEJORA PASIVA"
-		kcol = Color("#ff9a5a") if s.type == "weapon" else Color("#6ad0ff")
-		icon_node = _skill_slot(id, lv + 1, 100.0, false)
+		kind = "ATAQUE" if s.type == "weapon" else "PASIVA"
+		kcol = Color("#ffa066") if s.type == "weapon" else Color("#7ac8ff")
+		icon_name = s.icon
+		frame = _skill_frame(lv + 1)
 	var pn := UI.panel("dark")
 	pn.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(pn)
-	var h := UI.hbox(14)
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pn.add_child(h)
-	icon_node.custom_minimum_size = Vector2(100, 100)
-	icon_node.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(icon_node)
-	var vv := UI.vbox(1)
-	vv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vv.alignment = BoxContainer.ALIGNMENT_CENTER
-	vv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(vv)
-	var top := UI.hbox(8)
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vv.add_child(top)
-	top.add_child(UI.label(name, 25, Color.WHITE, 6))
-	if is_new:
-		top.add_child(UI.label("¡NUEVO!", 17, Color("#ffcf3a"), 5))
-	if kind != "":
-		vv.add_child(UI.label(kind, 12, kcol, 3))
-		var pr := UI.hbox(6)
-		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pr.add_child(UI.pips(lv, Data.MAX_SKILL, Color("#ffd84a"), 12))
-		if lv < Data.MAX_SKILL:
-			pr.add_child(UI.label("> Nv %d" % (lv + 1), 14, Color("#8dff8d"), 4))
-		vv.add_child(pr)
-	var dl := UI.label(desc, 17, Color("#e8dcff"), 4)
-	dl.autowrap_mode = TextServer.AUTOWRAP_WORD
-	vv.add_child(dl)
+	# icono centrado en su marco
+	var box := Control.new()
+	box.position = Vector2(20, 28)
+	box.size = Vector2(100, 100)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fr := UI.ui_image("ui_slot_%d" % frame, Vector2.ZERO)
+	fr.stretch_mode = TextureRect.STRETCH_SCALE
+	fr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.add_child(fr)
+	var ic := UI.icon(icon_name, 0)
+	ic.position = Vector2(9, 9)
+	ic.size = Vector2(82, 82)
+	box.add_child(ic)
+	b.add_child(box)
+	var x := 136.0
+	var w := 490.0 - x - 20.0
+	var nl := UI.label(name, 23, Color.WHITE, 6)
+	nl.position = Vector2(x, 15)
+	nl.size = Vector2(w - 80, 30)
+	nl.clip_text = true
+	b.add_child(nl)
+	# etiqueta de nivel a la derecha
+	var tag := "" if kind == "PREMIO" else ("NUEVO" if lv == 0 else "Nv %d" % (lv + 1))
+	if tag != "":
+		var tl := UI.label(tag, 16, Color("#ffe27a") if lv == 0 else Color("#8dff8d"), 5)
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		tl.position = Vector2(x + w - 80, 19)
+		tl.size = Vector2(80, 22)
+		b.add_child(tl)
+	var kl := UI.label(kind, 13, kcol, 3)
+	kl.position = Vector2(x, 46)
+	kl.size = Vector2(w, 18)
+	b.add_child(kl)
+	var dl := UI.label(desc, 16, Color("#d8daf0"), 4)
+	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dl.label_settings.line_spacing = 0
+	dl.position = Vector2(x, 66)
+	dl.size = Vector2(w, 52)
+	b.add_child(dl)
+	if kind != "PREMIO":
+		# cinco tramos: los que tienes, el que ganas ahora y los que faltan
+		var sw := (w - 4.0 * 5.0) / Data.MAX_SKILL
+		for k in range(Data.MAX_SKILL):
+			var seg := Panel.new()
+			var sb := StyleBoxFlat.new()
+			sb.set_corner_radius_all(4)
+			sb.bg_color = Color("#e9c46a") if k < lv else (Color("#8dff8d") if k == lv else Color("#0c0d1c"))
+			seg.add_theme_stylebox_override("panel", sb)
+			seg.position = Vector2(x + k * (sw + 5.0), 128)
+			seg.size = Vector2(sw, 9)
+			seg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(seg)
 	b.pressed.connect(func():
 		Sfx.play("click")
 		_pick(id))
