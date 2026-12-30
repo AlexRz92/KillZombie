@@ -26,6 +26,7 @@ func _ready() -> void:
 		{"type": "martillo", "r": 3, "lvl": 5}, {"type": "lanza", "r": 1, "lvl": 9}, {"type": "casco", "r": 0, "lvl": 4},
 		{"type": "botas", "r": 1, "lvl": 14}, {"type": "anillo", "r": 3, "lvl": 20}, {"type": "armadura", "r": 0, "lvl": 3}]
 	Save.equipped = {"arma": 0, "casco": 1, "armadura": 2, "guantes": 3, "botas": 4, "anillo": 5}
+	Save.ensure_weapon()
 	await _run()
 	get_tree().quit()
 
@@ -218,6 +219,7 @@ func _powers_phase() -> void:
 	for c in ["mage", "knight", "barbarian", "rogue", "ranger"]:
 		Save.hero = c
 		Save.ranks = {c: 1}
+		Save.ensure_weapon()
 		var g: Node = await load_scene("res://test/shot_game.tscn")
 		await frames(45)
 		g.base_atk = 14.0
@@ -241,6 +243,7 @@ func _powers_phase() -> void:
 			await frames(45)
 	Save.hero = "mage"
 	Save.ranks = {"mage": 2}
+	Save.ensure_weapon()
 	Save.gold = 9000
 	var m: Node = await load_scene("res://scenes/menu.tscn")
 	await frames(30)

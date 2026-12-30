@@ -152,6 +152,28 @@ static func tap_area() -> Button:
 	return b
 
 
+## Margen superior que ocupa la camara o el notch del telefono, en unidades del juego.
+static func safe_top(n: Node) -> float:
+	var win := DisplayServer.window_get_size()
+	if win.y <= 0 or not OS.has_feature("mobile"):
+		return 0.0
+	var safe := DisplayServer.get_display_safe_area()
+	return maxf(0.0, safe.position.y) * n.get_viewport().get_visible_rect().size.y / win.y
+
+
+## Listas con desplazamiento en pantalla tactil: el dedo puede arrastrar tambien sobre los botones
+## y un toque con un poco de temblor sigue contando como toque.
+static func touch_scroll(sc: ScrollContainer) -> void:
+	sc.scroll_deadzone = 18
+	var stack: Array = [sc]
+	while stack.size() > 0:
+		var n: Node = stack.pop_back()
+		if n is BaseButton or n is PanelContainer:
+			(n as Control).mouse_filter = Control.MOUSE_FILTER_PASS
+		for ch in n.get_children():
+			stack.append(ch)
+
+
 static func icon(name: String, size := 48) -> TextureRect:
 	var t := TextureRect.new()
 	t.texture = tex(name)

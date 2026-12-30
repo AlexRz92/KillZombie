@@ -14,6 +14,9 @@ Sobrevive a hordas de zombis y esqueletos vistos desde arriba, sube de nivel, el
 | Bárbaro | Bruto (hacha giratoria) | Saqueador (hacha voladora) | Berserker (pisotón sísmico) | Caudillo (géiseres de lava) | Titán Primordial (ira del titán) |
 | Dagas | Ratero (doble daga) | Acechador (abanico) | Asesino (bomba tóxica) | Sombra (clones) | Segador Nocturno (danza de la muerte) |
 | Arquero | Cazador (flecha) | Arquero (multiflecha) | Tirador Élite (flecha explosiva) | Señor del Halcón (halcón espectral) | Arquero Celestial (rayo y lluvia divina) |
+- **Armas por rama**: cada rama solo usa su arma (espada o lanza el Guerrero, hacha o martillo el Bárbaro, dagas el Pícaro, bastón el Mago, arco el Arquero). Al ascender, el arma equipada se cambia por una compatible con la misma rareza y nivel.
+- **Afinidad**: cada rama saca un 25 % más de sus dos estadísticas propias (marcadas con ★).
+- **Solo táctil**: joystick virtual arrastrando el dedo y botón de habilidad que funciona con un segundo dedo.
 - **Cofres x1 o x5**: comprando 5 sube un poco la probabilidad de épico y legendario.
 - **Enemigos**: zombis (4 aspectos), corredores, esqueletos, guerreros esqueleto, magos esqueleto y zombis bomba.
 - **Jefes** a los 2, 4 y 6 minutos: Rey Zombi (golpe de onda), Nigromante (invoca esqueletos y dispara), Gólem de Huesos (embestida).

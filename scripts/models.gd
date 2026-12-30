@@ -239,7 +239,7 @@ func _glow_emitter(col: Color, amount: int, life: float, size: float, up: float,
 	curve.add_point(Vector2(1, 0.0))
 	p.scale_amount_curve = curve
 	var grad := Gradient.new()
-	grad.set_color(0, Color(col.lightened(0.4), 0.9))
+	grad.set_color(0, Color(col.lightened(0.25), 0.75))
 	grad.set_color(1, Color(col, 0.0))
 	p.color_ramp = grad
 	var qm := QuadMesh.new()
@@ -250,6 +250,7 @@ func _glow_emitter(col: Color, amount: int, life: float, size: float, up: float,
 	m.albedo_texture = load("res://assets/sprites/fx_glow.png")
 	m.vertex_color_use_as_albedo = true
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.billboard_keep_scale = true
 	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	qm.material = m
 	p.mesh = qm
@@ -277,6 +278,86 @@ func _gear_quad(tex_path: String, col: Color, size: float, y: float) -> MeshInst
 	return mi
 
 
+## Caja que ocupa un modelo, en sus propias coordenadas.
+func local_bounds(root: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	var stack: Array = [[root, Transform3D.IDENTITY]]
+	while stack.size() > 0:
+		var it: Array = stack.pop_back()
+		var node: Node = it[0]
+		var tr: Transform3D = it[1]
+		if node is Node3D and node != root:
+			tr = tr * (node as Node3D).transform
+		if node is MeshInstance3D:
+			var a: AABB = tr * (node as MeshInstance3D).get_aabb()
+			out = a if first else out.merge(a)
+			first = false
+		for ch in node.get_children():
+			stack.append([ch, tr])
+	return out
+
+
+## Brillo pegado al arma: chispas repartidas a lo largo de la hoja (o de las palas del arco) y un
+## destello pequeno en la punta. Nunca mas grande que el arma.
+func _weapon_fx(c: Dictionary, wnode: Node3D, wt: int, col: Color, light: bool) -> void:
+	if wt < 2:
+		return
+	var box := local_bounds(wnode)
+	var axis := box.size.max_axis_index()
+	var center := box.get_center()
+	var length: float = box.size[axis]
+	# el arco se agarra por el centro; en las demas el efecto va hacia el extremo alejado del mango
+	var bow := String(wnode.scene_file_path).contains("bow")
+	var dir := Vector3.ZERO
+	dir[axis] = 1.0 if center[axis] >= 0.0 else -1.0
+	var tip := center + dir * length * 0.4
+	var mid := center if bow else center + dir * length * 0.2
+	var extents := box.size * 0.3
+	extents[axis] = length * (0.45 if bow else 0.28)
+
+	var em := _glow_emitter(col, 4 + 2 * wt, 0.45, 0.13, 0.35)
+	em.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	em.emission_box_extents = extents
+	em.position = mid
+	em.initial_velocity_max = 0.25
+	wnode.add_child(em)
+	c.gear.append(em)
+	if wt >= 3 and not bow:
+		var gl := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.42, 0.42)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.albedo_texture = load("res://assets/sprites/fx_glow.png")
+		m.albedo_color = Color(col, 0.22)
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		qm.material = m
+		gl.mesh = qm
+		gl.position = tip
+		gl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		wnode.add_child(gl)
+		c.gear.append(gl)
+	if wt >= 4:
+		var fl := _glow_emitter(Color(1.0, 0.5, 0.12) if col == GEAR_COL[3] else col, 6, 0.35, 0.14, 1.2)
+		fl.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		fl.emission_box_extents = extents
+		fl.position = mid
+		wnode.add_child(fl)
+		c.gear.append(fl)
+		if light:
+			var li := OmniLight3D.new()
+			li.light_color = col
+			li.light_energy = 0.25
+			li.omni_range = 2.5
+			li.position = mid
+			wnode.add_child(li)
+			c.gear.append(li)
+
+
 ## Aplica los efectos visuales del equipo segun nivel y rareza.
 ## weapon_item: item del arma (o null). body_tier/body_rar: resumen del resto del equipo.
 func apply_gear_fx(c: Dictionary, weapon_item, body_tier: int, body_rar: int) -> void:
@@ -290,51 +371,22 @@ func apply_gear_fx(c: Dictionary, weapon_item, body_tier: int, body_rar: int) ->
 	if weapon_item != null:
 		wt = Data.gear_tier(weapon_item)
 		wcol = GEAR_COL[weapon_item.r]
-	var wnode: Node3D = c.weapons[0] if c.weapons.size() > 0 else null
-	if wnode != null:
-		var wmeshes := meshes(wnode)
-		_next_pass(wmeshes, rim_mat(wcol, 0.55 + 0.18 * wt, 1.8) if wt >= 1 or (weapon_item != null and weapon_item.r >= 2) else null)
-		var sz: Vector3 = Vector3(0.5, 1.5, 0.2)
-		if wt >= 2:
-			var em := _glow_emitter(wcol, 6 + 3 * wt, 0.7, 0.3, 1.2)
-			em.position = Vector3(0, 0.9, 0)
-			wnode.add_child(em)
-			c.gear.append(em)
-		if wt >= 3:
-			var gl := MeshInstance3D.new()
-			var qm := QuadMesh.new()
-			qm.size = Vector2(1.3, 1.3)
-			var m := StandardMaterial3D.new()
-			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-			m.albedo_texture = load("res://assets/sprites/fx_glow.png")
-			m.albedo_color = Color(wcol, 0.3)
-			m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-			m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-			qm.material = m
-			gl.mesh = qm
-			gl.position = Vector3(0, 0.8, 0)
-			gl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			wnode.add_child(gl)
-			c.gear.append(gl)
-		if wt >= 4:
-			var fl := _glow_emitter(Color(1.0, 0.5, 0.12) if wcol == GEAR_COL[3] else wcol, 8, 0.45, 0.3, 2.2)
-			fl.position = Vector3(0, 0.7, 0)
-			wnode.add_child(fl)
-			c.gear.append(fl)
-			var li := OmniLight3D.new()
-			li.light_color = wcol
-			li.light_energy = 0.45
-			li.omni_range = 3.5
-			li.position = Vector3(0, 0.9, 0)
-			wnode.add_child(li)
-			c.gear.append(li)
+	# los efectos se ajustan a la forma real de cada arma (espada, hacha, baston, arco...); el escudo no brilla
+	var first := true
+	for wnode in c.weapons:
+		if String(wnode.scene_file_path).contains("shield"):
+			continue
+		var rim: Material = null
+		if wt >= 1 or (weapon_item != null and weapon_item.r >= 2):
+			rim = rim_mat(wcol, 0.3 + 0.08 * wt, 2.6)
+		_next_pass(meshes(wnode), rim)
+		_weapon_fx(c, wnode, wt, wcol, first)
+		first = false
 	# ---- cuerpo
 	var bcol: Color = GEAR_COL[body_rar]
-	_next_pass(c.body, rim_mat(bcol, 0.45 + 0.2 * body_tier, 2.6) if body_tier >= 1 else null)
+	_next_pass(c.body, rim_mat(bcol, 0.2 + 0.08 * body_tier, 3.2) if body_tier >= 1 else null)
 	if body_tier >= 2:
-		var ring := _gear_quad("res://assets/sprites/fx_aura.png", Color(bcol, 0.55), 3.2, 0.06)
+		var ring := _gear_quad("res://assets/sprites/fx_aura.png", Color(bcol, 0.38), 3.0, 0.06)
 		c.root.add_child(ring)
 		c.gear.append(ring)
 		c["ring"] = ring
@@ -344,7 +396,7 @@ func apply_gear_fx(c: Dictionary, weapon_item, body_tier: int, body_rar: int) ->
 		c.root.add_child(orb)
 		c.gear.append(orb)
 	if body_tier >= 4:
-		var col_m := _gear_quad("res://assets/sprites/fx_glow.png", Color(bcol, 0.22), 4.2, 0.08)
+		var col_m := _gear_quad("res://assets/sprites/fx_glow.png", Color(bcol, 0.1), 3.6, 0.08)
 		c.root.add_child(col_m)
 		c.gear.append(col_m)
 		var li2 := OmniLight3D.new()

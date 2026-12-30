@@ -119,6 +119,7 @@ var ability := Abilities.new()
 var trial := ""               # rama que se intenta ganar ("" = partida normal)
 var trial_spawned := false
 var trial_rank := 1
+var joy_finger := -1
 var powers := preload("res://scripts/powers.gd").new()
 var dust_t := 0.0
 var motes: CPUParticles3D
@@ -188,8 +189,7 @@ func _ready() -> void:
 
 
 func _make_hero() -> void:
-	var def := Data.hero_model(hero_id)
-	hero = Models.character(def, true)
+	hero = Models.character(Save.hero_look(), true)
 	add_child(hero.root)
 	var ap: AnimationPlayer = hero.anim
 	htree = AnimationTree.new()
@@ -198,7 +198,7 @@ func _make_hero() -> void:
 	var bt := AnimationNodeBlendTree.new()
 	var loco := AnimationNodeBlendSpace1D.new()
 	var a_idle := AnimationNodeAnimation.new()
-	a_idle.animation = "Idle_A" if style.type == "melee" else "Idle_B"
+	a_idle.animation = "Idle_A" if style.type == "melee" else ("Ranged_Bow_Idle" if hero_id == "ranger" else "Idle_B")
 	var a_run := AnimationNodeAnimation.new()
 	a_run.animation = "Running_A"
 	loco.add_blend_point(a_idle, 0.0)
@@ -224,13 +224,29 @@ func _make_hero() -> void:
 	bt.add_node("hshot", hshot)
 	bt.add_node("ts", ts)
 	bt.connect_node("ts", 0, "atk")
-	bt.connect_node("shot", 0, "loco")
+	if hero_id == "ranger":
+		# el arco se lleva siempre de pie: el brazo izquierdo usa la pose de arco tambien al correr
+		var hold := AnimationNodeAnimation.new()
+		hold.animation = "Ranged_Bow_Idle"
+		var arm := AnimationNodeBlend2.new()
+		arm.filter_enabled = true
+		for b in ["upperarm.l", "lowerarm.l", "wrist.l", "hand.l", "handslot.l"]:
+			arm.set_filter_path(NodePath("Rig_Medium/Skeleton3D:" + b), true)
+		bt.add_node("hold", hold)
+		bt.add_node("arm", arm)
+		bt.connect_node("arm", 0, "loco")
+		bt.connect_node("arm", 1, "hold")
+		bt.connect_node("shot", 0, "arm")
+	else:
+		bt.connect_node("shot", 0, "loco")
 	bt.connect_node("shot", 1, "ts")
 	bt.connect_node("hshot", 0, "shot")
 	bt.connect_node("hshot", 1, "hit")
 	bt.connect_node("output", 0, "hshot")
 	htree.tree_root = bt
 	htree.active = true
+	if hero_id == "ranger":
+		htree.set("parameters/arm/blend_amount", 1.0)
 	var atk_len: float = ap.get_animation(style.anim).length
 	htree.set("parameters/ts/scale", clampf(atk_len / maxf(0.35, style.cd * 0.9), 1.0, 2.6))
 	# anillo bajo el heroe
@@ -248,36 +264,36 @@ func _notification(what: int) -> void:
 # ================================================================== ENTRADA
 
 func _input(event: InputEvent) -> void:
-	# cualquier dedo puede usar la habilidad mientras otro mueve el joystick
-	if state == "play" and event is InputEventScreenTouch and event.pressed and ability.hit_test(event.position):
-		ability.use()
+	if event is InputEventScreenTouch:
+		# al levantar el dedo del joystick se suelta aunque haya una ventana abierta
+		if not event.pressed and event.index == joy_finger:
+			_release_joy()
+		# cualquier dedo puede usar la habilidad mientras otro mueve el joystick
+		elif event.pressed and state == "play" and ability.hit_test(event.position):
+			ability.use()
+			get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if state != "play":
 		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and ability.hit_test(event.position):
-		ability.use()
-		return
-	if event is InputEventKey and event.pressed and event.keycode == KEY_SPACE:
-		ability.use()
-		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed:
-			joy_on = true
-			joy_origin = event.position
-			joy_vec = Vector2.ZERO
-		else:
-			joy_on = false
-			joy_vec = Vector2.ZERO
-	elif event is InputEventMouseMotion and joy_on:
+	if event is InputEventScreenTouch and event.pressed and joy_finger == -1:
+		joy_finger = event.index
+		joy_on = true
+		joy_origin = event.position
+		joy_vec = Vector2.ZERO
+	elif event is InputEventScreenDrag and joy_on and event.index == joy_finger:
 		var d: Vector2 = event.position - joy_origin
 		if d.length() > 70.0:
 			joy_origin = event.position - d.normalized() * 70.0
 			d = event.position - joy_origin
 		joy_vec = (d / 55.0).limit_length(1.0)
-	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-		_show_pause()
+
+
+func _release_joy() -> void:
+	joy_finger = -1
+	joy_on = false
+	joy_vec = Vector2.ZERO
 
 
 # ================================================================== BUCLE
@@ -315,12 +331,7 @@ func _process(delta: float) -> void:
 
 
 func _update_player(delta: float) -> void:
-	var v := Vector2.ZERO
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): v.x -= 1
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): v.x += 1
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): v.y -= 1
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.y += 1
-	v = v.normalized() if v != Vector2.ZERO else joy_vec
+	var v := joy_vec
 	moving = v.length() > 0.1
 	pos += v * speed * (1.3 if ability.buff_t > 0.0 else 1.0) * delta
 	pos = world.push_out(pos, 0.6)
@@ -1625,7 +1636,7 @@ func _update_timed(delta: float) -> void:
 
 
 func _open_chest(p: Vector2) -> void:
-	var it := Data.random_item(Data.boss_odds(maxi(0, boss_serial - 1)))
+	var it := Data.random_item(Data.boss_odds(maxi(0, boss_serial - 1)), 0, hero_id)
 	run_loot.append(it)
 	run_gold += int(40 * gold_mult)
 	hp = max_hp
@@ -1665,6 +1676,8 @@ func _build_choices() -> void:
 	for id in Data.SKILLS.keys():
 		var s: Dictionary = Data.SKILLS[id]
 		var lv: int = skills.get(id, 0)
+		if s.type == "weapon" and not Data.SKILL_POOL[hero_id].has(id):
+			continue
 		if lv >= Data.MAX_SKILL:
 			continue
 		if lv == 0 and s.type == "weapon" and wcount >= Data.MAX_WEAPONS:
@@ -1750,7 +1763,7 @@ func _build_atmosphere() -> void:
 	sh.reparent(hero.root, false)
 	sh.position = Vector3(0, 0.025, 0)
 	# motas de luz flotando alrededor
-	motes = fx.emitter(Color(1.0, 0.85, 0.45), 22, 4.0, 0.055, 0.35)
+	motes = fx.emitter(Color(1.0, 0.85, 0.45), 22, 4.0, 0.14, 0.35)
 	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	motes.emission_box_extents = Vector3(11, 2.0, 13)
 	motes.local_coords = false
@@ -1854,7 +1867,7 @@ func _build_hud() -> void:
 	var top := UI.hbox(8)
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top.offset_left = 10
-	top.offset_top = 10
+	top.offset_top = 10 + UI.safe_top(self)
 	top.offset_right = -10
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(top)
@@ -1884,7 +1897,8 @@ func _build_hud() -> void:
 	top.add_child(lv)
 	var nh := UI.hbox(6)
 	nh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	nh.add_child(UI.label(hdef.name, 20))
+	var who := UI.label(Data.title(hero_id, Save.rank_of(hero_id)) if Data.RANKS.has(hero_id) else str(hdef.name), 16)
+	nh.add_child(who)
 	lbl_level = UI.label("Nv 1", 18, Color("#ffd84a"))
 	nh.add_child(lbl_level)
 	lv.add_child(nh)
@@ -1934,7 +1948,7 @@ func _build_hud() -> void:
 
 	boss_panel = UI.vbox(2)
 	boss_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	boss_panel.offset_top = 112
+	boss_panel.offset_top = 112 + UI.safe_top(self)
 	boss_panel.offset_left = 50
 	boss_panel.offset_right = -50
 	boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2034,7 +2048,7 @@ func _update_hud() -> void:
 	xp_bar.value = xp
 	hp_bar.max_value = max_hp
 	hp_bar.value = hp
-	hp_label.text = "%d / %d" % [int(ceil(hp)), int(max_hp)]
+	hp_label.text = "%d / %d" % [int(ceil(hp)), int(ceil(max_hp))]
 	if trial != "":
 		lbl_wave.text = "PRUEBA"
 		wave_bar.value = 0.0
@@ -2159,8 +2173,8 @@ func _skill_card(id: String) -> Button:
 			name = "Ataque de " + hdef.name
 		var ds: Array = s.desc
 		desc = ds[mini(lv, ds.size() - 1)]
-		if id == "slash" and hero_id == "mage" and lv > 0:
-			desc = "+30% daño del rayo"
+		if id == "slash" and Data.ATTACK_DESC.has(hero_id):
+			desc = Data.ATTACK_DESC[hero_id][mini(lv, 4)]
 		kind = "PODER DE ATAQUE" if s.type == "weapon" else "MEJORA PASIVA"
 		kcol = Color("#ff9a5a") if s.type == "weapon" else Color("#6ad0ff")
 		icon_node = _skill_slot(id, lv + 1, 100.0, false)

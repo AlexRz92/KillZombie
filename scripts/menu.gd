@@ -116,7 +116,7 @@ func _build_top() -> Control:
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_left", 14)
 	m.add_theme_constant_override("margin_right", 14)
-	m.add_theme_constant_override("margin_top", 12)
+	m.add_theme_constant_override("margin_top", 12 + int(UI.safe_top(self)))
 	m.add_theme_constant_override("margin_bottom", 4)
 	var h := UI.hbox(10)
 	m.add_child(h)
@@ -691,17 +691,17 @@ func _build_stage() -> void:
 func _show_stage_hero() -> void:
 	if not stage_hero.is_empty():
 		stage_hero.root.queue_free()
-	stage_hero = Models.character(Data.hero_model(Save.hero), true)
+	stage_hero = Models.character(Save.hero_look(), true)
 	stage_root.add_child(stage_hero.root)
-	stage_hero.anim.play("Idle_A")
+	stage_hero.anim.play("Ranged_Bow_Idle" if Save.hero == "ranger" else "Idle_A")
 	stage_hero.anim.seek(randf() * 1.0, true)
 	Models.apply_gear_fx(stage_hero, Save.weapon_item(), Save.body_tier(), Save.body_rarity())
 
 
 func _on_stage_input(e: InputEvent) -> void:
-	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+	if e is InputEventScreenTouch:
 		dragging = e.pressed
-	elif e is InputEventMouseMotion and dragging:
+	elif e is InputEventScreenDrag and dragging:
 		drag_rot += e.relative.x * 0.012
 
 
@@ -725,7 +725,7 @@ func _fill_gear() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 6)
 	v.add_child(row)
-	var empty_icons := {"arma": "i_sword", "casco": "i_helmet", "armadura": "i_armor", "guantes": "i_gloves", "botas": "i_boots", "anillo": "i_ring"}
+	var empty_icons := {"arma": Data.ITEMS[Data.weapons_for(Save.hero)[0]].icon, "casco": "i_helmet", "armadura": "i_armor", "guantes": "i_gloves", "botas": "i_boots", "anillo": "i_ring"}
 	for s in Data.SLOTS:
 		var col := UI.vbox(0)
 		var idx: int = Save.equipped[s]
@@ -764,6 +764,7 @@ func _fill_gear() -> void:
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(sc)
+	UI.touch_scroll.call_deferred(sc)
 	var grid := GridContainer.new()
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 8)
@@ -782,6 +783,9 @@ func _fill_gear() -> void:
 		return ia.lvl > ib.lvl)
 	for i in order:
 		var b2 := UI.slot_button(Save.items[i], 92.0, i == sel_item)
+		# las armas de otras ramas se ven apagadas
+		if not Data.can_use(Save.items[i].type, Save.hero):
+			b2.modulate = Color(0.55, 0.5, 0.65)
 		var ii: int = i
 		b2.pressed.connect(func():
 			Sfx.play("click")
@@ -819,18 +823,30 @@ func _fill_detail(dc: VBoxContainer) -> void:
 	var maxl := Data.max_level(it)
 	info.add_child(UI.label("Nivel %d / %d" % [it.lvl, maxl], 20, Color.WHITE, 5))
 	# estadisticas
-	var stats := Data.item_stats(it)
+	var usable := Data.can_use(it.type, Save.hero)
+	var stats := _race_stats(it)
 	var nxt := it.duplicate()
 	nxt.lvl += 1
-	var nstats := Data.item_stats(nxt)
+	var nstats := _race_stats(nxt)
 	for k in stats.keys():
 		var r := UI.hbox(8)
-		var lb := UI.label(Data.fmt_stat(k, stats[k]), 22, Color("#8dff8d") if k != "def" else Color("#8dc8ff"), 5)
+		var bonus: bool = usable and Data.affinity(Save.hero, k) > 1.0
+		var lb := UI.label(Data.fmt_stat(k, stats[k]) + ("  ★" if bonus else ""), 22, Color("#ffe27a") if bonus else (Color("#8dff8d") if k != "def" else Color("#8dc8ff")), 5)
 		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		r.add_child(lb)
 		if it.lvl < maxl:
 			r.add_child(UI.label("> " + Data.fmt_stat(k, nstats[k]).substr(1), 17, Color("#ffe27a"), 4))
 		dc.add_child(r)
+	var note := ""
+	if not usable:
+		var who: Array = []
+		for c in Data.ITEMS[it.type]["for"]:
+			who.append(Data.HEROES[c].name)
+		note = "Solo lo puede usar: %s" % ", ".join(who)
+	elif Data.AFFINITY.has(Save.hero):
+		note = "★ afinidad de %s (+25%%)" % Data.HEROES[Save.hero].name
+	if note != "":
+		dc.add_child(UI.label(note, 15, Color("#ff9a9a") if not usable else Color("#ffe27a"), 4))
 	# efectos por nivel
 	var tier := Data.gear_tier(it)
 	var names := Data.gear_fx_names(base.slot)
@@ -880,6 +896,7 @@ func _fill_detail(dc: VBoxContainer) -> void:
 			br.add_child(un)
 	else:
 		var eq := UI.button("EQUIPAR", "blue", 21, Vector2(130, 62))
+		eq.disabled = not usable
 		eq.pressed.connect(func():
 			Save.equip(idx)
 			Sfx.play("upgrade")
@@ -911,6 +928,7 @@ func _fill_hero() -> void:
 	sc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	p.add_child(sc)
+	UI.touch_scroll.call_deferred(sc)
 	var v := UI.vbox(10)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var mg := UI.margin(v, 14, 6, 14, 12)
@@ -960,11 +978,17 @@ func _fill_hero() -> void:
 	hs.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	hs.add_child(hr)
 	v.add_child(hs)
+	UI.touch_scroll.call_deferred(hs)
 	# estadisticas
 	var sp := UI.panel("deep")
 	v.add_child(sp)
 	var sv := UI.vbox(6)
 	sp.add_child(sv)
+	if Data.AFFINITY.has(id):
+		var af := UI.label("★ " + Data.affinity_text(id), 15, Color("#ffe27a"), 4)
+		af.autowrap_mode = TextServer.AUTOWRAP_WORD
+		af.custom_minimum_size = Vector2(440, 0)
+		sv.add_child(af)
 	for k in Data.POINT_ORDER:
 		var ps: Dictionary = Data.POINT_STATS[k]
 		var used: int = e.pts[k]
@@ -974,7 +998,8 @@ func _fill_hero() -> void:
 		nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var nr := UI.hbox(6)
 		nr.add_child(UI.label(ps.name, 20, Color.WHITE, 5))
-		var bonus := UI.label(Data.fmt_point_bonus(k, used) if used > 0 else "", 18, Color("#8dff8d"), 4)
+		var aff := Data.affinity(id, k)
+		var bonus := UI.label((Data.fmt_point_bonus(k, used, aff) + (" ★" if aff > 1.0 else "")) if used > 0 else "", 18, Color("#8dff8d") if aff <= 1.0 else Color("#ffe27a"), 4)
 		nr.add_child(bonus)
 		nv.add_child(nr)
 		var pr := Control.new()
@@ -1265,7 +1290,7 @@ func _chest_opening(ch: Dictionary, res: Dictionary) -> void:
 		var gl := UI.label("¡Premio garantizado!", 20, Color("#ffe27a"), 5)
 		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(gl)
-	var st := Data.item_stats(it)
+	var st := _race_stats(it)
 	var sl := UI.vbox(0)
 	for k in st.keys():
 		var l := UI.label(Data.fmt_stat(k, st[k]), 20, Color("#8dff8d"), 5)
@@ -1277,6 +1302,15 @@ func _chest_opening(ch: Dictionary, res: Dictionary) -> void:
 		sel_item = Save.items.size() - 1
 		_fill_shop())
 	v.add_child(ok_btn)
+
+
+## Lo que aporta la pieza a la rama actual (con la afinidad incluida).
+func _race_stats(it: Dictionary) -> Dictionary:
+	var out := Data.item_stats(it)
+	if Data.can_use(it.type, Save.hero):
+		for k in out.keys():
+			out[k] *= Data.affinity(Save.hero, k)
+	return out
 
 
 # ================================================================== VENTANAS

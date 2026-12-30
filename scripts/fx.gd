@@ -106,7 +106,7 @@ void fragment() {
 	float n2 = texture(noise, UV * vec2(5.0, 2.5) - vec2(TIME * 0.6, TIME * 0.9)).r;
 	vec3 c = mix(hot.rgb, mid.rgb, clamp(fres * 1.4 + (n - 0.5) * 0.9, 0.0, 1.0));
 	ALBEDO = c * energy * (0.8 + 0.4 * n2);
-	ALPHA = clamp((1.0 - fres * 0.75) + (n - 0.5) * 0.4, 0.0, 1.0) * fade;
+	ALPHA = clamp((1.0 - fres * 0.75) + (n - 0.5) * 0.8, 0.0, 1.0) * fade * 0.6;
 }
 """
 
@@ -295,6 +295,8 @@ func _ready() -> void:
 	_shaders["ground_add"] = _mk(SH_GROUND % "blend_add")
 	_shaders["ground_mix"] = _mk(SH_GROUND % "blend_mix")
 	_shaders["fire"] = _mk(SH_FIRE)
+	# mezcla normal: en aditivo las llamas se lavan a blanco sobre el pasto claro
+	_shaders["flame"] = _mk(SH_FIRE.replace("blend_add", "blend_mix"))
 	_shaders["ribbon"] = _mk(SH_RIBBON)
 	_shaders["spark"] = _mk(SH_SPARK)
 	_shaders["column"] = _mk(SH_COLUMN)
@@ -577,6 +579,8 @@ func emitter(color: Color, amount := 14, life := 0.4, size := 0.35, up := 2.5) -
 	var qm := QuadMesh.new()
 	var m := mat("fx_glow", Color.WHITE, true, true)
 	m.vertex_color_use_as_albedo = true
+	# sin esto las particulas ignoran su tamano y se dibujan todas de 1 unidad (manchas blancas)
+	m.billboard_keep_scale = true
 	qm.material = m
 	p.mesh = qm
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -804,6 +808,8 @@ func burst(pos: Vector3, color: Color, amount := 12, speed := 3.0, size := 0.6, 
 	var qm := QuadMesh.new()
 	var m := mat(t, Color.WHITE, additive, true)
 	m.vertex_color_use_as_albedo = true
+	# sin esto las particulas ignoran su tamano y se dibujan todas de 1 unidad (manchas blancas)
+	m.billboard_keep_scale = true
 	qm.material = m
 	p.mesh = qm
 	p.position = pos
@@ -921,7 +927,7 @@ func number(pos: Vector3, text: String, color: Color, size := 1.0) -> void:
 	l.outline_size = 18
 	l.outline_modulate = Color("#28181f")
 	l.modulate = color
-	l.pixel_size = 0.012 * size
+	l.pixel_size = 0.008 * size
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.render_priority = 5
@@ -1023,13 +1029,13 @@ func flame_cone(length: float, half: float) -> Node3D:
 		cm.cap_bottom = false
 		var mi := MeshInstance3D.new()
 		mi.mesh = cm
-		mi.material_override = smat("fire", {"hot": Color(1.0, 0.97, 0.7), "mid": Color(1.0, 0.38, 0.06) if k == 0 else Color(1.0, 0.75, 0.2),
-			"energy": 1.5 if k == 0 else 2.0})
+		mi.material_override = smat("flame", {"hot": Color(1.0, 0.82, 0.3), "mid": Color(1.0, 0.3, 0.03) if k == 0 else Color(1.0, 0.6, 0.1),
+			"energy": 1.0 if k == 0 else 1.15})
 		mi.rotation.x = PI / 2.0
 		mi.position.z = length / 2.0
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
-	var em := emitter(Color(1.0, 0.45, 0.08), 44, 0.55, 0.9, 0.6)
+	var em := emitter(Color(1.0, 0.38, 0.04), 24, 0.55, 0.55, 0.6)
 	em.direction = Vector3(0, 0, 1)
 	em.spread = rad_to_deg(half) * 0.8
 	em.initial_velocity_min = length / 0.55 * 0.6
@@ -1037,7 +1043,7 @@ func flame_cone(length: float, half: float) -> Node3D:
 	root.add_child(em)
 	var li := OmniLight3D.new()
 	li.light_color = Color(1.0, 0.55, 0.2)
-	li.light_energy = 2.2
+	li.light_energy = 1.3
 	li.omni_range = length * 1.1
 	li.position = Vector3(0, 0, length * 0.4)
 	root.add_child(li)
@@ -1123,7 +1129,7 @@ func _process(delta: float) -> void:
 			"number":
 				var lb := n as Label3D
 				var pop := 1.0 + (0.5 * (1.0 - pr * 6.0) if pr < 0.16 else 0.0)
-				lb.pixel_size = 0.012 * e.size * pop
+				lb.pixel_size = 0.008 * e.size * pop
 				lb.position = e.p0 + Vector3(e.vx * pr, 1.4 * pr - 0.6 * pr * pr, 0)
 				var c: Color = lb.modulate
 				c.a = 1.0 - maxf(0.0, pr - 0.6) / 0.4

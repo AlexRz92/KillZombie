@@ -60,6 +60,7 @@ func _ready() -> void:
 		pe.lvl = info.level
 		for k in Data.POINT_ORDER:
 			pe.pts[k] = info.req.get(k, 0)
+	Save.ensure_weapon()
 	super._ready()
 
 

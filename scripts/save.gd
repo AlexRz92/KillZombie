@@ -148,6 +148,7 @@ func load_game() -> void:
 		if equipped["arma"] == -1:
 			items.append({"type": "espada", "r": 0, "lvl": 1})
 			equipped["arma"] = items.size() - 1
+	ensure_weapon()
 
 
 func save_game() -> void:
@@ -175,7 +176,37 @@ func is_equipped(index: int) -> bool:
 	return equipped.values().has(index)
 
 
+## El arma equipada tiene que ser de la rama actual. Si no lo es, se pone la mejor que
+## tengas; si no tienes ninguna, la que llevabas se reforja (misma rareza y nivel).
+func ensure_weapon() -> void:
+	var cur = equipped_item("arma")
+	if cur != null and Data.can_use(cur.type, hero):
+		return
+	var best := -1
+	for i in range(items.size()):
+		var it: Dictionary = items[i]
+		if Data.ITEMS[it.type].slot != "arma" or not Data.can_use(it.type, hero):
+			continue
+		if best == -1 or it.r > items[best].r or (it.r == items[best].r and it.lvl > items[best].lvl):
+			best = i
+	if best >= 0:
+		equipped["arma"] = best
+	elif cur != null:
+		cur.type = Data.weapons_for(hero)[0]
+	else:
+		items.append({"type": Data.weapons_for(hero)[0], "r": 0, "lvl": 1})
+		equipped["arma"] = items.size() - 1
+
+
+## Modelo del heroe con el arma que lleva equipada.
+func hero_look() -> Dictionary:
+	var w = equipped_item("arma")
+	return Data.hero_model(hero, w.type if w != null else "")
+
+
 func equip(index: int) -> void:
+	if not Data.can_use(items[index].type, hero):
+		return
 	var slot: String = Data.ITEMS[items[index].type].slot
 	equipped[slot] = index
 	save_game()
@@ -193,7 +224,7 @@ func add_item(it: Dictionary) -> void:
 	var slot: String = Data.ITEMS[it.type].slot
 	# equipa automaticamente si el espacio esta vacio o el nuevo es mejor
 	var cur = equipped_item(slot)
-	if cur == null or it.r > cur.r:
+	if Data.can_use(it.type, hero) and (cur == null or it.r > cur.r):
 		equipped[slot] = items.size() - 1
 
 
@@ -254,7 +285,7 @@ func chest_def(id: String) -> Dictionary:
 func _open_chest(ch: Dictionary, odds: Array) -> Dictionary:
 	var cnt: int = int(pity.get(ch.id, 0)) + 1
 	var forced: bool = ch.pity > 0 and cnt >= ch.pity
-	var it := Data.random_item(odds, ch.pity_min if forced else 0)
+	var it := Data.random_item(odds, ch.pity_min if forced else 0, hero)
 	if ch.pity > 0:
 		pity[ch.id] = 0 if it.r >= ch.pity_min else cnt
 	add_item(it)
@@ -317,6 +348,7 @@ func ascend(id: String) -> bool:
 		return false
 	gold -= cost
 	hero = id
+	ensure_weapon()
 	save_game()
 	return true
 
@@ -363,6 +395,7 @@ func complete_trial(id: String) -> void:
 	gold = maxi(0, gold - trial_cost(id))
 	hero = id
 	ranks[id] = r
+	ensure_weapon()
 	save_game()
 
 
@@ -381,14 +414,15 @@ func hero_stats(id := "", rank := 0) -> Dictionary:
 		st[k] += h.growth[k] * (rank - 1)
 	var e := hdata(id)
 	for k in Data.POINT_ORDER:
-		st[k] += Data.POINT_STATS[k].per * e.pts[k]
+		st[k] += Data.POINT_STATS[k].per * e.pts[k] * Data.affinity(id, k)
 	for s in Data.SLOTS:
 		var it = equipped_item(s)
 		if it == null:
 			continue
 		var ist := Data.item_stats(it)
 		for k in ist.keys():
-			st[k] += ist[k]
+			# el arma de otra rama no cuenta al comparar ramas: se usaria la propia equivalente
+			st[k] += ist[k] * Data.affinity(id, k)
 	st["atk"] *= 1.0 + st["atkp"]
 	st["cdr"] = minf(st["cdr"], 0.5)
 	return st

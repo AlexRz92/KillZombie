@@ -15,16 +15,88 @@ const SLOTS := ["arma", "casco", "armadura", "guantes", "botas", "anillo"]
 const SLOT_NAMES := {"arma": "Arma", "casco": "Casco", "armadura": "Armadura", "guantes": "Guantes", "botas": "Botas", "anillo": "Anillo"}
 
 # stats: atk, hp, def, crit (prob.), spd (multiplicador extra), cdr (reduccion enfriamiento), atkp (% ataque)
+# "for" = ramas que pueden usar el arma. Las piezas de armadura sirven para todas.
 const ITEMS := {
-	"espada": {"slot": "arma", "name": "Espada", "icon": "i_sword", "stats": {"atk": 10.0, "crit": 0.02}},
-	"martillo": {"slot": "arma", "name": "Martillo", "icon": "i_hammer", "stats": {"atk": 13.0}},
-	"lanza": {"slot": "arma", "name": "Lanza", "icon": "i_spear", "stats": {"atk": 9.0, "spd": 0.04}},
+	"espada": {"slot": "arma", "name": "Espada", "icon": "i_sword", "for": ["novato", "knight"], "stats": {"atk": 10.0, "crit": 0.02}},
+	"lanza": {"slot": "arma", "name": "Lanza", "icon": "i_spear", "for": ["knight"], "stats": {"atk": 9.0, "hp": 20.0, "def": 1.0}},
+	"hacha": {"slot": "arma", "name": "Hacha de guerra", "icon": "i_axe", "for": ["barbarian"], "stats": {"atk": 11.0, "hp": 25.0}},
+	"martillo": {"slot": "arma", "name": "Martillo", "icon": "i_hammer", "for": ["barbarian"], "stats": {"atk": 13.0}},
+	"dagas": {"slot": "arma", "name": "Dagas gemelas", "icon": "i_daggers", "for": ["rogue"], "stats": {"atk": 8.0, "crit": 0.04, "spd": 0.02}},
+	"baston": {"slot": "arma", "name": "Bastón arcano", "icon": "i_staff", "for": ["mage"], "stats": {"atk": 9.0, "atkp": 0.04, "cdr": 0.02}},
+	"arco": {"slot": "arma", "name": "Arco", "icon": "i_bow", "for": ["ranger"], "stats": {"atk": 10.0, "crit": 0.04}},
 	"casco": {"slot": "casco", "name": "Casco", "icon": "i_helmet", "stats": {"hp": 30.0, "def": 1.0}},
 	"armadura": {"slot": "armadura", "name": "Armadura", "icon": "i_armor", "stats": {"hp": 55.0, "def": 2.0}},
 	"guantes": {"slot": "guantes", "name": "Guantes", "icon": "i_gloves", "stats": {"atk": 4.0, "crit": 0.03}},
 	"botas": {"slot": "botas", "name": "Botas", "icon": "i_boots", "stats": {"hp": 15.0, "spd": 0.05}},
 	"anillo": {"slot": "anillo", "name": "Anillo", "icon": "i_ring", "stats": {"atkp": 0.05, "cdr": 0.03}},
 }
+
+# Modelo que el heroe lleva en la mano segun el arma equipada.
+const WEAPON_LOOK := {
+	"espada": {"weapon_r": "items/sword_1handed.gltf"},
+	"lanza": {"weapon_r": "weapons/spear_A.gltf"},
+	"hacha": {"weapon_r": "items/axe_2handed.gltf"},
+	"martillo": {"weapon_r": "weapons/hammer_A.gltf"},
+	"dagas": {"weapon_r": "items/dagger.gltf", "weapon_l": "items/dagger.gltf"},
+	"baston": {"weapon_r": "items/staff.gltf"},
+	"arco": {"weapon_l": "items/bow_withString.gltf"},
+}
+
+# Afinidad de raza: estas estadisticas rinden un 25% mas (puntos y equipo) en esa rama.
+const AFFINITY := {
+	"knight": ["hp", "def"],
+	"barbarian": ["hp", "atk"],
+	"rogue": ["spd", "crit"],
+	"mage": ["atkp", "cdr"],
+	"ranger": ["atk", "crit"],
+}
+const AFFINITY_BONUS := 1.25
+
+# Poderes que pueden salir al subir de nivel en la partida, segun la rama (las mejoras pasivas salen a todos).
+const SKILL_POOL := {
+	"novato": ["slash", "kunai", "boomerang", "aura", "quake"],
+	"knight": ["slash", "fire", "aura", "quake", "bolt"],
+	"barbarian": ["slash", "boomerang", "quake", "meteor", "tornado"],
+	"rogue": ["slash", "kunai", "poison", "tornado", "boomerang"],
+	"mage": ["slash", "bolt", "frost", "meteor", "dragon", "tornado"],
+	"ranger": ["slash", "arrows", "poison", "frost", "tornado"],
+}
+
+# Texto del ataque basico en la subida de nivel.
+const ATTACK_DESC := {
+	"knight": ["Golpeas con tu arma", "+30% daño del golpe", "Golpeas también hacia atrás", "+30% daño y alcance", "Golpe doble devastador"],
+	"barbarian": ["Giras con tu arma", "+30% daño del giro", "Segundo giro", "+30% daño y alcance", "Giro doble devastador"],
+	"rogue": ["Cortas con tus dagas", "+30% daño del corte", "Cortas también hacia atrás", "+30% daño y alcance", "Corte doble devastador"],
+	"mage": ["Lanzas un rayo", "+30% daño del rayo", "+30% daño del rayo", "+30% daño del rayo", "+30% daño del rayo"],
+	"ranger": ["Disparas tu arco", "+30% daño de la flecha", "+1 flecha por disparo", "+30% daño y atraviesa más", "+1 flecha por disparo"],
+}
+
+
+static func can_use(type: String, hero_id: String) -> bool:
+	var it: Dictionary = ITEMS[type]
+	return not it.has("for") or it.for.has(hero_id)
+
+
+static func weapons_for(hero_id: String) -> Array:
+	var out: Array = []
+	for t in ITEMS.keys():
+		if ITEMS[t].slot == "arma" and can_use(t, hero_id):
+			out.append(t)
+	return out
+
+
+static func affinity(hero_id: String, stat: String) -> float:
+	return AFFINITY_BONUS if AFFINITY.get(hero_id, []).has(stat) else 1.0
+
+
+static func affinity_text(hero_id: String) -> String:
+	if not AFFINITY.has(hero_id):
+		return ""
+	var names: Array = []
+	for k in AFFINITY[hero_id]:
+		names.append("Ataque %" if k == "atkp" else STAT_NAMES[k])
+	return "Afinidad %s: +25%% en %s de equipo y puntos" % [HEROES[hero_id].name, " y ".join(names)]
+
 
 const STAT_NAMES := {"atk": "Ataque", "hp": "Vida", "def": "Defensa", "crit": "Crítico", "spd": "Velocidad", "cdr": "Enfriamiento", "atkp": "Ataque %"}
 
@@ -135,7 +207,7 @@ const ABILITIES := {
 # Prueba de ascenso: la primera vez que eliges una rama hay que tener nivel, puntos y vencer a su guardian.
 const TRIAL_LEVEL := 8
 const TRIALS := {
-	"knight": {"boss": 0, "name": "Guardián del Acero", "req": {"hp": 3, "def": 2}},
+	"knight": {"boss": 0, "name": "Guardián del Acero", "req": {"hp": 3, "def": 2}, "base_hp": 0.82},
 	"barbarian": {"boss": 2, "name": "Guardián de la Furia", "req": {"hp": 3, "atk": 2}},
 	"rogue": {"boss": 2, "name": "Guardián de las Sombras", "req": {"spd": 3, "crit": 2}},
 	"mage": {"boss": 1, "name": "Guardián Arcano", "req": {"atk": 3, "cdr": 2}},
@@ -209,7 +281,7 @@ static func title(id: String, rank: int) -> String:
 static func trial_info(id: String, rank: int) -> Dictionary:
 	var t: Dictionary = TRIALS[id]
 	if rank <= 1:
-		return {"level": TRIAL_LEVEL, "req": t.req, "gold": 0, "boss": t.boss, "name": t.name, "hp": 1.0, "dmg": 1.0}
+		return {"level": TRIAL_LEVEL, "req": t.req, "gold": 0, "boss": t.boss, "name": t.name, "hp": float(t.get("base_hp", 1.0)), "dmg": 1.0}
 	var u: Dictionary = RANK_UPS[rank]
 	var req := {}
 	for k in t.req.keys():
@@ -218,9 +290,15 @@ static func trial_info(id: String, rank: int) -> Dictionary:
 
 
 ## Definicion del modelo 3D del heroe para Models.character().
-static func hero_model(id: String) -> Dictionary:
+static func hero_model(id: String, weapon := "") -> Dictionary:
 	var h: Dictionary = HEROES[id]
-	return {"model": h.model, "hide": h.get("hide", []), "weapon_r": h.get("weapon_r", ""), "weapon_l": h.get("weapon_l", "")}
+	var out := {"model": h.model, "hide": h.get("hide", []), "weapon_r": h.get("weapon_r", ""), "weapon_l": h.get("weapon_l", "")}
+	if weapon != "" and can_use(weapon, id):
+		var look: Dictionary = WEAPON_LOOK[weapon]
+		out.weapon_r = look.get("weapon_r", "")
+		# el escudo del guerrero se queda en la mano izquierda
+		out.weapon_l = look.get("weapon_l", h.get("weapon_l", "") if id == "knight" else "")
+	return out
 
 
 # modelos de enemigos
@@ -362,8 +440,16 @@ static func roll_odds(odds: Array, min_rarity := 0) -> int:
 	return maxi(odds.size() - 1, min_rarity)
 
 
-static func random_item(odds: Array, min_rarity := 0) -> Dictionary:
-	var types := ITEMS.keys()
+## El arma que sale siempre es de la rama indicada.
+static func random_item(odds: Array, min_rarity := 0, hero_id := NOVICE) -> Dictionary:
+	var types: Array = []
+	for t in ITEMS.keys():
+		if ITEMS[t].slot != "arma":
+			types.append(t)
+	var mine := weapons_for(hero_id)
+	# las armas salen 3 de cada 8 veces
+	for i in range(3):
+		types.append(mine[i % mine.size()])
 	return {"type": types[randi() % types.size()], "r": roll_odds(odds, min_rarity), "lvl": 1}
 
 
@@ -386,9 +472,9 @@ static func hero_xp_need(l: int) -> int:
 	return int(90 + 38 * pow(l, 1.45))
 
 
-static func fmt_point_bonus(k: String, pts: int) -> String:
+static func fmt_point_bonus(k: String, pts: int, mult := 1.0) -> String:
 	var ps: Dictionary = POINT_STATS[k]
-	var v: float = ps.per * pts
+	var v: float = ps.per * pts * mult
 	if ps.pct:
 		return "+%.1f%%" % (v * 100.0)
 	return "+%d" % int(round(v)) if v >= 10.0 else "+%.1f" % v
