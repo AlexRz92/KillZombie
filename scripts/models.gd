@@ -18,6 +18,7 @@ var flash_mat: StandardMaterial3D
 var freeze_mat: StandardMaterial3D
 var glow_mat: StandardMaterial3D
 var boss_flash_mat: StandardMaterial3D
+var hurt_mat: StandardMaterial3D
 var poison_mat: StandardMaterial3D
 
 
@@ -31,6 +32,10 @@ func _ready() -> void:
 	freeze_mat.albedo_color = Color(0.2, 0.5, 1.0, 0.32)
 	poison_mat = flash_mat.duplicate()
 	poison_mat.albedo_color = Color(0.35, 0.9, 0.1, 0.28)
+	# el heroe destella en rojo al recibir daño (en blanco se perdia la silueta)
+	hurt_mat = flash_mat.duplicate()
+	hurt_mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+	hurt_mat.albedo_color = Color(1.0, 0.1, 0.05, 0.55)
 	boss_flash_mat = flash_mat.duplicate()
 	boss_flash_mat.albedo_color = Color(1, 0.85, 0.8, 0.18)
 	glow_mat = flash_mat.duplicate()

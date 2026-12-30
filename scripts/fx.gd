@@ -498,8 +498,15 @@ func runes(color: Color) -> MeshInstance3D:
 
 
 func scorch(pos: Vector2, r: float) -> void:
-	var mi := flat("fx_shadow", Vector3(pos.x, 0.03, pos.y), r * 2.3, Color(0.08, 0.04, 0.02, 0.6), false, randf() * TAU)
-	add(mi, 3.0, "fade_late")
+	var mi := flat("fx_shadow", Vector3(pos.x, 0.03, pos.y), r * 2.3, Color(0.08, 0.04, 0.02, 0.32), false, randf() * TAU)
+	add(mi, 2.0, "fade_late")
+
+
+## Circulo de runas que aparece y se apaga (invocaciones y conjuros).
+func runes_burst(pos: Vector2, r: float, color: Color) -> void:
+	ring(pos, r, color, 0.7, 0.08, 0.35)
+	pillar(pos, r * 0.25, color, 6.0, 0.6)
+	burst(Vector3(pos.x, 0.3, pos.y), color, 18, r * 1.6, 0.55, 0.8, 2.5, "fx_glow", true)
 
 
 # ------------------------------------------------------------------ LUZ, BRILLO, CHISPA
@@ -536,7 +543,7 @@ func flash_light(pos: Vector3, color: Color, energy := 4.0, rng := 6.0, dur := 0
 
 ## Impacto de golpe: estrella de luz + chispas.
 func impact(pos: Vector3, color: Color, big := false) -> void:
-	spark(pos, 2.6 if big else 1.6, color, 0.16 if not big else 0.22)
+	spark(pos, 3.3 if big else 2.2, color, 0.18 if not big else 0.26)
 	burst(pos, color.lightened(0.3), 6 if not big else 12, 7.0, 0.22, 0.25, -6.0, "fx_spark", true)
 
 
@@ -554,8 +561,45 @@ func fireball(radius: float, hot := Color(1.0, 0.95, 0.65), mid := Color(1.0, 0.
 	return mi
 
 
+## Proyectil enemigo: nucleo solido con borde oscuro. No usa brillo aditivo porque
+## sobre el pasto claro varios juntos se veian como bolas blancas.
+func enemy_orb(radius: float, color: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _sphere
+	mi.material_override = _flat_mat(color, false)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.scale = Vector3.ONE * radius * 2.0
+	for k in [[1.45, color.darkened(0.8), true], [0.45, color.lightened(0.65), false]]:
+		var c := MeshInstance3D.new()
+		c.mesh = _sphere
+		c.material_override = _flat_mat(k[1], k[2])
+		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		c.scale = Vector3.ONE * float(k[0])
+		if not k[2]:
+			c.position = Vector3(0, 0.34, 0.2)
+		mi.add_child(c)
+	return mi
+
+
+var _flat_cache := {}
+
+
+func _flat_mat(color: Color, outline: bool) -> StandardMaterial3D:
+	var key := "%s%s" % [color.to_html(), outline]
+	if not _flat_cache.has(key):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = color
+		if outline:
+			m.cull_mode = BaseMaterial3D.CULL_FRONT
+		_flat_cache[key] = m
+	return _flat_cache[key]
+
+
 ## Emisor continuo de llamas/brillos que deja rastro en el mundo.
 func emitter(color: Color, amount := 14, life := 0.4, size := 0.35, up := 2.5) -> CPUParticles3D:
+	size = size * 1.25 + 0.15
+	amount = int(ceil(amount * 1.3))
 	var p := CPUParticles3D.new()
 	p.amount = amount
 	p.lifetime = life
@@ -641,7 +685,7 @@ func bolt(a: Vector3, b: Vector3) -> void:
 			var s: Vector3 = pts[i0]
 			var e: Vector3 = s + Vector3(randf_range(-2, 2), randf_range(-1.0, 0.2), randf_range(-2, 2))
 			p = _jagged(s, e, 5, 0.35)
-		_build_ribbon_even(im, p, 0.32 if main else 0.16, _cam_pos())
+		_build_ribbon_even(im, p, 0.46 if main else 0.22, _cam_pos())
 		add(mi, 0.32 if main else 0.2, "fade_shader")
 		if main:
 			# halo azul de mezcla normal: hace que el rayo se lea sobre el suelo claro
@@ -653,7 +697,7 @@ func bolt(a: Vector3, b: Vector3) -> void:
 			halo.material_override = hm
 			halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(halo)
-			_build_ribbon_even(him, pts, 0.55, _cam_pos())
+			_build_ribbon_even(him, pts, 0.8, _cam_pos())
 			add(halo, 0.32, "fade_shader")
 	spark(b, 3.0, Color(0.6, 0.85, 1.0), 0.22, 3.0)
 	burst(b, Color(0.7, 0.9, 1.0), 8, 6.0, 0.2, 0.3, -4.0, "fx_spark", true)
@@ -781,6 +825,9 @@ func crescent(radius: float, color: Color) -> Node3D:
 # ------------------------------------------------------------------ PARTICULAS
 
 func burst(pos: Vector3, color: Color, amount := 12, speed := 3.0, size := 0.6, life := 0.6, gravity := 0.0, t := "fx_puff", additive := false) -> void:
+	# las particulas pequeñas casi no se veian en un celular: se agrandan y se suman mas
+	size = size * 1.3 + 0.22
+	amount = int(ceil(amount * 1.3))
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.emitting = false

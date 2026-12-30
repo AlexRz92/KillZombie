@@ -135,9 +135,9 @@ func _skills_str() -> String:
 	return out
 
 
-func _spawn_boss(bi: int) -> void:
+func _spawn_boss(bi: int, forced := -1) -> void:
 	boss_t0 = time
-	super._spawn_boss(bi)
+	super._spawn_boss(bi, forced)
 
 
 func _boss_dead(z: Dictionary) -> void:

@@ -208,10 +208,10 @@ const ABILITIES := {
 const TRIAL_LEVEL := 8
 const TRIALS := {
 	"knight": {"boss": 0, "name": "Guardián del Acero", "req": {"hp": 3, "def": 2}, "base_hp": 0.82},
-	"barbarian": {"boss": 2, "name": "Guardián de la Furia", "req": {"hp": 3, "atk": 2}},
-	"rogue": {"boss": 2, "name": "Guardián de las Sombras", "req": {"spd": 3, "crit": 2}},
+	"barbarian": {"boss": 3, "name": "Guardián de la Furia", "req": {"hp": 3, "atk": 2}},
+	"rogue": {"boss": 4, "name": "Guardián de las Sombras", "req": {"spd": 3, "crit": 2}},
 	"mage": {"boss": 1, "name": "Guardián Arcano", "req": {"atk": 3, "cdr": 2}},
-	"ranger": {"boss": 1, "name": "Guardián del Viento", "req": {"crit": 3, "atk": 2}},
+	"ranger": {"boss": 5, "name": "Guardián del Viento", "req": {"crit": 3, "atk": 2}},
 }
 const TRIAL_BOSS_HP := 2400.0
 const TRIAL_BOSS_DMG := 24.0
@@ -315,6 +315,16 @@ const MODELS := {
 	"king": {"model": "Barbarian_Large", "rig": "L", "tex": "zombie_king", "scale": 1.05, "weapon_r": "skel/Skeleton_Mace_Large.gltf"},
 	"necro": {"model": "Necromancer", "scale": 1.9, "weapon_r": "weapons/staff_B.gltf"},
 	"golem": {"model": "Skeleton_Golem", "rig": "L", "scale": 1.05, "weapon_r": "skel/Skeleton_Golem_Axe.gltf"},
+	"archer": {"model": "Ranger", "tint": Color(0.55, 0.85, 0.45), "weapon_l": "items/bow_withString.gltf"},
+	"shaman": {"model": "Mage", "tint": Color(0.5, 0.95, 0.7), "scale": 0.95, "weapon_r": "items/staff.gltf"},
+	"butcher": {"model": "Barbarian_Large", "rig": "L", "tint": Color(1.0, 0.45, 0.4), "scale": 1.12, "weapon_r": "items/axe_2handed.gltf", "hide": ["BearHat"]},
+	"bat": {"creature": "bat", "color": Color(0.32, 0.2, 0.45)},
+	"spider": {"creature": "spider", "color": Color(0.24, 0.17, 0.26)},
+	"ghost": {"creature": "ghost", "color": Color(0.5, 0.68, 0.92)},
+	"slime": {"creature": "slime", "color": Color(0.35, 0.85, 0.3)},
+	"slimelet": {"creature": "slime", "color": Color(0.55, 0.95, 0.35), "scale": 0.62},
+	"spider_queen": {"creature": "spider", "color": Color(0.36, 0.08, 0.2), "scale": 2.7, "crown": true},
+	"wraith": {"creature": "ghost", "color": Color(0.5, 0.28, 0.9), "scale": 2.3, "crown": true},
 }
 
 const ENEMIES := {
@@ -330,16 +340,47 @@ const ENEMIES := {
 		"walk": "Walking_B", "wspeed": 1.0, "attack": "Ranged_Magic_Shoot"},
 	"bomber": {"models": ["bomber"], "hp": 30.0, "speed": 2.2, "r": 0.8, "dmg": 22.0, "xp": 3,
 		"walk": "Running_A", "wspeed": 0.8, "attack": "Melee_Unarmed_Attack_Punch_A"},
+	"bat": {"models": ["bat"], "hp": 9.0, "speed": 3.2, "r": 0.5, "dmg": 5.0, "xp": 1,
+		"walk": "walk", "wspeed": 1.0, "attack": "attack"},
+	"slime": {"models": ["slime"], "hp": 48.0, "speed": 1.5, "r": 0.8, "dmg": 9.0, "xp": 2,
+		"walk": "walk", "wspeed": 1.0, "attack": "attack"},
+	"slimelet": {"models": ["slimelet"], "hp": 12.0, "speed": 2.6, "r": 0.5, "dmg": 5.0, "xp": 1,
+		"walk": "walk", "wspeed": 1.3, "attack": "attack"},
+	"spider": {"models": ["spider"], "hp": 24.0, "speed": 2.3, "r": 0.7, "dmg": 9.0, "xp": 2,
+		"walk": "walk", "wspeed": 1.0, "attack": "attack"},
+	"archer": {"models": ["archer"], "hp": 24.0, "speed": 1.7, "r": 0.65, "dmg": 8.0, "xp": 3,
+		"walk": "Walking_A", "wspeed": 1.0, "attack": "Ranged_Bow_Release"},
+	"ghost": {"models": ["ghost"], "hp": 34.0, "speed": 2.0, "r": 0.7, "dmg": 11.0, "xp": 3,
+		"walk": "walk", "wspeed": 1.0, "attack": "attack"},
+	"shaman": {"models": ["shaman"], "hp": 55.0, "speed": 1.4, "r": 0.75, "dmg": 8.0, "xp": 5,
+		"walk": "Walking_B", "wspeed": 1.0, "attack": "Ranged_Magic_Summon"},
 }
 
+# moves = ataques normales; rage = se suman a media vida (ver bosses.gd)
 const BOSSES := [
-	{"id": "king", "name": "Rey Zombi", "model": "king", "hp": 600.0, "speed": 1.6, "r": 1.7, "dmg": 22.0,
-		"walk": "Walking_A", "attack": "Melee_2H_Slam"},
-	{"id": "necro", "name": "Nigromante", "model": "necro", "hp": 800.0, "speed": 1.5, "r": 1.3, "dmg": 20.0,
-		"walk": "Walking_B", "attack": "Ranged_Magic_Summon"},
-	{"id": "golem", "name": "Gólem de Huesos", "model": "golem", "hp": 1100.0, "speed": 1.5, "r": 1.8, "dmg": 28.0,
-		"walk": "Walking_A", "attack": "Melee_2H_Attack"},
+	{"id": "king", "name": "Rey Zombi", "model": "king", "hp": 1.0, "speed": 1.7, "r": 1.7, "dmg": 1.0,
+		"walk": "Walking_A", "run": "Running_A", "attack": "Melee_2H_Slam", "color": Color(1.0, 0.5, 0.15),
+		"moves": ["slam", "charge", "double_slam", "leap", "summon"], "rage": ["rain"], "minion": "normal"},
+	{"id": "necro", "name": "Nigromante", "model": "necro", "hp": 1.1, "speed": 1.6, "r": 1.3, "dmg": 0.9,
+		"walk": "Walking_B", "run": "Running_A", "attack": "Ranged_Magic_Summon", "cast": "Ranged_Magic_Shoot", "summon": "Ranged_Magic_Summon",
+		"color": Color(0.7, 0.35, 1.0), "kite": true,
+		"moves": ["volley_ring", "spiral", "summon", "rain", "teleport"], "rage": ["cross"], "minion": "skeleton"},
+	{"id": "golem", "name": "Gólem de Huesos", "model": "golem", "hp": 1.2, "speed": 1.5, "r": 1.8, "dmg": 1.15,
+		"walk": "Walking_A", "run": "Running_A", "attack": "Melee_2H_Attack", "color": Color(0.45, 0.8, 1.0),
+		"moves": ["charge", "slam", "cross", "rain", "leap"], "rage": ["double_slam"], "minion": "skeleton"},
+	{"id": "butcher", "name": "El Carnicero", "model": "butcher", "hp": 1.15, "speed": 2.0, "r": 1.7, "dmg": 1.1,
+		"walk": "Walking_A", "run": "Running_A", "attack": "Melee_2H_Attack", "color": Color(1.0, 0.22, 0.08),
+		"moves": ["hook", "cleave", "triple_charge", "pools", "leap"], "rage": ["slam"], "minion": "runner"},
+	{"id": "spider_queen", "name": "Reina Araña", "model": "spider_queen", "hp": 0.95, "speed": 2.4, "r": 1.8, "dmg": 0.95,
+		"walk": "walk", "run": "walk", "attack": "attack", "color": Color(0.55, 0.9, 0.25), "web": true,
+		"moves": ["leap", "pools", "fan", "summon", "charge"], "rage": ["volley_ring"], "minion": "spider"},
+	{"id": "wraith", "name": "Señor Espectral", "model": "wraith", "hp": 1.0, "speed": 2.0, "r": 1.5, "dmg": 1.0,
+		"walk": "walk", "run": "walk", "attack": "attack", "color": Color(0.35, 0.85, 1.0), "kite": true,
+		"moves": ["teleport", "sweep", "cross", "spiral", "summon"], "rage": ["double_slam"], "minion": "ghost"},
 ]
+# vida y daño base segun que jefe de la partida es (1.º a 5.º)
+const BOSS_SLOT_HP := [600.0, 800.0, 1100.0, 1050.0, 1350.0]
+const BOSS_SLOT_DMG := [20.0, 21.0, 26.0, 28.0, 30.0]
 
 # ------------------------------------------------------------------ OLEADAS
 const FINAL_WAVE := 20
@@ -383,6 +424,12 @@ static func wave_kinds(w: int) -> Array:
 	if w >= 5: k.append(["spitter", 1.5 + w * 0.12])
 	if w >= 6: k.append(["brute", 1.0 + w * 0.1])
 	if w >= 8: k.append(["bomber", 1.5])
+	if w >= 3: k.append(["bat", 3.0])
+	if w >= 5: k.append(["slime", 1.6])
+	if w >= 6: k.append(["spider", 2.2])
+	if w >= 7: k.append(["archer", 1.4])
+	if w >= 9: k.append(["ghost", 1.8])
+	if w >= 11: k.append(["shaman", 0.7])
 	return k
 
 
