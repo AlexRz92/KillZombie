@@ -64,7 +64,7 @@ func _run() -> void:
 			state = "play"
 			await get_tree().process_frame
 	# enemigos nuevos en accion
-	for kind in ["bat", "slime", "spider", "archer", "ghost", "shaman"]:
+	for kind in ["bat", "slime", "spider", "rat", "frog", "snake", "ghost", "slimelet"]:
 		for k in 3:
 			_spawn(kind, pos + Vector2.RIGHT.rotated(TAU * randf()) * 6.0)
 	hp = max_hp

@@ -451,7 +451,7 @@ func _finish_wave() -> void:
 
 func _new_enemy_model(m: String) -> Dictionary:
 	var def: Dictionary = Data.MODELS[m]
-	var c: Dictionary = Creatures.build(def) if def.has("creature") else Models.character(def, false)
+	var c: Dictionary = Creatures.build(def) if def.has("file") else Models.character(def, false)
 	var sh := fx.flat("fx_shadow", Vector3.ZERO, 1.0, Color(0, 0, 0, 0.4), false)
 	sh.reparent(c.root, false)
 	sh.position = Vector3(0, 0.03, 0)
@@ -467,11 +467,8 @@ func _get_model(m: String) -> Dictionary:
 		c.root.visible = true
 		c.model.position = Vector3.ZERO
 		c.model.scale = Vector3.ONE * float(Data.MODELS[m].get("scale", 1.0))
-		if c.has("rest"):
-			var body: Node3D = c.model.get_node("body")
-			body.scale = Vector3.ONE
-			body.rotation = Vector3.ZERO
-			body.position = c.rest
+		if c.has("lift"):
+			c.lift.scale = Vector3.ONE
 		return c
 	return _new_enemy_model(m)
 
@@ -590,7 +587,7 @@ func _update_enemies(delta: float) -> void:
 		var vel := dir * sp
 		if z.boss:
 			vel = bosses.update(z, dir, dist, delta)
-		elif z.kind == "spitter":
+		elif z.kind == "spitter" or z.kind == "snake":
 			z.atk -= delta
 			if dist < 9.0:
 				vel = Vector2.ZERO if dist > 6.0 else -dir * sp * 0.6
@@ -624,7 +621,7 @@ func _update_enemies(delta: float) -> void:
 				_shaman_heal(z)
 		elif z.kind == "bat":
 			vel = (dir + dir.orthogonal() * sin(time * 4.0 + z.id) * 0.9).normalized() * sp
-		elif z.kind == "spider":
+		elif z.kind == "spider" or z.kind == "frog":
 			z.atk -= delta
 			var leap: float = z.get("leap", 0.0)
 			if leap > 0.0:

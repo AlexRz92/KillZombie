@@ -318,13 +318,21 @@ const MODELS := {
 	"archer": {"model": "Ranger", "tint": Color(0.55, 0.85, 0.45), "weapon_l": "items/bow_withString.gltf"},
 	"shaman": {"model": "Mage", "tint": Color(0.5, 0.95, 0.7), "scale": 0.95, "weapon_r": "items/staff.gltf"},
 	"butcher": {"model": "Barbarian_Large", "rig": "L", "tint": Color(1.0, 0.45, 0.4), "scale": 1.12, "weapon_r": "items/axe_2handed.gltf", "hide": ["BearHat"]},
-	"bat": {"creature": "bat", "color": Color(0.32, 0.2, 0.45)},
-	"spider": {"creature": "spider", "color": Color(0.24, 0.17, 0.26)},
-	"ghost": {"creature": "ghost", "color": Color(0.5, 0.68, 0.92)},
-	"slime": {"creature": "slime", "color": Color(0.35, 0.85, 0.3)},
-	"slimelet": {"creature": "slime", "color": Color(0.55, 0.95, 0.35), "scale": 0.62},
-	"spider_queen": {"creature": "spider", "color": Color(0.36, 0.08, 0.2), "scale": 2.7, "crown": true},
-	"wraith": {"creature": "ghost", "color": Color(0.5, 0.28, 0.9), "scale": 2.3, "crown": true},
+	# monstruos de Quaternius (ver creatures.gd). lift = altura de vuelo, yaw = giro para mirar al frente
+	"bat": {"file": "Wasp.glb", "scale": 0.42, "lift": 0.7, "yaw": -PI / 2.0},
+	"spider": {"file": "Spider.glb", "scale": 0.36},
+	"ghost": {"file": "Ghost.gltf", "scale": 0.45, "lift": 0.3},
+	"slime": {"file": "Mushnub.gltf", "scale": 0.62},
+	"slimelet": {"file": "Mushnub.gltf", "scale": 0.4},
+	"rat": {"file": "Rat.glb", "scale": 0.46},
+	"frog": {"file": "Frog.glb", "scale": 0.48, "tint": Color(0.55, 0.8, 0.4)},
+	"snake": {"file": "Snake_angry.glb", "scale": 0.6, "tint": Color(0.6, 0.72, 0.55)},
+	"spider_queen": {"file": "Spider.glb", "scale": 0.95, "tint": Color(1.0, 0.5, 0.75)},
+	"wraith": {"file": "Hywirl.gltf", "scale": 1.05, "lift": 0.4},
+	"demon": {"file": "Demon.gltf", "scale": 1.25},
+	"mushroom": {"file": "MushroomKing.gltf", "scale": 1.2},
+	"dino": {"file": "Dino.gltf", "scale": 1.3},
+	"cactus": {"file": "Cactoro.gltf", "scale": 1.05},
 }
 
 const ENEMIES := {
@@ -346,6 +354,12 @@ const ENEMIES := {
 		"walk": "walk", "wspeed": 1.0, "attack": "attack"},
 	"slimelet": {"models": ["slimelet"], "hp": 12.0, "speed": 2.6, "r": 0.5, "dmg": 5.0, "xp": 1,
 		"walk": "walk", "wspeed": 1.3, "attack": "attack"},
+	"rat": {"models": ["rat"], "hp": 14.0, "speed": 3.0, "r": 0.55, "dmg": 6.0, "xp": 1,
+		"walk": "run", "wspeed": 1.1, "attack": "attack"},
+	"frog": {"models": ["frog"], "hp": 32.0, "speed": 1.6, "r": 0.7, "dmg": 10.0, "xp": 2,
+		"walk": "walk", "wspeed": 1.0, "attack": "attack"},
+	"snake": {"models": ["snake"], "hp": 42.0, "speed": 2.1, "r": 0.65, "dmg": 11.0, "xp": 3,
+		"walk": "walk", "wspeed": 1.0, "attack": "attack"},
 	"spider": {"models": ["spider"], "hp": 24.0, "speed": 2.3, "r": 0.7, "dmg": 9.0, "xp": 2,
 		"walk": "walk", "wspeed": 1.0, "attack": "attack"},
 	"archer": {"models": ["archer"], "hp": 24.0, "speed": 1.7, "r": 0.65, "dmg": 8.0, "xp": 3,
@@ -372,11 +386,23 @@ const BOSSES := [
 		"walk": "Walking_A", "run": "Running_A", "attack": "Melee_2H_Attack", "color": Color(1.0, 0.22, 0.08),
 		"moves": ["hook", "cleave", "triple_charge", "pools", "leap"], "rage": ["slam"], "minion": "runner"},
 	{"id": "spider_queen", "name": "Reina Araña", "model": "spider_queen", "hp": 0.95, "speed": 2.4, "r": 1.8, "dmg": 0.95,
-		"walk": "walk", "run": "walk", "attack": "attack", "color": Color(0.55, 0.9, 0.25), "web": true,
+		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "color": Color(0.55, 0.9, 0.25), "web": true,
 		"moves": ["leap", "pools", "fan", "summon", "charge"], "rage": ["volley_ring"], "minion": "spider"},
 	{"id": "wraith", "name": "Señor Espectral", "model": "wraith", "hp": 1.0, "speed": 2.0, "r": 1.5, "dmg": 1.0,
-		"walk": "walk", "run": "walk", "attack": "attack", "color": Color(0.35, 0.85, 1.0), "kite": true,
+		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "color": Color(0.35, 0.85, 1.0), "kite": true,
 		"moves": ["teleport", "sweep", "cross", "spiral", "summon"], "rage": ["double_slam"], "minion": "ghost"},
+	{"id": "demon", "name": "Archidemonio", "model": "demon", "hp": 1.1, "speed": 2.1, "r": 1.7, "dmg": 1.05,
+		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "color": Color(1.0, 0.2, 0.2),
+		"moves": ["triple_charge", "fan", "slam", "teleport", "volley_ring"], "rage": ["spiral"], "minion": "bat"},
+	{"id": "mushroom", "name": "Rey Hongo", "model": "mushroom", "hp": 1.2, "speed": 1.5, "r": 1.9, "dmg": 0.95,
+		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "color": Color(0.3, 0.65, 1.0),
+		"moves": ["pools", "rain", "leap", "summon", "slam"], "rage": ["volley_ring"], "minion": "slime"},
+	{"id": "dino", "name": "Saurio Espinoso", "model": "dino", "hp": 1.05, "speed": 2.2, "r": 1.8, "dmg": 1.05,
+		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "color": Color(1.0, 0.75, 0.2),
+		"moves": ["charge", "cleave", "sweep", "leap", "fan"], "rage": ["triple_charge"], "minion": "rat"},
+	{"id": "cactus", "name": "Cactus Colosal", "model": "cactus", "hp": 1.2, "speed": 1.4, "r": 1.8, "dmg": 1.0,
+		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "color": Color(0.5, 0.9, 0.25),
+		"moves": ["volley_ring", "cross", "spiral", "double_slam", "hook"], "rage": ["rain"], "minion": "frog"},
 ]
 # vida y daño base segun que jefe de la partida es (1.º a 5.º)
 const BOSS_SLOT_HP := [600.0, 800.0, 1100.0, 1050.0, 1350.0]
@@ -430,6 +456,9 @@ static func wave_kinds(w: int) -> Array:
 	if w >= 7: k.append(["archer", 1.4])
 	if w >= 9: k.append(["ghost", 1.8])
 	if w >= 11: k.append(["shaman", 0.7])
+	if w >= 4: k.append(["rat", 2.4])
+	if w >= 8: k.append(["frog", 1.5])
+	if w >= 10: k.append(["snake", 1.3])
 	return k
 
 
