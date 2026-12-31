@@ -218,7 +218,7 @@ func _defs() -> Dictionary:
 	return {
 		"s_slash": _ic_slash, "s_kunai": _ic_kunai, "s_fire": _ic_fire, "s_bolt": _ic_bolt, "s_frost": _ic_frost,
 		"s_meteor": _ic_meteor, "s_boomerang": _ic_boomerang, "s_aura": _ic_aura, "s_tornado": _ic_tornado,
-		"s_poison": _ic_poison, "s_quake": _ic_quake, "s_arrows": _ic_arrows, "s_dragon": _ic_dragon,
+		"s_poison": _ic_poison, "s_vortex": _ic_vortex, "s_arrows": _ic_arrows, "s_dragon": _ic_dragon,
 		"s_heart": _ic_heart, "s_boots": _ic_boots, "s_magnet": _ic_magnet, "s_fury": _ic_fury, "s_shield": _ic_shield,
 		"s_clock": _ic_clock, "s_clover": _ic_clover, "s_regen": _ic_regen, "s_greed": _ic_greed,
 		"i_sword": _ic_sword, "i_axe": _ic_axe, "i_daggers": _ic_daggers, "i_staff": _ic_staff, "i_bow": _ic_bow, "i_hammer": _ic_hammer, "i_spear": _ic_spear, "i_helmet": _ic_helmet, "i_armor": _ic_armor,
@@ -364,19 +364,15 @@ func _ic_poison() -> Node3D:
 	return r
 
 
-func _ic_quake() -> Node3D:
+func _ic_vortex() -> Node3D:
 	var r := Node3D.new()
-	r.add_child(_mi(_cyl(1.25, 1.35, 0.3), _mat(Color(0.5, 0.36, 0.22), 0.0, 0.95), Vector3(0, -0.5, 0)))
-	var crack := PackedVector2Array([Vector2(-1.1, 0.0), Vector2(-0.5, 0.18), Vector2(-0.1, -0.1), Vector2(0.45, 0.22), Vector2(1.1, 0.0),
-		Vector2(0.45, 0.06), Vector2(-0.1, -0.22), Vector2(-0.5, 0.04)])
-	var c := _extrude(crack, 0.05, _mat(Color(1.0, 0.5, 0.1), 0.0, 0.4, 2.4), 0.0)
-	c.rotation_degrees = Vector3(-90, 0, 0)
-	c.position = Vector3(0, -0.33, 0.1)
-	r.add_child(c)
-	for k in [[Vector3(-0.6, 0.4, 0.2), 0.55, 30.0], [Vector3(0.55, 0.65, 0.0), 0.45, -20.0], [Vector3(0.05, 0.1, 0.5), 0.6, 10.0], [Vector3(0.95, 0.15, 0.3), 0.3, 50.0]]:
-		r.add_child(_prop("nature/Rock_3_A_Color1.gltf", k[0], Vector3(k[2], k[2] * 2.0, k[2]), k[1] * 1.4))
-	_glow(r, Color(1.0, 0.55, 0.15, 0.45), 2.6, Vector3(0, -0.3, 0.3))
-	r.rotation_degrees = Vector3(16, 0, 0)
+	r.add_child(_mi(_sphere(0.6), _mat(Color(0.05, 0.0, 0.12), 0.0, 0.3)))
+	var cols := [Color(0.92, 0.65, 1.0), Color(0.6, 0.2, 1.0), Color(0.4, 0.1, 0.75)]
+	for k in range(3):
+		var rad := 0.78 + 0.27 * k
+		r.add_child(_mi(_torus(rad, rad + 0.13 - 0.02 * k), _mat(cols[k], 0.2, 0.3, 1.4), Vector3.ZERO, Vector3(14.0 * k - 6.0, 0, 9.0 * k - 8.0)))
+	_glow(r, Color(0.65, 0.3, 1.0, 0.55), 3.0, Vector3(0, 0, -0.7))
+	r.rotation_degrees = Vector3(62, 0, 0)
 	return r
 
 

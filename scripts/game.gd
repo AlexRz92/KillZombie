@@ -60,6 +60,8 @@ var shots: Array = []
 var eshots: Array = []
 var bosses = Bosses.new()
 var boss_order: Array = []     # que jefes salen en esta partida y en que orden
+var wave_mix: Array = [["normal", 1.0]]   # enemigos sorteados para la oleada actual
+static var last_first_boss := -1          # para no abrir dos partidas seguidas con el mismo jefe
 var player_slow := 0.0         # telaraña y similares
 var pickups: Array = []
 var timed: Array = []    # meteoros y golpes con retraso
@@ -83,6 +85,7 @@ var gold_mult := 1.0
 var sim_mode := false
 var diff: Dictionary
 var tornados: Array = []
+var vortices: Array = []
 var pools: Array = []
 var dragon_t := 0.0
 var dragon_dir := Vector2.RIGHT
@@ -323,6 +326,7 @@ func _process(delta: float) -> void:
 		_update_tornados(delta)
 		_update_pools(delta)
 		_update_dragon(delta)
+		_update_vortices(delta)
 		ability.update(delta)
 		powers.update(delta)
 		_update_atmosphere(delta)
@@ -399,7 +403,7 @@ func _update_waves(delta: float) -> void:
 			if enemies.size() >= Data.MAX_ALIVE:
 				spawn_acc = 0.0
 				break
-			_spawn(Data.pick_kind(wave), _spawn_point())
+			_spawn(Data.pick_kind(wave_mix), _spawn_point())
 			wave_left -= 1
 	var alive := 0
 	for z in enemies:
@@ -421,6 +425,7 @@ func _start_wave(w: int) -> void:
 	wave_t = 0.0
 	spawn_acc = 0.0
 	wave_total = Data.wave_count(w)
+	wave_mix = Data.wave_mix(w, wave_mix.map(func(k): return k[0]))
 	var bi: int = Data.BOSS_WAVES.get(w, -1)
 	if bi >= 0:
 		wave_total = int(wave_total * 0.5)
@@ -509,6 +514,9 @@ func _spawn_boss(bi: int, forced := -1) -> void:
 	if boss_order.is_empty():
 		boss_order = range(Data.BOSSES.size())
 		boss_order.shuffle()
+		if boss_order[0] == last_first_boss:
+			boss_order.push_back(boss_order.pop_front())
+		last_first_boss = boss_order[0]
 	var idx: int = forced if forced >= 0 else boss_order[bi % boss_order.size()]
 	var b: Dictionary = Data.BOSSES[idx]
 	var slot := bi % Data.BOSS_SLOT_HP.size()
@@ -542,10 +550,13 @@ func _spawn_trial_boss() -> void:
 	var t := Data.trial_info(trial, trial_rank)
 	_spawn_boss(0, t.boss)
 	boss.name = t.name
-	# con equipo muy fuerte el guardian aguanta mas, para que siga siendo un combate
-	boss.maxhp = maxf(Data.TRIAL_BOSS_HP, base_atk * 45.0) * float(t.hp)
+	# la vida sigue al ataque del jugador y el golpe a su vida y defensa, para que el
+	# combate sea exigente con equipo flojo o muy fuerte
+	boss.maxhp = maxf(Data.TRIAL_BOSS_HP, base_atk * Data.TRIAL_HP_PER_ATK) * pow(float(t.hp), 0.7)
 	boss.hp = boss.maxhp
-	boss.dmg = Data.TRIAL_BOSS_DMG * float(t.dmg)
+	boss.dmg = maxf(Data.TRIAL_BOSS_DMG, max_hp * Data.TRIAL_HIT * (30.0 + defense) / 30.0) * float(t.dmg)
+	boss.speed *= 1.15
+	boss["rest"] = 1.2
 	boss_name.text = t.name
 
 
@@ -674,7 +685,8 @@ func _update_enemies(delta: float) -> void:
 				if z.act <= 0.0 and not z.boss:
 					z.act = 0.5
 					c.anim.play(z.attack, 0.08, 1.4)
-				_hurt(z.dmg)
+				# rozar a un guardian quita menos que sus ataques: el guerrero tiene que pegarse
+				_hurt(z.dmg * (0.4 if z.boss and trial != "" else 1.0))
 
 
 func _enemy_shot(from: Vector2, dir: Vector2, dmg: float, kind: String, spd := 7.0, col := Color.WHITE) -> void:
@@ -797,7 +809,7 @@ func _update_skills(delta: float) -> void:
 			"boomerang": ok = _do_boomerang(lv)
 			"tornado": ok = _do_tornado(lv)
 			"poison": ok = _do_poison(lv)
-			"quake": ok = _do_quake(lv)
+			"vortex": ok = _do_vortex(lv)
 			"arrows": ok = _do_arrows(lv)
 			"dragon": ok = _do_dragon(lv)
 		timers[id] = _cd(_base_cd(id, lv)) * (0.65 if id == "slash" and ability.buff_t > 0.0 else 1.0) if ok else 0.1
@@ -813,7 +825,7 @@ func _base_cd(id: String, lv: int) -> float:
 		"boomerang": return 2.3
 		"tornado": return 5.2
 		"poison": return 3.8
-		"quake": return 3.6 - (0.6 if lv >= 3 else 0.0)
+		"vortex": return 6.0 - 0.3 * lv
 		"arrows": return 4.4
 		"dragon": return 3.8 - (0.8 if lv >= 4 else 0.0)
 	return 1.0
@@ -1202,27 +1214,57 @@ func _update_pools(delta: float) -> void:
 	pools = pools.filter(func(pl): return pl.t < pl.life)
 
 
-func _do_quake(lv: int) -> bool:
-	var t = _nearest(pos, 10.0)
+func _do_vortex(lv: int) -> bool:
+	var t = _nearest(pos, 11.0)
 	if t == null:
 		return false
 	_aim(t.pos - pos)
-	var dir: Vector2 = (t.pos - pos).normalized()
-	var length := 7.0 + (2.5 if lv >= 2 else 0.0)
-	var dirs: Array = [dir]
+	_add_vortex(t.pos, lv)
 	if lv >= 5:
-		dirs = [dir, dir.rotated(PI / 2.0), dir.rotated(PI), dir.rotated(-PI / 2.0)]
-	elif lv >= 4:
-		dirs = [dir.rotated(0.28), dir.rotated(-0.28)]
-	var dmg := _dmg(16.0) * (1.4 if lv >= 3 else 1.0)
-	for d in dirs:
-		fx.crack_line(pos, d, length, 1.5)
-		var steps := int(length / 1.1)
-		for i in range(steps):
-			timed.append({"t": 0.08 + i * 0.05, "k": "quake", "pos": pos + d * (1.3 + i * 1.1), "dmg": dmg, "dir": d})
-	Sfx.play("rumble", -2.0)
-	shake = maxf(shake, 0.5)
+		var other = _nearest(pos + (pos - t.pos), 12.0)
+		_add_vortex(other.pos if other != null and other.pos.distance_to(t.pos) > 4.0 else t.pos + Vector2(5.0, 0).rotated(randf() * TAU), lv)
+	Sfx.play("rumble", -4.0)
 	return true
+
+
+func _add_vortex(p: Vector2, lv: int) -> void:
+	var pull := 5.0 + (1.6 if lv >= 2 else 0.0)
+	var node: Node3D = fx.black_hole(pull)
+	node.position = Vector3(p.x, 0.0, p.y)
+	add_child(node)
+	vortices.append({"node": node, "pos": p, "t": 0.0, "tick": 0.0, "pull": pull, "lv": lv,
+		"dur": 2.0 + (0.7 if lv >= 4 else 0.0), "dmg": _dmg(5.0) * (1.4 if lv >= 3 else 1.0)})
+
+
+func _update_vortices(delta: float) -> void:
+	for v in vortices:
+		v.t += delta
+		v.tick -= delta
+		fx.black_hole_step(v.node, v.t, v.dur, delta)
+		var tick: bool = v.tick <= 0.0
+		if tick:
+			v.tick = 0.3
+		for z in enemies:
+			if z.dead:
+				continue
+			var dist: float = z.pos.distance_to(v.pos)
+			if dist > v.pull + z.r:
+				continue
+			if not z.boss:
+				z.pos = z.pos.move_toward(v.pos + (z.pos - v.pos).rotated(1.0).limit_length(0.6), 7.5 * delta)
+			if tick:
+				_hit(z, v.dmg, Vector2.ZERO, false)
+		if v.t >= v.dur:
+			var rad := 3.6 + (1.2 if v.lv >= 4 else 0.0)
+			for z in enemies:
+				if not z.dead and z.pos.distance_to(v.pos) < rad + z.r:
+					_hit(z, v.dmg * 6.0, (z.pos - v.pos).normalized() * 9.0, true)
+			fx.blast(v.pos, rad, Color(0.85, 0.6, 1.0), Color(0.45, 0.1, 0.9))
+			fx.ring(v.pos, rad * 1.6, Color(0.7, 0.35, 1.0), 0.5, 0.12, 0.35)
+			shake = maxf(shake, 0.8)
+			Sfx.play("boom", -4.0)
+			v.node.queue_free()
+	vortices = vortices.filter(func(v): return v.t < v.dur)
 
 
 func _do_arrows(lv: int) -> bool:
@@ -1602,25 +1644,6 @@ func _update_timed(delta: float) -> void:
 					for z in enemies:
 						if not z.dead and z.pos.distance_to(t.pos) < z.r + 0.9:
 							_hit(z, t.dmg, (z.pos - t.pos).normalized() * 2.0, true)
-				"quake":
-					var any := false
-					for z in enemies:
-						if z.dead:
-							continue
-						var off: Vector2 = z.pos - t.pos
-						if off.length() < 1.7 + z.r and time > z.hitcd.get("quake", 0.0):
-							z.hitcd["quake"] = time + 0.5
-							any = true
-							_hit(z, t.dmg, t.dir * 5.0, true)
-							if not z.boss:
-								var mdl: Node3D = z.c.model
-								var tw := mdl.create_tween()
-								tw.tween_property(mdl, "position:y", 1.5, 0.17).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-								tw.tween_property(mdl, "position:y", 0.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-					fx.burst(Vector3(t.pos.x, 0.4, t.pos.y), Color(0.6, 0.48, 0.32, 0.8), 5, 2.4, 0.8, 0.6, 1.0)
-					fx.debris(Vector3(t.pos.x, 0.3, t.pos.y), Color(0.45, 0.35, 0.25), 4, 5.0)
-					if any:
-						shake = maxf(shake, 0.4)
 				"meteor":
 					t.node.queue_free()
 					for z in enemies:

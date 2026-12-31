@@ -20,7 +20,7 @@ Sobrevive a hordas de zombis y esqueletos vistos desde arriba, sube de nivel, el
 - **Afinidad**: cada rama saca un 25 % más de sus dos estadísticas propias (marcadas con ★).
 - **Solo táctil**: joystick virtual arrastrando el dedo y botón de habilidad que funciona con un segundo dedo.
 - **Cofres x1 o x5**: comprando 5 sube un poco la probabilidad de épico y legendario.
-- **Enemigos**: zombis (4 aspectos), corredores, esqueletos, guerreros, magos y bombas, y desde la oleada 3 en adelante: arañas y ranas (saltan), avispas, ratas, serpientes (escupen veneno), hongos (se parten en dos), arqueros, fantasmas (atraviesan obstáculos) y chamanes (curan a los demás).
+- **Enemigos**: zombis (4 aspectos), corredores, esqueletos, guerreros, magos y bombas, y cada oleada sortea una mezcla distinta entre: arañas y ranas (saltan), avispas, ratas, serpientes (escupen veneno), hongos (se parten en dos), arqueros, fantasmas (atraviesan obstáculos) y chamanes (curan a los demás).
 - **10 jefes** en orden distinto cada partida: Rey Zombi, Nigromante, Gólem de Huesos, Carnicero, Reina Araña, Señor Espectral, Archidemonio, Rey Hongo, Saurio Espinoso y Cactus Colosal.
 - **Ataques de jefe**: cada jefe combina varios (golpes, embestidas, saltos, anillos y espirales de proyectiles, lluvia, cruces, charcos, gancho, barrido, teletransporte, invocación). Nunca repite ninguno de sus dos últimos, todos avisan en el suelo antes de pegar y con menos de la mitad de la vida se enfurece y suma ataques nuevos.
 - **8 poderes** y **7 pasivas**, equipo permanente con 4 rarezas, cofres, mejora y venta.

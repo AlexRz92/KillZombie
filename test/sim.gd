@@ -128,6 +128,14 @@ func _process(_d: float) -> void:
 		_finish()
 
 
+## SIM_DODGE=0.6 imita a un jugador que esquiva el 60 % de los golpes (el bot no ve los avisos).
+func _hurt(dmg: float) -> void:
+	if hurt_cd <= 0.0 and state == "play" and randf() < float(OS.get_environment("SIM_DODGE")):
+		hurt_cd = 0.55
+		return
+	super._hurt(dmg)
+
+
 func _skills_str() -> String:
 	var out := ""
 	for id in skills.keys():

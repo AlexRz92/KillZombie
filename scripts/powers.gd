@@ -95,7 +95,7 @@ func _cast(r: int) -> bool:
 		["rogue", 4]: return _clones()
 		["rogue", 5]: return _dance()
 		["mage", 2]: return _orb()
-		["mage", 3]: return _nova()
+		["mage", 3]: return _nova_and_breath()
 		["mage", 4]: return _blizzard()
 		["mage", 5]: return _tempest()
 		["ranger", 2]: return _multi()
@@ -236,6 +236,12 @@ func _orb() -> bool:
 		node.queue_free()
 		return false)
 	return true
+
+
+func _nova_and_breath() -> bool:
+	var nova := _nova()
+	var breath: bool = g._do_dragon(maxi(3, rank))
+	return nova or breath
 
 
 func _nova() -> bool:
@@ -545,32 +551,43 @@ func _axe() -> bool:
 	return true
 
 
+## Hachas gigantes que salen en espiral desde el heroe.
 func _stomp() -> bool:
-	if g._nearest(g.pos, 8.0) == null:
+	if g._nearest(g.pos, 10.0) == null:
 		return false
 	var p: Vector2 = g.pos
-	var base := randf() * TAU
-	for i in range(9):
-		var d := Vector2.RIGHT.rotated(base + TAU * i / 9.0)
-		g.fx.crack_line(p + d * 0.6, d, 8.0, 1.3)
-		for s in range(1, 5):
-			_later(0.07 * s, func():
-				var q: Vector2 = p + d * (1.8 * s)
-				g.fx.debris(_v3(q, 0.2), Color(0.42, 0.3, 0.2), 4, 7.0)
-				g.fx.burst(_v3(q, 0.3), Color(0.95, 0.4, 0.05), 4, 2.0, 0.7, 0.45, 2.0))
+	var dmg: float = g._dmg(24.0 + 3.0 * rank)
+	var hit := {}
+	for i in range(7):
+		var node: Node3D = Models.prop("items/axe_2handed.gltf", false)
+		node.scale = Vector3.ONE * 2.0
+		node.position = _v3(p, 1.1)
+		g.add_child(node)
+		var em: CPUParticles3D = g.fx.emitter(Color(1.0, 0.45, 0.08), 12, 0.3, 0.4, 0.5)
+		em.local_coords = false
+		node.add_child(em)
+		var st := {"t": 0.0}
+		var a0 := TAU * i / 7.0
+		movers.append(func(delta):
+			st.t += delta
+			var u: float = st.t / 1.4
+			var q: Vector2 = p.lerp(g.pos, 0.7) + Vector2.RIGHT.rotated(a0 + st.t * 6.0) * (1.2 + 7.0 * sin(u * PI * 0.75))
+			node.position = _v3(q, 1.1)
+			# tumbada, para que desde arriba se vea la hoja del hacha y no el filo
+			node.rotation = Vector3(PI / 2.0, st.t * 22.0, 0)
+			for z in g.enemies:
+				if not z.dead and z.pos.distance_to(q) < z.r + 1.5 and _clock > hit.get(z.id, 0.0):
+					hit[z.id] = _clock + 0.35
+					g.fx.impact(_chest(z), Color(0.95, 0.45, 0.08))
+					g._hit(z, dmg, (z.pos - p).normalized() * 6.0, true)
+			if st.t < 1.4:
+				return true
+			g.fx.burst(node.position, Color(1.0, 0.5, 0.1), 8, 4.0, 0.3, 0.4, -6.0, "fx_spark", true)
+			node.queue_free()
+			return false)
 	g.fx.ring(p, 8.0, Color(1.0, 0.55, 0.2), 0.55, 0.12, 0.4)
-	for z in g.enemies:
-		if z.dead or z.pos.distance_to(p) > 8.0 + z.r:
-			continue
-		if not z.boss:
-			z.slow = 1.8
-			var mdl: Node3D = z.c.model
-			var tw := mdl.create_tween()
-			tw.tween_property(mdl, "position:y", 2.2, 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-			tw.tween_property(mdl, "position:y", 0.0, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		g._hit(z, g._dmg(34.0), (z.pos - p).normalized() * 5.0, true)
-	g.shake = maxf(g.shake, 1.3)
-	Sfx.play("boom", -4.0)
+	g.shake = maxf(g.shake, 0.9)
+	Sfx.play("whoosh", -2.0)
 	return true
 
 

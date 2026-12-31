@@ -16,7 +16,7 @@ const DIM := Color("#3b3f62")
 ## Icono del poder de cada rango (el rango I muestra el retrato de la clase).
 const ICONS := {
 	"knight": ["h_knight", "s_slash", "s_shield", "s_aura", "i_sword"],
-	"barbarian": ["h_barbarian", "s_boomerang", "s_quake", "s_fire", "s_fury"],
+	"barbarian": ["h_barbarian", "s_boomerang", "i_axe", "s_fire", "s_fury"],
 	"rogue": ["h_rogue", "s_kunai", "s_poison", "s_tornado", "s_slash"],
 	"mage": ["h_mage", "s_bolt", "s_dragon", "s_frost", "s_meteor"],
 	"ranger": ["h_ranger", "s_arrows", "s_meteor", "s_boomerang", "s_bolt"],
@@ -99,9 +99,13 @@ func _add_node(id: String, r: int, c: Vector2, icon_name: String) -> void:
 		face.draw_circle(m - Vector2(0, 5), rad - 15.0, Color(1, 1, 1, 0.07)))
 	b.add_child(face)
 	var ic := UI.icon(icon_name, int(NODE))
-	ic.position = Vector2(11, 10)
-	ic.size = Vector2(NODE - 22, NODE - 22)
+	# primero el minimo a cero: si no, el tamaño se queda en NODE y el icono sale corrido
 	ic.custom_minimum_size = Vector2.ZERO
+	# los retratos vienen apoyados abajo del encuadre: se suben un poco para quedar al centro
+	var inset := 6.0 if icon_name.begins_with("h_") else 11.0
+	var lift := 3.0 if icon_name.begins_with("h_") else 0.0
+	ic.position = Vector2(inset, inset - lift)
+	ic.size = Vector2.ONE * (NODE - inset * 2.0)
 	if not owned:
 		ic.modulate = Color(0.85, 0.85, 0.9) if next else Color(0.52, 0.52, 0.68)
 	b.add_child(ic)

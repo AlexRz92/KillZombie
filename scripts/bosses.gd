@@ -105,6 +105,9 @@ func _pick_move(z: Dictionary, dist: float) -> void:
 	if z.last.size() > 2:
 		z.last.pop_front()
 	var rest := 1.3 if z.has("enraged") else 2.3
+	if z.has("rest"):
+		# guardianes de ascenso: atacan mucho mas seguido
+		rest = float(z.rest) * (0.6 if z.has("enraged") else 1.0)
 	var dur := _start(z, move)
 	z.busy = dur
 	z.act = dur

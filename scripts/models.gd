@@ -144,6 +144,11 @@ func character(def: Dictionary, shadow := true) -> Dictionary:
 			skel.add_child(ba)
 			var wp := prop(w, shadow)
 			ba.add_child(wp)
+			if String(w).contains("bow"):
+				# el modelo trae la cuerda hacia delante: se gira para que quede del lado del cuerpo
+				wp.rotation.y = 0.0
+				wp.rotation.z = PI
+				wp.scale = Vector3.ONE * 0.85
 			weapons.append(wp)
 			ms.append_array(meshes(wp))
 	var ap := AnimationPlayer.new()

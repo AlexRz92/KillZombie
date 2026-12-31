@@ -54,9 +54,9 @@ const AFFINITY_BONUS := 1.25
 
 # Poderes que pueden salir al subir de nivel en la partida, segun la rama (las mejoras pasivas salen a todos).
 const SKILL_POOL := {
-	"novato": ["slash", "kunai", "boomerang", "aura", "quake"],
-	"knight": ["slash", "fire", "aura", "quake", "bolt"],
-	"barbarian": ["slash", "boomerang", "quake", "meteor", "tornado"],
+	"novato": ["slash", "kunai", "boomerang", "aura", "vortex"],
+	"knight": ["slash", "fire", "aura", "vortex", "bolt"],
+	"barbarian": ["slash", "boomerang", "vortex", "meteor", "tornado"],
 	"rogue": ["slash", "kunai", "poison", "tornado", "boomerang"],
 	"mage": ["slash", "bolt", "frost", "meteor", "dragon", "tornado"],
 	"ranger": ["slash", "arrows", "poison", "frost", "tornado"],
@@ -123,8 +123,8 @@ const SKILLS := {
 		"desc": ["Un tornado avanza y arrastra a los zombis", "+1 tornado", "Más grande y dura más", "+40% daño y avanza más rápido", "+1 tornado y arrastra con más fuerza"]},
 	"poison": {"name": "Charco tóxico", "icon": "s_poison", "type": "weapon", "color": Color("#7ae03a"),
 		"desc": ["Lanza un frasco que deja un charco venenoso", "+1 frasco", "Charco más grande", "+40% daño y ralentiza más", "+1 frasco y dura el doble"]},
-	"quake": {"name": "Terremoto", "icon": "s_quake", "type": "weapon", "color": Color("#d49a52"),
-		"desc": ["Una grieta lanza por el aire a los zombis", "Grieta más larga", "+40% daño", "Doble grieta", "Terremoto en 4 direcciones"]},
+	"vortex": {"name": "Agujero negro", "icon": "s_vortex", "type": "weapon", "color": Color("#b06aff"),
+		"desc": ["Un agujero negro atrae a los zombis y explota", "Atrae desde más lejos", "+40% daño", "Dura más y explota más grande", "+1 agujero negro"]},
 	"arrows": {"name": "Lluvia de flechas", "icon": "s_arrows", "type": "weapon", "color": Color("#ffe08a"),
 		"desc": ["Marca una zona y llueven flechas", "+1 zona", "Más flechas", "+40% daño", "+1 zona y lluvia doble"]},
 	"dragon": {"name": "Aliento de dragón", "icon": "s_dragon", "type": "weapon", "color": Color("#ff7a2a"),
@@ -213,8 +213,10 @@ const TRIALS := {
 	"mage": {"boss": 1, "name": "Guardián Arcano", "req": {"atk": 3, "cdr": 2}},
 	"ranger": {"boss": 5, "name": "Guardián del Viento", "req": {"crit": 3, "atk": 2}},
 }
-const TRIAL_BOSS_HP := 2400.0
-const TRIAL_BOSS_DMG := 24.0
+const TRIAL_BOSS_HP := 6000.0      # vida minima del guardian
+const TRIAL_BOSS_DMG := 30.0       # golpe minimo del guardian
+const TRIAL_HP_PER_ATK := 120.0    # vida del guardian por punto de ataque del jugador
+const TRIAL_HIT := 0.115           # parte de la vida del jugador que quita cada golpe (rango 1)
 
 
 # Cinco rangos por rama. El rango 1 define el ataque; cada rango siguiente suma un poder nuevo
@@ -230,7 +232,7 @@ const RANKS := {
 	"barbarian": [
 		{"name": "Bruto", "fx": Color(1.0, 0.7, 0.4), "power": "Hachazo giratorio", "desc": "Golpe circular con el hacha."},
 		{"name": "Saqueador", "fx": Color(1.0, 0.6, 0.3), "power": "Hacha voladora", "desc": "Arroja un hacha enorme que va y vuelve."},
-		{"name": "Berserker", "fx": Color(1.0, 0.45, 0.2), "power": "Pisotón sísmico", "desc": "Grietas en todas direcciones que lanzan por los aires."},
+		{"name": "Berserker", "fx": Color(1.0, 0.45, 0.2), "power": "Torbellino de hachas", "desc": "Un remolino de hachas gigantes se abre a tu alrededor y arrasa la horda."},
 		{"name": "Caudillo", "fx": Color(1.0, 0.35, 0.1), "power": "Géiseres de lava", "desc": "La tierra estalla en lava bajo los zombis."},
 		{"name": "Titán Primordial", "fx": Color(1.0, 0.25, 0.08), "power": "Ira del titán", "desc": "Cataclismo de fuego y roca que arrasa a tu alrededor."},
 	],
@@ -244,7 +246,7 @@ const RANKS := {
 	"mage": [
 		{"name": "Hechicero I", "fx": Color(0.55, 0.8, 1.0), "power": "Rayo", "desc": "Un solo rayo sobre el enemigo más cercano."},
 		{"name": "Hechicero II", "fx": Color(0.45, 0.7, 1.0), "power": "Cadena y orbe de trueno", "desc": "El rayo salta a 2 más y un orbe eléctrico recorre la horda."},
-		{"name": "Elementalista", "fx": Color(1.0, 0.55, 0.2), "power": "Nova ígnea", "desc": "Explosión de fuego a tu alrededor que deja llamas."},
+		{"name": "Elementalista", "fx": Color(1.0, 0.55, 0.2), "power": "Nova y aliento de dragón", "desc": "Explosión de fuego a tu alrededor y un aliento de dragón que calcina el frente."},
 		{"name": "Archimago", "fx": Color(0.7, 0.9, 1.0), "power": "Ventisca", "desc": "Lluvia de estacas de hielo que congela."},
 		{"name": "Archimago Supremo", "fx": Color(0.85, 0.65, 1.0), "power": "Tempestad divina", "desc": "Rayos dobles y una tormenta que fulmina a todos."},
 	],
@@ -443,32 +445,38 @@ static func wave_speed(w: int) -> float:
 	return minf(1.0 + 0.012 * (w - 1), 1.22)
 
 
-static func wave_kinds(w: int) -> Array:
-	var k: Array = [["normal", 10.0]]
-	if w >= 2: k.append(["runner", 3.0 + w * 0.2])
-	if w >= 3: k.append(["skeleton", 4.0])
-	if w >= 5: k.append(["spitter", 1.5 + w * 0.12])
-	if w >= 6: k.append(["brute", 1.0 + w * 0.1])
-	if w >= 8: k.append(["bomber", 1.5])
-	if w >= 3: k.append(["bat", 3.0])
-	if w >= 5: k.append(["slime", 1.6])
-	if w >= 6: k.append(["spider", 2.2])
-	if w >= 7: k.append(["archer", 1.4])
-	if w >= 9: k.append(["ghost", 1.8])
-	if w >= 11: k.append(["shaman", 0.7])
-	if w >= 4: k.append(["rat", 2.4])
-	if w >= 8: k.append(["frog", 1.5])
-	if w >= 10: k.append(["snake", 1.3])
-	return k
+## Enemigos especiales: [desde que oleada puede salir, peso]. Cada oleada sortea unos cuantos.
+const SPECIALS := {
+	"runner": [1, 3.0], "rat": [1, 2.4], "bat": [1, 2.2], "frog": [1, 1.6],
+	"skeleton": [2, 3.0], "slime": [2, 1.6], "spider": [2, 2.0], "snake": [3, 1.3],
+	"spitter": [3, 1.6], "archer": [4, 1.4], "ghost": [4, 1.8], "brute": [5, 1.4],
+	"bomber": [5, 1.4], "shaman": [7, 0.7],
+}
 
 
-static func pick_kind(w: int) -> String:
-	var kinds := wave_kinds(w)
+## Mezcla de una oleada: zombis normales mas algunos especiales elegidos al azar.
+## prev = especiales de la oleada anterior, que entran solo si no alcanzan los otros.
+static func wave_mix(w: int, prev: Array = []) -> Array:
+	var fresh: Array = []
+	var used: Array = []
+	for k in SPECIALS:
+		if w >= SPECIALS[k][0]:
+			(used if prev.has(k) else fresh).append(k)
+	fresh.shuffle()
+	used.shuffle()
+	var n := mini(2 + w / 3, 6)
+	var mix: Array = [["normal", 7.0]]
+	for k in (fresh + used).slice(0, n):
+		mix.append([k, SPECIALS[k][1]])
+	return mix
+
+
+static func pick_kind(mix: Array) -> String:
 	var total := 0.0
-	for k in kinds:
+	for k in mix:
 		total += k[1]
 	var r := randf() * total
-	for k in kinds:
+	for k in mix:
 		r -= k[1]
 		if r <= 0.0:
 			return k[0]

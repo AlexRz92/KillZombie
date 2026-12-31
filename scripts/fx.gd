@@ -1063,6 +1063,71 @@ func crack_line(pos: Vector2, dir: Vector2, length: float, dur: float) -> void:
 	flash_light(Vector3(pos.x, 0.8, pos.y) + Vector3(dir.x, 0, dir.y) * length * 0.35, Color(1.0, 0.55, 0.15), 2.5, 7.0, 0.5)
 
 
+## Agujero negro: nucleo oscuro, anillos morados que giran y polvo que cae hacia dentro.
+func black_hole(pull: float) -> Node3D:
+	var root := Node3D.new()
+	var core := MeshInstance3D.new()
+	core.mesh = _sphere
+	core.material_override = _flat_mat(Color(0.04, 0.0, 0.09), false)
+	core.scale = Vector3.ONE * 1.7
+	core.position.y = 1.3
+	core.name = "core"
+	root.add_child(core)
+	var cols := [Color(0.85, 0.5, 1.0), Color(0.55, 0.15, 0.95), Color(0.35, 0.05, 0.6)]
+	for k in range(3):
+		var tm := TorusMesh.new()
+		tm.inner_radius = 1.0 + 0.45 * k
+		tm.outer_radius = tm.inner_radius + 0.2 - 0.04 * k
+		var mi := MeshInstance3D.new()
+		mi.mesh = tm
+		mi.material_override = _flat_mat(cols[k], false)
+		mi.position.y = 1.3
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.name = "ring%d" % k
+		root.add_child(mi)
+	var floor_mi := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = pull
+	disc.bottom_radius = pull
+	disc.height = 0.02
+	floor_mi.mesh = disc
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm.albedo_color = Color(0.2, 0.0, 0.35, 0.35)
+	floor_mi.material_override = fm
+	floor_mi.position.y = 0.06
+	floor_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(floor_mi)
+	var em := emitter(Color(0.75, 0.4, 1.0), 40, 0.7, 0.3, 0.0)
+	em.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	em.emission_ring_axis = Vector3.UP
+	em.emission_ring_radius = pull
+	em.emission_ring_inner_radius = pull * 0.6
+	em.emission_ring_height = 0.6
+	em.position.y = 1.0
+	em.local_coords = true
+	em.gravity = Vector3.ZERO
+	em.initial_velocity_min = 0.0
+	em.initial_velocity_max = 0.0
+	em.radial_accel_min = -pull * 5.0
+	em.radial_accel_max = -pull * 3.5
+	em.tangential_accel_min = 6.0
+	em.tangential_accel_max = 9.0
+	root.add_child(em)
+	return root
+
+
+func black_hole_step(node: Node3D, t: float, dur: float, delta: float) -> void:
+	var grow := minf(1.0, t / 0.25)
+	var shrink := clampf((dur - t) / 0.2, 0.3, 1.0)
+	node.get_node("core").scale = Vector3.ONE * 1.7 * grow * shrink * (1.0 + 0.08 * sin(t * 18.0))
+	for k in range(3):
+		var r: Node3D = node.get_node("ring%d" % k)
+		r.rotation = Vector3(0.35 * sin(t * 2.0 + k), r.rotation.y + delta * (9.0 - 2.0 * k), 0.3 * cos(t * 2.4 + k))
+		r.scale = Vector3.ONE * grow * shrink
+
+
 func flame_cone(length: float, half: float) -> Node3D:
 	var root := Node3D.new()
 	for k in range(2):

@@ -191,7 +191,7 @@ func _game_phase() -> void:
 	g._pick(g.choices[0])
 	g.allow_level = false
 	# cada poder nuevo por separado
-	var plan := {"tornado": 22, "poison": 30, "quake": 12, "arrows": 22, "dragon": 10, "bolt": 8, "frost": 8, "meteor": 40, "fire": 20, "aura": 20}
+	var plan := {"tornado": 22, "poison": 30, "vortex": 24, "arrows": 22, "dragon": 10, "bolt": 8, "frost": 8, "meteor": 40, "fire": 20, "aura": 20}
 	for id in plan.keys():
 		g.skills = {"slash": 1}
 		g.skills[id] = 3
