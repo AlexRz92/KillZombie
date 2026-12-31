@@ -1799,7 +1799,26 @@ func _pick(id: String) -> void:
 	_close_overlay()
 	state = "play"
 	_refresh_skills()
+	if skills.get(id, 0) == Data.MAX_SKILL and Data.EVOLVE.has(id) and not Data.can_evolve(id, skills) and not warm and not Save.tips.has("evolve"):
+		_teach_evolve(id)
+		return
 	_check_level()
+
+
+## La primera vez que un poder llega al maximo se explica como evoluciona.
+func _teach_evolve(id: String) -> void:
+	Save.tips["evolve"] = true
+	Save.save_game()
+	state = "pause"
+	_open_overlay()
+	var g: Control = preload("res://scripts/guide.gd").new()
+	g.only = "evolve"
+	g.focus = id
+	g.closed.connect(func():
+		_close_overlay()
+		state = "play"
+		_check_level())
+	overlay.add_child(g)
 
 
 func _end_trial(win: bool) -> void:
@@ -1892,6 +1911,8 @@ func _end(win: bool) -> void:
 	var hxp := int((kills * 0.5 + reached * 18 + (250 if win else 0)) * diff.xp)
 	var opened := ""
 	if win:
+		if Save.chapter + 1 < Data.CHAPTERS.size() and not Save.map_open(Save.chapter + 1):
+			Save.new_map = Save.chapter + 1
 		opened = Save.clear_map(Save.chapter, Save.difficulty)
 	var lv := Save.add_hero_xp(hero_id, hxp)
 	Save.gold += gold
@@ -2105,7 +2126,7 @@ func _skill_slot(id: String, lv: int, size: float, show_pips := true) -> Control
 	fr.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fr.stretch_mode = TextureRect.STRETCH_SCALE
 	root.add_child(fr)
-	var ic := UI.icon(s.icon, int(size))
+	var ic := UI.icon(Data.skill_icon(id, lv), 0)
 	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var pad := size * 0.1
 	ic.offset_left = pad
@@ -2120,9 +2141,14 @@ func _skill_slot(id: String, lv: int, size: float, show_pips := true) -> Control
 		root.add_child(st)
 	elif show_pips:
 		var top := Data.skill_max(id)
-		var pp := UI.pips(lv, top, Color("#ffd84a"), maxi(5, int(size * 0.1)))
-		pp.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-		pp.position = Vector2(size * 0.5 - (top * (maxi(5, int(size * 0.1)) + 4)) * 0.5, size - maxi(5, int(size * 0.1)) - 4)
+		var pp := Control.new()
+		pp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pp.draw.connect(func():
+			var gap := minf(size * 0.165, size * 0.82 / top)
+			for i in range(top):
+				var c := Vector2(size * 0.5 + (i - (top - 1) / 2.0) * gap, size * 0.9)
+				pp.draw_circle(c, gap * 0.52, UI.OUTLINE)
+				pp.draw_circle(c, gap * 0.34, Color("#ffd84a") if i < lv else Color("#544b80")))
 		root.add_child(pp)
 	return root
 
@@ -2252,7 +2278,7 @@ func _show_levelup() -> void:
 ## icono a la izquierda; nombre y nivel, tipo, descripcion y barra de niveles a la derecha.
 func _skill_card(id: String) -> Button:
 	var b := UI.tap_area()
-	b.custom_minimum_size = Vector2(490, 172)
+	b.custom_minimum_size = Vector2(490, 156)
 	var evo := not id.begins_with("_") and Data.can_evolve(id, skills)
 	var name := ""
 	var desc := ""
@@ -2280,7 +2306,7 @@ func _skill_card(id: String) -> Button:
 			desc = Data.EVOLVE[id].desc
 		kind = "ATAQUE" if s.type == "weapon" else "PASIVA"
 		kcol = Color("#ffa066") if s.type == "weapon" else Color("#7ac8ff")
-		icon_name = s.icon
+		icon_name = Data.skill_icon(id, skills.get(id, 0) + 1)
 		frame = _skill_frame(lv + 1)
 	if evo:
 		kind = "¡EVOLUCIÓN!"
@@ -2306,7 +2332,7 @@ func _skill_card(id: String) -> Button:
 		UI.shine(gp, "ui_slot_3", 0.35, 0.4)
 	# icono centrado en su marco
 	var box := Control.new()
-	box.position = Vector2(20, 36)
+	box.position = Vector2(20, 28)
 	box.size = Vector2(100, 100)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var fr := UI.ui_image("ui_slot_%d" % frame, Vector2.ZERO)
@@ -2341,13 +2367,8 @@ func _skill_card(id: String) -> Button:
 	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dl.label_settings.line_spacing = 0
 	dl.position = Vector2(x, 66)
-	dl.size = Vector2(w, 46)
+	dl.size = Vector2(w, 52)
 	b.add_child(dl)
-	if kind != "PREMIO" and not evo:
-		var hint := _evolve_hint(id)
-		if hint != null:
-			hint.position = Vector2(x, 113)
-			b.add_child(hint)
 	if kind != "PREMIO":
 		# cinco tramos: los que tienes, el que ganas ahora y los que faltan
 		var top := Data.skill_max(id)
@@ -2358,7 +2379,7 @@ func _skill_card(id: String) -> Button:
 			sb.set_corner_radius_all(4)
 			sb.bg_color = Color("#ffd35a") if evo else Color("#e9c46a") if k < lv else (Color("#8dff8d") if k == lv else Color("#0c0d1c"))
 			seg.add_theme_stylebox_override("panel", sb)
-			seg.position = Vector2(x + k * (sw + 5.0), 144)
+			seg.position = Vector2(x + k * (sw + 5.0), 128)
 			seg.size = Vector2(sw, 9)
 			seg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			b.add_child(seg)
@@ -2366,29 +2387,6 @@ func _skill_card(id: String) -> Button:
 		Sfx.play("click")
 		_pick(id))
 	return b
-
-
-## Linea con la receta: en un ataque, la pasiva que lo evoluciona; en una pasiva, los ataques que evoluciona.
-func _evolve_hint(id: String) -> Control:
-	var h := UI.hbox(4)
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if Data.EVOLVE.has(id):
-		var w: String = Data.EVOLVE[id].with
-		h.add_child(UI.label("Evoluciona con", 14, Color("#ffd35a"), 3))
-		h.add_child(UI.icon(Data.SKILLS[w].icon, 24))
-		h.add_child(UI.label(Data.SKILLS[w].name, 14, Color("#8dff8d") if skills.has(w) else Color("#d8daf0"), 3))
-		return h
-	var of: Array = []
-	for k in Data.EVOLVE:
-		if Data.EVOLVE[k].with == id and skills.has(k):
-			of.append(k)
-	if of.is_empty():
-		h.free()
-		return null
-	h.add_child(UI.label("Evoluciona tu poder", 14, Color("#ffd35a"), 3))
-	for k in of:
-		h.add_child(UI.icon(Data.SKILLS[k].icon, 24))
-	return h
 
 
 func _show_pause() -> void:

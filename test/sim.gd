@@ -22,6 +22,7 @@ func _ready() -> void:
 			Save.ranks = {h: maxi(1, int(OS.get_environment("SIM_RANK")))}
 	if OS.get_environment("SIM_DIFF") != "":
 		Save.difficulty = int(OS.get_environment("SIM_DIFF"))
+	Save.tips = {"intro": true, "evolve": true}
 	Save.chapter = int(OS.get_environment("SIM_MAP"))
 	var g := int(OS.get_environment("SIM_GEAR"))
 	if g > 0:

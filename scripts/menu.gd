@@ -5,6 +5,8 @@ const Data = preload("res://scripts/data.gd")
 const ClassTree = preload("res://scripts/class_tree.gd")
 const HeroSelect = preload("res://scripts/hero_select.gd")
 const UI = preload("res://scripts/ui.gd")
+const WorldMap = preload("res://scripts/world_map.gd")
+const Guide = preload("res://scripts/guide.gd")
 
 var page_area: Control
 var pages := {}
@@ -310,7 +312,7 @@ func _fill_home() -> void:
 	# escenario 3D
 	var holder := Control.new()
 	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	holder.custom_minimum_size = Vector2(0, 225)
+	holder.custom_minimum_size = Vector2(0, 260)
 	v.add_child(holder)
 	_place_stage(holder)
 	# el pedestal queda por encima del nombre
@@ -372,60 +374,9 @@ func _fill_home() -> void:
 	bw.add_child(UI.label("%d / %d" % [Save.best_wave, Data.FINAL_WAVE], 26))
 	ih.add_child(bw)
 	v.add_child(ip)
-	# mapa y dificultad, en una sola fila para que JUGAR quepa en pantallas cortas
-	var row := UI.hbox(8)
-	v.add_child(row)
-	var mc: Dictionary = Data.CHAPTERS[Save.chapter]
-	var mb := UI.button("", "dark", 18, Vector2(296, 76))
-	mb.pressed.connect(func():
-		Sfx.play("click")
-		_popup_maps())
-	var mh := UI.hbox(9)
-	mh.set_anchors_preset(Control.PRESET_FULL_RECT)
-	mh.offset_left = 11
-	mh.offset_right = -8
-	mh.offset_top = 9
-	mh.offset_bottom = -13
-	mh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mb.add_child(mh)
-	mh.add_child(_map_thumb(Save.chapter, Vector2(92, 54)))
-	var mv := UI.vbox(-2)
-	mv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mv.alignment = BoxContainer.ALIGNMENT_CENTER
-	mv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mv.add_child(UI.label("MAPA %d  ·  CAMBIAR" % (Save.chapter + 1), 13, Color("#ffd84a"), 3))
-	mv.add_child(UI.label(mc.name, 17, mc.color.lightened(0.3), 5))
-	mh.add_child(mv)
-	row.add_child(mb)
-	var dp := UI.panel("glass")
-	dp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(dp)
-	var dh := UI.hbox(0)
-	dh.alignment = BoxContainer.ALIGNMENT_CENTER
-	dp.add_child(dh)
-	var dprev := tap_icon("ui_arrow", 36)
-	dprev.get_child(0).flip_h = true
-	dprev.pressed.connect(func(): _change_diff(-1))
-	dh.add_child(dprev)
-	var df: Dictionary = Data.DIFFICULTY[Save.difficulty]
-	var dv := UI.vbox(-2)
-	dv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dv.alignment = BoxContainer.ALIGNMENT_CENTER
-	var dcap := UI.label("DIFICULTAD", 13, Color("#bba8ff"), 3)
-	dcap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	dv.add_child(dcap)
-	var dn := UI.label(df.name, 19, df.color, 5)
-	dn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	dv.add_child(dn)
-	dh.add_child(dv)
-	var dnext := tap_icon("ui_arrow", 36)
-	dnext.pressed.connect(func(): _change_diff(1))
-	dh.add_child(dnext)
 	# jugar
 	var pb := UI.button("¡JUGAR!", "orange", 44, Vector2(0, 98))
-	pb.pressed.connect(func():
-		Sfx.play("levelup", -6.0)
-		get_tree().change_scene_to_file("res://scenes/game.tscn"))
+	pb.pressed.connect(_press_play)
 	v.add_child(pb)
 	var g := TextureRect.new()
 	g.texture = load("res://assets/sprites/fx_glow.png")
@@ -827,141 +778,38 @@ func _celebrate() -> void:
 		stage_hero.anim.play("Cheering")
 
 
-func _change_diff(d: int) -> void:
-	var nd := clampi(Save.difficulty + d, 0, 2)
-	var top := Save.top_diff(Save.chapter)
-	if nd > top:
-		Sfx.play("hurt", -6.0)
-		_toast("Gana %s en %s para desbloquear" % [Data.CHAPTERS[Save.chapter].name, Data.DIFFICULTY[top].name])
-		return
-	Sfx.play("click")
-	if nd == Save.difficulty:
-		return
-	Save.difficulty = nd
-	Save.save_game()
-	_fill_home()
-	_toast(Data.DIFFICULTY[nd].tip)
-
-
-func _map_thumb(i: int, size: Vector2) -> Control:
-	var clip := Panel.new()
-	clip.custom_minimum_size = size
-	clip.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#1a1430")
-	sb.set_corner_radius_all(12)
-	clip.add_theme_stylebox_override("panel", sb)
-	var t := TextureRect.new()
-	t.texture = UI.ui("map_" + Data.CHAPTERS[i].id)
-	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	t.set_anchors_preset(Control.PRESET_FULL_RECT)
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if not Save.map_open(i):
-		t.modulate = Color(0.32, 0.32, 0.42)
-	clip.add_child(t)
-	return clip
-
-
-func _popup_maps() -> void:
-	var v := _open_overlay()
-	var pn := UI.panel("dark")
-	v.add_child(pn)
-	var c := UI.vbox(10)
-	pn.add_child(c)
-	var t := UI.label("MAPAS", 34, Color("#e9c46a"), 8)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	c.add_child(t)
-	for i in range(Data.CHAPTERS.size()):
-		c.add_child(_map_card(i))
-	var cb := UI.button("CERRAR", "gray", 22, Vector2(0, 58))
-	cb.pressed.connect(func():
-		Sfx.play("click")
-		_close_overlay())
-	c.add_child(cb)
-
-
-func _map_card(i: int) -> Control:
-	var m: Dictionary = Data.CHAPTERS[i]
-	var open := Save.map_open(i)
-	var b := UI.button("", "purple" if i == Save.chapter else "dark", 18, Vector2(430, 196))
-	var box := UI.vbox(3)
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.offset_left = 12
-	box.offset_right = -12
-	box.offset_top = 11
-	box.offset_bottom = -14
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(box)
-	var th := _map_thumb(i, Vector2(0, 104))
-	box.add_child(th)
-	var nm := UI.label("%d. %s" % [i + 1, m.name], 24, Color.WHITE if open else Color(1, 1, 1, 0.75), 7)
-	nm.position = Vector2(12, 70)
-	th.add_child(nm)
-	if open:
-		# una estrella por dificultad ganada
-		var st := UI.star_row(int(Save.cleared[i]), 3, 22.0)
-		st.position = Vector2(326, 8)
-		th.add_child(st)
+## JUGAR abre el mapa; la primera vez pasa antes por el tutorial.
+func _press_play() -> void:
+	if not Save.tips.has("intro"):
+		_open_guide(_open_map)
 	else:
-		var lk := UI.ui_image("ui_lock", Vector2(48, 48))
-		lk.position = Vector2(179, 18)
-		th.add_child(lk)
-	var lines: Array = [[m.desc, Color("#e8dcff")], [m.danger, Color("#ffb08a")]]
-	if m.gold > 1.0:
-		lines.append(["+%d%% de oro  ·  enemigos más duros" % roundi((m.gold - 1.0) * 100.0), Color("#ffe27a")])
-	if not open:
-		lines = [["Gana %s para abrirlo" % Data.CHAPTERS[i - 1].name, Color("#ffd84a")], [m.desc, Color("#bdb4d6")]]
-	for l in lines:
-		var la := UI.label(l[0], 14, l[1], 4)
-		la.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		box.add_child(la)
-	b.pressed.connect(func():
-		if not open:
-			Sfx.play("hurt", -6.0)
-			return
-		Sfx.play("click")
-		Save.chapter = i
-		Save.difficulty = mini(Save.difficulty, Save.top_diff(i))
+		_open_map()
+
+
+func _open_full(c: Control) -> void:
+	_close_overlay()
+	overlay = c
+	add_child(c)
+	c.modulate.a = 0.0
+	create_tween().tween_property(c, "modulate:a", 1.0, 0.18)
+
+
+func _open_map() -> void:
+	var m := WorldMap.new()
+	m.closed.connect(_close_overlay)
+	m.play.connect(func(): get_tree().change_scene_to_file("res://scenes/game.tscn"))
+	_open_full(m)
+
+
+func _open_guide(after := Callable()) -> void:
+	var g := Guide.new()
+	g.closed.connect(func():
+		Save.tips["intro"] = true
 		Save.save_game()
 		_close_overlay()
-		_fill_home())
-	return b
-
-
-## Recetas de las evoluciones, solo con los poderes que puede sacar esta clase.
-func _evolve_panel(id: String) -> Control:
-	var pn := UI.panel("deep")
-	var c := UI.vbox(8)
-	pn.add_child(c)
-	var t := UI.label("EVOLUCIONES", 24, Color("#ffd35a"), 6)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	c.add_child(t)
-	var h := UI.label("Lleva un ataque al nivel 5, ten su pasiva y al subir de nivel saldrá la carta dorada.", 15, Color("#d8ccff"), 3)
-	h.autowrap_mode = TextServer.AUTOWRAP_WORD
-	h.custom_minimum_size = Vector2(440, 0)
-	h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	c.add_child(h)
-	var pool: Array = Data.SKILL_POOL.get(id, Data.SKILLS.keys())
-	for k in Data.EVOLVE:
-		if not pool.has(k):
-			continue
-		var e: Dictionary = Data.EVOLVE[k]
-		var r := UI.hbox(8)
-		r.add_child(UI.icon(Data.SKILLS[k].icon, 42))
-		r.add_child(UI.label("+", 22, Color("#ffd35a"), 4))
-		r.add_child(UI.icon(Data.SKILLS[e.with].icon, 42))
-		var tv := UI.vbox(-2)
-		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tv.add_child(UI.label(e.name, 18, Color("#ffe27a"), 4))
-		tv.add_child(UI.label("%s + %s" % [Data.SKILLS[k].name, Data.SKILLS[e.with].name], 13, Color("#8fd0ff"), 3))
-		var d := UI.label(e.desc, 14, Color("#e8dcff"), 3)
-		d.autowrap_mode = TextServer.AUTOWRAP_WORD
-		tv.add_child(d)
-		r.add_child(tv)
-		c.add_child(r)
-	return pn
+		if after.is_valid():
+			after.call())
+	_open_full(g)
 
 
 func _toast(text: String) -> void:
@@ -1753,7 +1601,6 @@ func _fill_hero() -> void:
 			_fill_hero()
 			_refresh_top())
 	v.add_child(rb)
-	v.add_child(_evolve_panel(id))
 # ================================================================== TIENDA
 
 func _fill_shop() -> void:
@@ -2039,6 +1886,9 @@ func _popup_settings() -> void:
 	var t := UI.label("AJUSTES", 36, Color("#e9c46a"), 8)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(t)
+	var how := UI.button("CÓMO JUGAR", "green", 24, Vector2(0, 66))
+	how.pressed.connect(func(): _open_guide())
+	c.add_child(how)
 	var mus := UI.button("MÚSICA: " + ("SÍ" if Save.music_on else "NO"), "blue" if Save.music_on else "gray", 24, Vector2(0, 66))
 	mus.pressed.connect(func():
 		Save.music_on = not Save.music_on

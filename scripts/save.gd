@@ -33,6 +33,8 @@ var sfx_on := true
 # Resultado de la ultima partida (para mostrar en el menu)
 var last_loot: Array = []
 var last_run := {}
+var tips := {}               # lecciones ya vistas (de todos los personajes)
+var new_map := -1            # isla recien abierta, para celebrarla en el mapa
 
 
 func _ready() -> void:
@@ -98,6 +100,7 @@ func load_game() -> void:
 		return
 	music_on = bool(d.get("music_on", true))
 	sfx_on = bool(d.get("sfx_on", true))
+	tips = d.tips if typeof(d.get("tips")) == TYPE_DICTIONARY else {}
 	var sl = d.get("slots", null)
 	if typeof(sl) == TYPE_ARRAY:
 		for i in range(mini(SLOTS, sl.size())):
@@ -236,7 +239,7 @@ func save_game() -> void:
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string(JSON.stringify({"v": 2, "slot": slot, "slots": slots, "music_on": music_on, "sfx_on": sfx_on}))
+	f.store_string(JSON.stringify({"v": 2, "slot": slot, "slots": slots, "music_on": music_on, "sfx_on": sfx_on, "tips": tips}))
 
 
 ## Vuelve a empezar SOLO el espacio activo.

@@ -129,6 +129,11 @@ static func can_evolve(id: String, skills: Dictionary) -> bool:
 	return EVOLVE.has(id) and skills.get(id, 0) == MAX_SKILL and skills.has(EVOLVE[id].with)
 
 
+## Icono del poder; los evolucionados tienen el suyo.
+static func skill_icon(id: String, lv: int) -> String:
+	return "e_" + id if lv >= EVOLVED and EVOLVE.has(id) else SKILLS[id].icon
+
+
 static func skill_name(id: String, lv: int) -> String:
 	return EVOLVE[id].name if lv >= EVOLVED and EVOLVE.has(id) else SKILLS[id].name
 
@@ -464,15 +469,15 @@ const BOSS_SLOT_DMG := [20.0, 21.0, 26.0, 28.0, 30.0]
 ## hp/dmg/gold se multiplican con los de la dificultad.
 const CHAPTERS := [
 	{"id": "pradera", "name": "Pradera Maldita", "color": Color("#7ad85a"), "hp": 1.0, "dmg": 1.0, "gold": 1.0,
-		"desc": "Donde empezó todo. Hordas de zombis entre árboles y flores.", "danger": "Sin peligros del terreno",
+		"desc": "Donde empezó todo. Hordas de zombis entre árboles y flores.", "short": "Ninguno",
 		"normal": ["zA", "zB", "zC", "zD"], "special": ["runner", "rat", "bat", "frog", "slime", "spider", "snake", "skeleton", "archer", "brute", "bomber", "shaman"],
 		"bosses": [3, 4, 7, 8, 9], "final": 0},
 	{"id": "cementerio", "name": "Cementerio Olvidado", "color": Color("#6ad8d0"), "hp": 1.3, "dmg": 1.12, "gold": 1.2,
-		"desc": "De noche los muertos no descansan. Esqueletos, fantasmas y brujos.", "danger": "Manos de hueso salen de la tierra",
+		"desc": "De noche los muertos no descansan. Esqueletos, fantasmas y brujos.", "short": "Manos de hueso",
 		"normal": ["gA", "gB", "skel", "zD"], "special": ["runner", "bat", "skeleton", "ghost", "spitter", "spider", "archer", "brute", "bomber", "shaman", "rat"],
 		"bosses": [1, 2, 5, 6, 4], "final": 10},
 	{"id": "desierto", "name": "Dunas Ardientes", "color": Color("#ffb648"), "hp": 1.6, "dmg": 1.25, "gold": 1.4,
-		"desc": "Momias, serpientes y cactus vivos bajo un sol que quema.", "danger": "Arenas movedizas y tormentas de arena",
+		"desc": "Momias, serpientes y cactus vivos bajo un sol que quema.", "short": "Tormentas",
 		"normal": ["mA", "mB"], "special": ["cactling", "snake", "rat", "bat", "runner", "spider", "spitter", "skeleton", "bomber", "brute", "archer"],
 		"bosses": [9, 8, 6, 2, 3], "final": 11},
 ]
