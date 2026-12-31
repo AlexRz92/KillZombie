@@ -37,6 +37,8 @@ func _ready() -> void:
 	hurt_mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
 	hurt_mat.albedo_color = Color(1.0, 0.1, 0.05, 0.55)
 	boss_flash_mat = flash_mat.duplicate()
+	flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+	flash_mat.albedo_color = Color(1.0, 0.96, 0.85, 0.42)
 	boss_flash_mat.albedo_color = Color(1, 0.85, 0.8, 0.18)
 	glow_mat = flash_mat.duplicate()
 	glow_mat.albedo_color = Color(1.0, 0.45, 0.1, 0.35)

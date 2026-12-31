@@ -49,9 +49,7 @@ var aim_lock := 0.0
 var skills := {"slash": 1}
 var timers := {}
 var orbit_ang := 0.0
-var aura_t := 0.0
 var orbit_nodes: Array = []
-var aura_node: MeshInstance3D
 
 var enemies: Array = []
 var pool := {}           # modelo -> [personajes libres]
@@ -68,7 +66,6 @@ var timed: Array = []    # meteoros y golpes con retraso
 var sweeps: Array = []   # cortes en curso
 var swing_rev := false
 var hitstop_cd := 0.0
-var aura_em: CPUParticles3D
 var spawn_acc := 0.0
 var boss_serial := 0      # cuantos jefes han salido
 var boss = null
@@ -84,7 +81,6 @@ var regen := 0.0
 var gold_mult := 1.0
 var sim_mode := false
 var diff: Dictionary
-var tornados: Array = []
 var vortices: Array = []
 var pools: Array = []
 var dragon_t := 0.0
@@ -130,6 +126,10 @@ var trial_spawned := false
 var trial_rank := 1
 var joy_finger := -1
 var powers := preload("res://scripts/powers.gd").new()
+var gadgets := preload("res://scripts/gadgets.gd").new()
+var xp_mult := 1.0
+var xp_frac := 0.0
+var magnet_t := 0.0
 var dust_t := 0.0
 var motes: CPUParticles3D
 var hurt_vig: ColorRect
@@ -181,6 +181,7 @@ func _ready() -> void:
 	_build_hud()
 	ability.setup(self)
 	powers.setup(self)
+	gadgets.setup(self)
 	_build_atmosphere()
 	_refresh_skills()
 	world.update(pos)
@@ -323,12 +324,12 @@ func _process(delta: float) -> void:
 		_update_eshots(delta)
 		_update_pickups(delta)
 		_update_timed(delta)
-		_update_tornados(delta)
 		_update_pools(delta)
 		_update_dragon(delta)
 		_update_vortices(delta)
 		ability.update(delta)
 		powers.update(delta)
+		gadgets.update(delta)
 		_update_atmosphere(delta)
 		enemies = enemies.filter(func(z): return not z.dead)
 		_check_level()
@@ -424,7 +425,7 @@ func _start_wave(w: int) -> void:
 	wave_state = "active"
 	wave_t = 0.0
 	spawn_acc = 0.0
-	wave_total = Data.wave_count(w)
+	wave_total = int(round(Data.wave_count(w) * diff.count))
 	wave_mix = Data.wave_mix(w, wave_mix.map(func(k): return k[0]))
 	var bi: int = Data.BOSS_WAVES.get(w, -1)
 	if bi >= 0:
@@ -495,7 +496,7 @@ func _spawn(kind: String, p: Vector2) -> Dictionary:
 	var w := maxi(wave, 1)
 	var hpv: float = e.hp * Data.wave_hp(w) * diff.hp
 	var z := {"id": next_id, "kind": kind, "m": m, "c": c, "pos": p, "hp": hpv, "maxhp": hpv, "wave": wave,
-		"speed": e.speed * Data.wave_speed(w) * randf_range(0.9, 1.1), "r": e.r, "dmg": e.dmg * Data.wave_dmg(w) * diff.dmg,
+		"speed": e.speed * Data.wave_speed(w) * diff.spd * randf_range(0.9, 1.1), "r": e.r, "dmg": e.dmg * Data.wave_dmg(w) * diff.dmg,
 		"xp": maxi(1, int(round(e.xp * (1.0 + 0.04 * (w - 1))))),
 		"flash": 0.0, "kb": Vector2.ZERO, "slow": 0.0, "hitcd": {}, "dead": false, "boss": false,
 		"atk": randf_range(1.0, 2.5), "act": 0.0, "walk": e.walk, "attack": e.attack, "face": 0.0}
@@ -596,7 +597,15 @@ func _update_enemies(delta: float) -> void:
 		var dir: Vector2 = to_p / maxf(dist, 0.001)
 		var sp: float = z.speed * (0.35 if z.slow > 0.0 else 1.0)
 		var vel := dir * sp
-		if z.boss:
+		if z.get("vuln", 0.0) > 0.0:
+			z["vuln"] = z.vuln - delta
+		if z.get("stun", 0.0) > 0.0:
+			# aturdido: ni camina ni ataca
+			z["stun"] = z.stun - delta
+			vel = Vector2.ZERO
+			z.act = maxf(z.act, 0.1)
+			z.atk = maxf(z.atk, 0.3)
+		elif z.boss:
 			vel = bosses.update(z, dir, dist, delta)
 		elif z.kind == "spitter" or z.kind == "snake":
 			z.atk -= delta
@@ -681,7 +690,7 @@ func _update_enemies(delta: float) -> void:
 		if dist < z.r + 0.6:
 			if z.kind == "bomber":
 				_explode_bomber(z)
-			elif hurt_cd <= 0.0:
+			elif hurt_cd <= 0.0 and z.get("stun", 0.0) <= 0.0:
 				if z.act <= 0.0 and not z.boss:
 					z.act = 0.5
 					c.anim.play(z.attack, 0.08, 1.4)
@@ -749,6 +758,8 @@ func _explode_bomber(z: Dictionary) -> void:
 func _hurt(dmg: float) -> void:
 	if hurt_cd > 0.0 or state != "play":
 		return
+	if gadgets.absorb():
+		return
 	var d := dmg * 30.0 / (30.0 + defense)
 	hp -= d
 	hurt_cd = 0.55
@@ -793,8 +804,7 @@ func _update_skills(delta: float) -> void:
 		if id == "fire":
 			_orbit(lv)
 			continue
-		if id == "aura":
-			_aura(lv, delta)
+		if id == "guardian" or id == "barrier" or id == "mines":
 			continue
 		timers[id] -= delta
 		if timers[id] > 0.0:
@@ -806,8 +816,6 @@ func _update_skills(delta: float) -> void:
 			"bolt": ok = _do_bolt(lv)
 			"frost": ok = _do_frost(lv)
 			"meteor": ok = _do_meteor(lv)
-			"boomerang": ok = _do_boomerang(lv)
-			"tornado": ok = _do_tornado(lv)
 			"poison": ok = _do_poison(lv)
 			"vortex": ok = _do_vortex(lv)
 			"arrows": ok = _do_arrows(lv)
@@ -822,8 +830,6 @@ func _base_cd(id: String, lv: int) -> float:
 		"bolt": return 2.4 - (0.6 if lv >= 4 else 0.0)
 		"frost": return 4.0 - 0.3 * lv
 		"meteor": return 3.4 - 0.25 * lv
-		"boomerang": return 2.3
-		"tornado": return 5.2
 		"poison": return 3.8
 		"vortex": return 6.0 - 0.3 * lv
 		"arrows": return 4.4
@@ -946,13 +952,11 @@ func _do_kunai(lv: int) -> bool:
 		var a := base + (i - (n - 1) / 2.0) * 0.16
 		var v := Vector2.RIGHT.rotated(a)
 		var node := Models.prop("weapons/dagger_A.gltf", false)
-		node.scale = Vector3.ONE * 1.35
-		Models.set_overlay(Models.meshes(node), Models.glow_mat)
+		node.scale = Vector3.ONE * 1.8
 		add_child(node)
-		fx.trail(node, Vector3.ZERO, 14, 0.34, Color(1, 1, 1), Color(0.3, 0.6, 1.0), 2.8, 0.0)
+		fx.trail(node, Vector3.ZERO, 7, 0.16, Color(0.85, 0.93, 1.0), Color(0.25, 0.4, 0.75), 1.2, 0.0)
 		shots.append({"k": "kunai", "node": node, "pos": pos + v * 0.5, "vel": v * 16.0, "dmg": _dmg(8.0) * (1.3 if lv >= 4 else 1.0),
 			"life": 0.9, "pierce": 1 + int(lv >= 3), "hit": {}, "y": 1.3})
-	fx.spark(Vector3(pos.x, 1.4, pos.y), 2.4, Color(0.6, 0.8, 1.0), 0.14, 4.0)
 	Sfx.play("kunai", -4.0)
 	return true
 
@@ -960,8 +964,7 @@ func _do_kunai(lv: int) -> bool:
 func _orbit(lv: int) -> void:
 	var n := 2 + int(lv >= 2) + int(lv >= 4) + (2 if lv >= 5 else 0)
 	while orbit_nodes.size() < n:
-		var s := Models.prop("weapons/sword_A.gltf", false)
-		Models.set_overlay(Models.meshes(s), Models.glow_mat)
+		var s: Node3D = fx.sword(Color(1.0, 0.42, 0.05), 0.9)
 		add_child(s)
 		# hoja envuelta en fuego: estela desde la punta + llamas
 		var tip := Node3D.new()
@@ -972,7 +975,7 @@ func _orbit(lv: int) -> void:
 		var gl := fx.billboard("fx_glow", Vector3.ZERO, 1.5, Color(1.0, 0.4, 0.05, 0.6))
 		gl.reparent(tip, false)
 		gl.position = Vector3(0, -0.4, 0)
-		fx.trail(s, Vector3(0, 1.15, 0), 18, 0.75, Color(1.0, 0.85, 0.4), Color(1.0, 0.25, 0.02), 1.3)
+		fx.trail(s, Vector3(0, 1.15, 0), 11, 0.42, Color(1.0, 0.6, 0.1), Color(0.75, 0.1, 0.0), 1.2)
 		orbit_nodes.append(s)
 	var rad := 2.7 + (0.7 if lv >= 3 else 0.0)
 	var spd := 3.0 + (1.3 if lv >= 3 else 0.0)
@@ -993,32 +996,6 @@ func _orbit(lv: int) -> void:
 				z.hitcd["fire"] = time + 0.4
 				fx.impact(Vector3(p.x, 1.2, p.y), Color(1.0, 0.5, 0.1))
 				_hit(z, dmg, (z.pos - pos).normalized() * 5.0, false)
-
-
-func _aura(lv: int, delta: float) -> void:
-	var rad := 2.8 + 0.6 * (int(lv >= 2) + int(lv >= 4))
-	if aura_node == null:
-		aura_node = fx.runes(Color(1.0, 0.85, 0.35))
-		aura_em = fx.emitter(Color(1.0, 0.8, 0.3), 8, 0.9, 0.22, 2.0)
-		aura_em.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
-		aura_em.emission_ring_axis = Vector3.UP
-		aura_em.emission_ring_height = 0.05
-		aura_em.emission_ring_inner_radius = 0.0
-		fx.add_child(aura_em)
-	aura_node.position = Vector3(pos.x, 0.07, pos.y)
-	aura_node.scale = Vector3.ONE * rad * 2.0
-	aura_em.position = Vector3(pos.x, 0.1, pos.y)
-	aura_em.emission_ring_radius = rad * 0.9
-	aura_t -= delta
-	if aura_t > 0.0:
-		return
-	aura_t = 0.25 if lv >= 5 else 0.5
-	fx.ring(pos, rad, Color(1.0, 0.82, 0.3), 0.42, 0.11, 0.2)
-	var dmg := _dmg(4.0) * (1.4 if lv >= 3 else 1.0)
-	for z in enemies:
-		if not z.dead and z.pos.distance_to(pos) < rad + z.r:
-			fx.spark(Vector3(z.pos.x, 1.0, z.pos.y), 1.0, Color(1.0, 0.85, 0.35), 0.14)
-			_hit(z, dmg, Vector2.ZERO, false)
 
 
 func _do_bolt(lv: int) -> bool:
@@ -1084,12 +1061,16 @@ func _do_meteor(lv: int) -> bool:
 		if t == null:
 			break
 		var target: Vector2 = t.pos + Vector2(randf_range(-0.8, 0.8), randf_range(-0.8, 0.8))
-		var ball := fx.fireball(0.6)
+		var ball := fx.meteor_rock(0.85)
 		add_child(ball)
 		ball.position = Vector3(target.x + 6.0, 16.0, target.y - 6.0)
-		var em := fx.emitter(Color(1.0, 0.4, 0.05), 12, 0.45, 0.6, 1.0)
+		var em := fx.emitter(Color(1.0, 0.45, 0.05), 26, 0.4, 0.95, 0.5)
+		em.local_coords = false
 		ball.add_child(em)
-		fx.trail(ball, Vector3.ZERO, 16, 0.55, Color(1.0, 0.8, 0.4), Color(1.0, 0.25, 0.02), 1.6)
+		var smoke := fx.emitter(Color(0.2, 0.15, 0.13, 0.6), 14, 0.7, 1.1, 1.0)
+		smoke.local_coords = false
+		ball.add_child(smoke)
+		fx.trail(ball, Vector3.ZERO, 7, 0.5, Color(1.0, 0.8, 0.4), Color(1.0, 0.25, 0.02), 1.6)
 		var dur := 0.75 + 0.18 * i
 		fx.telegraph(target, rad, dur, Color(1.0, 0.45, 0.1, 0.85))
 		timed.append({"t": dur, "dur": dur, "k": "meteor", "pos": target, "r": rad, "node": ball,
@@ -1097,76 +1078,7 @@ func _do_meteor(lv: int) -> bool:
 	return true
 
 
-func _do_boomerang(lv: int) -> bool:
-	var t = _nearest(pos, 12.0)
-	if t == null:
-		return false
-	var n := 1 + int(lv >= 2) + int(lv >= 4) + int(lv >= 5)
-	var base: float = (t.pos - pos).angle()
-	for i in range(n):
-		var a := base + TAU * i / n
-		var node := Models.prop("weapons/axe_A.gltf", false)
-		node.scale = Vector3.ONE * (2.0 if lv >= 3 else 1.6)
-		Models.set_overlay(Models.meshes(node), Models.glow_mat)
-		add_child(node)
-		var tip := Node3D.new()
-		tip.position = Vector3(0, 0.8, 0)
-		node.add_child(tip)
-		fx.trail(tip, Vector3.ZERO, 18, 0.85, Color(1.0, 0.97, 0.85), Color(1.0, 0.55, 0.1), 2.4, 0.0)
-		shots.append({"k": "boom", "node": node, "pos": pos, "vel": Vector2.RIGHT.rotated(a) * (13.0 if lv >= 3 else 10.5),
-			"dmg": _dmg(14.0) * (1.4 if lv >= 4 else 1.0), "life": 2.2, "t": 0.0, "hit": {}, "size": 1.3 if lv >= 3 else 1.0, "y": 1.1})
-	Sfx.play("kunai", -4.0)
-	return true
-
-
 # ---------------------------------------------------------------- PODERES NUEVOS
-
-func _do_tornado(lv: int) -> bool:
-	var t = _nearest(pos, 13.0)
-	if t == null:
-		return false
-	var n := 1 + int(lv >= 2) + int(lv >= 5)
-	var base: float = (t.pos - pos).angle()
-	var r := 1.7 + (0.6 if lv >= 3 else 0.0)
-	for i in range(n):
-		var a: float = base + (i - (n - 1) / 2.0) * 0.8
-		var node: Node3D = fx.tornado(r)
-		add_child(node)
-		var p0: Vector2 = pos + Vector2.RIGHT.rotated(a) * 1.8
-		node.position = Vector3(p0.x, 0, p0.y)
-		tornados.append({"node": node, "pos": p0, "dir": Vector2.RIGHT.rotated(a), "t": 0.0,
-			"life": 3.4 + (1.0 if lv >= 3 else 0.0), "r": r, "dmg": _dmg(5.5) * (1.4 if lv >= 4 else 1.0), "tick": 0.0,
-			"spd": 4.2 + (1.6 if lv >= 4 else 0.0), "pull": 7.0 + (5.0 if lv >= 5 else 0.0), "sway": randf() * TAU})
-	Sfx.play("whoosh", -3.0)
-	return true
-
-
-func _update_tornados(delta: float) -> void:
-	for tn in tornados:
-		tn.t += delta
-		tn.dir = tn.dir.rotated(sin(tn.t * 1.6 + tn.sway) * 0.9 * delta)
-		tn.pos += tn.dir * tn.spd * delta
-		tn.node.position = Vector3(tn.pos.x, 0, tn.pos.y)
-		tn.tick -= delta
-		var dmg_now: bool = tn.tick <= 0.0
-		if dmg_now:
-			tn.tick = 0.3
-		for z in enemies:
-			if z.dead:
-				continue
-			var d: Vector2 = tn.pos - z.pos
-			var dist: float = d.length()
-			if dist < tn.r + 3.2 and not z.boss and dist > 0.4:
-				z.pos += d / dist * tn.pull * delta
-			if dmg_now and dist < tn.r + z.r:
-				_hit(z, tn.dmg, Vector2.ZERO, false)
-		var left: float = tn.life - tn.t
-		if left < 0.5:
-			tn.node.scale = Vector3.ONE * clampf(left / 0.5, 0.02, 1.0)
-		if left <= 0.0:
-			tn.node.queue_free()
-	tornados = tornados.filter(func(tn): return tn.life - tn.t > 0.0)
-
 
 func _do_poison(lv: int) -> bool:
 	var t = _nearest(pos, 11.0)
@@ -1345,7 +1257,11 @@ func _update_dragon(delta: float) -> void:
 
 
 func _enemy_orb(color: Color, r: float) -> MeshInstance3D:
-	return fx.enemy_orb(r * 0.85, color)
+	var orb: MeshInstance3D = fx.fireball(r * 0.8, color.lightened(0.55), color.darkened(0.3), 1.2)
+	var tip := Node3D.new()
+	orb.add_child(tip)
+	fx.trail.call_deferred(tip, Vector3.ZERO, 9, r * 0.75, color.lightened(0.3), color.darkened(0.45), 1.1, 1.0)
+	return orb
 
 
 func _orb_mesh(color: Color, r: float) -> MeshInstance3D:
@@ -1355,6 +1271,8 @@ func _orb_mesh(color: Color, r: float) -> MeshInstance3D:
 func _hit(z: Dictionary, dmg: float, knock: Vector2, can_crit := true) -> void:
 	if z.dead:
 		return
+	if z.get("vuln", 0.0) > 0.0:
+		dmg *= 1.3
 	var is_crit: bool = randf() < crit + 0.07 * skills.get("clover", 0)
 	if is_crit:
 		dmg *= 2.0
@@ -1522,37 +1440,23 @@ func _boss_dead(z: Dictionary) -> void:
 func _update_shots(delta: float) -> void:
 	for s in shots:
 		s.life -= delta
-		if s.k == "boom":
-			s.t += delta
-			var back: float = clampf((s.t - 0.55) / 0.5, 0.0, 1.0)
-			var out_v: Vector2 = s.vel * (1.0 - s.t / 0.6)
-			var home: Vector2 = (pos - s.pos).normalized() * s.vel.length() * 1.3
-			s.pos += out_v.lerp(home, back) * delta if s.t > 0.3 else s.vel * delta
-			if s.t > 0.8 and s.pos.distance_to(pos) < 1.0:
-				s.life = 0.0
-			s.node.rotation = Vector3(0, s.t * 18.0, PI / 2.0)
-			for z in enemies:
-				if not z.dead and z.pos.distance_to(s.pos) < z.r + 0.8 * s.size and time > s.hit.get(z.id, 0.0):
-					s.hit[z.id] = time + 0.4
-					_hit(z, s.dmg, s.vel.normalized() * 4.0, false)
-		else:
-			s.pos += s.vel * delta
-			var a: float = atan2(s.vel.x, s.vel.y)
-			if s.k == "kunai":
-				s.node.basis = Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, PI / 2.0)
-			elif s.k == "arrow":
-				s.node.basis = Basis(Vector3.UP, a).scaled(Vector3.ONE * 1.5)
-			for z in enemies:
-				if z.dead or s.hit.has(z.id):
-					continue
-				if z.pos.distance_to(s.pos) < z.r + 0.35:
-					s.hit[z.id] = true
-					_hit(z, s.dmg, s.vel.normalized() * 3.0, true)
-					fx.impact(Vector3(s.pos.x, 1.3, s.pos.y), Color(1, 1, 0.85))
-					s.pierce -= 1
-					if s.pierce <= 0:
-						s.life = 0.0
-						break
+		s.pos += s.vel * delta
+		var a: float = atan2(s.vel.x, s.vel.y)
+		if s.k == "kunai":
+			s.node.basis = Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, PI / 2.0)
+		elif s.k == "arrow":
+			s.node.basis = Basis(Vector3.UP, a).scaled(Vector3.ONE * 1.5)
+		for z in enemies:
+			if z.dead or s.hit.has(z.id):
+				continue
+			if z.pos.distance_to(s.pos) < z.r + 0.35:
+				s.hit[z.id] = true
+				_hit(z, s.dmg, s.vel.normalized() * 3.0, true)
+				fx.impact(Vector3(s.pos.x, 1.3, s.pos.y), Color(1, 1, 0.85))
+				s.pierce -= 1
+				if s.pierce <= 0:
+					s.life = 0.0
+					break
 		s.node.position = Vector3(s.pos.x, s.y, s.pos.y)
 		if s.life <= 0.0:
 			s.node.queue_free()
@@ -1574,7 +1478,15 @@ func _update_eshots(delta: float) -> void:
 
 
 func _update_pickups(delta: float) -> void:
-	var mr := 2.6 * magnet
+	var mr := Data.PICKUP_RANGE * magnet
+	if skills.get("magnet", 0) >= 3:
+		magnet_t -= delta
+		if magnet_t <= 0.0:
+			magnet_t = 12.0
+			fx.ring(pos, 9.0, Color(1.0, 0.45, 0.45), 0.6, 0.06, 0.15)
+			for q in pickups:
+				if q.k == "gem" or q.k == "coin":
+					q.vac = true
 	for p in pickups:
 		var d: float = p.pos.distance_to(pos)
 		var bob := sin(time * 4.0 + p.ph) * 0.15
@@ -1593,7 +1505,9 @@ func _update_pickups(delta: float) -> void:
 			p["got"] = true
 			match p.k:
 				"gem":
-					xp += p.val
+					xp_frac += p.val * xp_mult
+					xp += int(xp_frac)
+					xp_frac -= int(xp_frac)
 					Sfx.play("gem", -10.0, 0.2)
 				"coin":
 					run_gold += p.val
@@ -1621,6 +1535,7 @@ func _update_timed(delta: float) -> void:
 			var pr: float = 1.0 - maxf(0.0, t.t) / t.dur
 			var start := Vector3(t.pos.x + 6.0, 16.0, t.pos.y - 6.0)
 			t.node.position = start.lerp(Vector3(t.pos.x, 0.5, t.pos.y), pr * pr)
+			t.node.rotation += Vector3(4.0, 6.0, 2.0) * delta
 		elif t.k == "flask":
 			var pr2: float = 1.0 - maxf(0.0, t.t) / t.dur
 			var gp: Vector2 = t.from.lerp(t.pos, pr2)
@@ -1701,7 +1616,7 @@ func _build_choices() -> void:
 		var lv: int = skills.get(id, 0)
 		if s.type == "weapon" and not Data.SKILL_POOL[hero_id].has(id):
 			continue
-		if lv >= Data.MAX_SKILL:
+		if lv >= Data.skill_max(id):
 			continue
 		if lv == 0 and s.type == "weapon" and wcount >= Data.MAX_WEAPONS:
 			continue
@@ -1735,7 +1650,10 @@ func _pick(id: String) -> void:
 				max_hp *= 1.2
 				hp = minf(max_hp, hp + max_hp * 0.3)
 			"boots": speed *= 1.1
-			"magnet": magnet *= 1.4
+			"magnet":
+				if skills[id] < 3:
+					magnet *= 1.4
+				xp_mult += 0.08 if skills[id] < 3 else 0.0
 			"fury": dmg_mult *= 1.12
 			"shield": defense += 3.0
 			"regen": regen += 0.01
@@ -2051,9 +1969,10 @@ func _skill_slot(id: String, lv: int, size: float, show_pips := true) -> Control
 	ic.offset_bottom = -pad * (1.6 if show_pips else 0.8)
 	root.add_child(ic)
 	if show_pips:
-		var pp := UI.pips(lv, Data.MAX_SKILL, Color("#ffd84a"), maxi(5, int(size * 0.1)))
+		var top := Data.skill_max(id)
+		var pp := UI.pips(lv, top, Color("#ffd84a"), maxi(5, int(size * 0.1)))
 		pp.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-		pp.position = Vector2(size * 0.5 - (Data.MAX_SKILL * (maxi(5, int(size * 0.1)) + 4)) * 0.5, size - maxi(5, int(size * 0.1)) - 4)
+		pp.position = Vector2(size * 0.5 - (top * (maxi(5, int(size * 0.1)) + 4)) * 0.5, size - maxi(5, int(size * 0.1)) - 4)
 		root.add_child(pp)
 	return root
 
@@ -2254,8 +2173,9 @@ func _skill_card(id: String) -> Button:
 	b.add_child(dl)
 	if kind != "PREMIO":
 		# cinco tramos: los que tienes, el que ganas ahora y los que faltan
-		var sw := (w - 4.0 * 5.0) / Data.MAX_SKILL
-		for k in range(Data.MAX_SKILL):
+		var top := Data.skill_max(id)
+		var sw := (w - (top - 1) * 5.0) / top
+		for k in range(top):
 			var seg := Panel.new()
 			var sb := StyleBoxFlat.new()
 			sb.set_corner_radius_all(4)

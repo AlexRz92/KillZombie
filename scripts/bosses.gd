@@ -269,7 +269,7 @@ func _start(z: Dictionary, move: String) -> float:
 					var q: Vector2 = g.pos + (Vector2.ZERO if i % 3 == 0 else Vector2.RIGHT.rotated(randf() * TAU) * randf_range(2.0, 6.0))
 					_blast(z, q, 2.2, 0.85, 0.9, col.lightened(0.55), col)
 					_later(z, 0.55, func():
-						var rock: Node3D = g.fx.enemy_orb(0.5, col)
+						var rock: Node3D = g.fx.meteor_rock(0.6)
 						g.add_child(rock)
 						rock.position = _v3(q, 11.0)
 						var st := {"t": 0.0}

@@ -7,7 +7,7 @@ const Data = preload("res://scripts/data.gd")
 ## Segundos entre usos de cada poder, por rama y rango.
 const COOLDOWNS := {
 	"knight": {2: 3.2, 3: 5.0, 4: 7.0, 5: 10.0},
-	"barbarian": {2: 3.6, 3: 6.0, 4: 6.5, 5: 11.0},
+	"barbarian": {2: 7.0, 3: 6.0, 4: 6.5, 5: 11.0},
 	"rogue": {2: 2.8, 3: 6.0, 4: 6.5, 5: 9.0},
 	"mage": {2: 4.5, 3: 6.0, 4: 8.0, 5: 11.0},
 	"ranger": {2: 2.8, 3: 4.0, 4: 1.3, 5: 10.0},
@@ -86,7 +86,7 @@ func _cast(r: int) -> bool:
 		["knight", 3]: return _shield()
 		["knight", 4]: return _holy()
 		["knight", 5]: return _swords()
-		["barbarian", 2]: return _axe()
+		["barbarian", 2]: return _warcry()
 		["barbarian", 3]: return _stomp()
 		["barbarian", 4]: return _lava()
 		["barbarian", 5]: return _titan()
@@ -206,7 +206,7 @@ func _orb() -> bool:
 	if t == null:
 		return false
 	var dir: Vector2 = (t.pos - g.pos).normalized()
-	var node: Node3D = g.fx.fireball(0.6, Color(0.95, 0.98, 1.0), Color(0.2, 0.45, 1.0), 3.0)
+	var node: Node3D = g.fx.fireball(1.0, Color(0.9, 0.97, 1.0), Color(0.15, 0.35, 1.0), 1.3)
 	g.add_child(node)
 	g.fx.trail(node, Vector3.ZERO, 16, 0.6, Color(0.8, 0.95, 1.0), Color(0.15, 0.3, 1.0), 2.4)
 	var st := {"p": g.pos + dir, "t": 0.0, "tick": 0.0}
@@ -386,7 +386,7 @@ func _wave() -> bool:
 	var dmg: float = g._dmg(22.0 + 3.0 * rank)
 	for i in range(waves):
 		var d := dir.rotated((i - (waves - 1) / 2.0) * 0.5)
-		var node: Node3D = g.fx.crescent(2.6, color)
+		var node: Node3D = g.fx.crescent(3.3, Color(0.35, 0.72, 1.0))
 		g.add_child(node)
 		node.rotation.y = atan2(d.x, d.y)
 		var st := {"p": g.pos + d, "t": 0.0, "hit": {}}
@@ -485,13 +485,12 @@ func _swords() -> bool:
 func _giant_sword(q: Vector2) -> void:
 	var gold := Color(1.0, 0.82, 0.3)
 	g.fx.telegraph(q, 2.8, 0.45, Color(1.0, 0.8, 0.25, 0.95))
-	var node: Node3D = Models.prop("weapons/sword_A.gltf", false)
-	Models.set_overlay(Models.meshes(node), Models.glow_mat)
+	var node: Node3D = g.fx.sword(Color(0.82, 0.9, 1.0), 0.2)
 	g.add_child(node)
 	node.rotation.x = PI
-	node.scale = Vector3.ONE * 3.6
+	node.scale = Vector3.ONE * 3.0
 	node.position = _v3(q, 18.0)
-	g.fx.trail(node, Vector3(0, 0.6, 0), 14, 0.9, Color(1.0, 0.97, 0.8), gold, 2.2, 0.0)
+	g.fx.trail(node, Vector3(0, -0.2, 0), 8, 0.32, Color(1.0, 0.92, 0.6), gold, 1.2, 0.0)
 	var st := {"t": 0.0, "done": false}
 	movers.append(func(delta):
 		st.t += delta
@@ -517,38 +516,49 @@ func _giant_sword(q: Vector2) -> void:
 
 # ------------------------------------------------------------------ BARBARO
 
-func _axe() -> bool:
-	var t = g._nearest(g.pos, 12.0)
-	if t == null:
+## Rugido: aturde y deja vulnerables a los de alrededor. No mata por si solo, abre la puerta.
+func _warcry() -> bool:
+	if g._nearest(g.pos, 7.0) == null:
 		return false
-	var dir: Vector2 = (t.pos - g.pos).normalized()
-	var node: Node3D = Models.prop("items/axe_2handed.gltf", false)
-	node.scale = Vector3.ONE * 2.1
-	g.add_child(node)
-	var embers: CPUParticles3D = g.fx.emitter(Color(1.0, 0.4, 0.05), 14, 0.35, 0.35, 0.6)
-	embers.local_coords = false
-	node.add_child(embers)
-	var st := {"p": g.pos, "t": 0.0, "hit": {}}
-	var dmg: float = g._dmg(26.0 + 3.0 * rank)
+	var p: Vector2 = g.pos
+	var red := Color(1.0, 0.3, 0.1)
+	g.fx.ring(p, 7.5, red, 0.45, 0.1, 0.25)
+	for i in range(1, 3):
+		_later(0.12 * i, func():
+			g.fx.ring(p, 7.5, red.lightened(0.3), 0.45, 0.06, 0.1))
+	g.fx.spark(_v3(p, 2.6), 3.6, Color(1.0, 0.6, 0.2), 0.25, 6.0)
+	g.fx.burst(_v3(p, 0.3), Color(0.7, 0.6, 0.5, 0.7), 26, 10.0, 0.9, 0.55, 0.5)
+	var dmg: float = g._dmg(10.0 + 2.0 * rank)
+	for z in g.enemies:
+		if z.dead or z.pos.distance_to(p) > 7.5 + z.r:
+			continue
+		z["vuln"] = 4.0
+		if not z.boss:
+			z["stun"] = 1.6
+			_stars(z, 1.6)
+		g._hit(z, dmg, Vector2.ZERO, false)
+	g.shake = maxf(g.shake, 0.9)
+	Sfx.play("roar", -4.0)
+	return true
+
+
+## Estrellitas sobre la cabeza del aturdido.
+func _stars(z: Dictionary, dur: float) -> void:
+	var root := Node3D.new()
+	for i in range(3):
+		var s: MeshInstance3D = g.fx.billboard("fx_spark", Vector3.ZERO, 0.55, Color(1.0, 0.9, 0.3))
+		s.reparent(root, false)
+		s.position = Vector3(cos(TAU * i / 3.0) * 0.55, 0, sin(TAU * i / 3.0) * 0.55)
+	g.add_child(root)
+	var st := {"t": 0.0}
 	movers.append(func(delta):
 		st.t += delta
-		if st.t < 0.6:
-			st.p += dir * 15.0 * (1.0 - st.t / 0.7) * delta
-		else:
-			st.p = st.p.move_toward(g.pos, (8.0 + (st.t - 0.6) * 28.0) * delta)
-		node.position = _v3(st.p, 1.2)
-		node.rotation = Vector3(0, st.t * 20.0, PI / 2.0)
-		for z in g.enemies:
-			if not z.dead and z.pos.distance_to(st.p) < z.r + 1.6 and st.t > st.hit.get(z.id, 0.0):
-				st.hit[z.id] = st.t + 0.35
-				g.fx.impact(_chest(z), Color(0.95, 0.45, 0.08))
-				g._hit(z, dmg, dir * 6.0, true)
-		if st.t < 0.8 or (st.p.distance_to(g.pos) > 1.0 and st.t < 3.0):
+		if st.t < dur and not z.dead:
+			root.position = _v3(z.pos, 2.7)
+			root.rotation.y += delta * 6.0
 			return true
-		node.queue_free()
+		root.queue_free()
 		return false)
-	Sfx.play("whoosh", -3.0)
-	return true
 
 
 ## Hachas gigantes que salen en espiral desde el heroe.
@@ -645,9 +655,9 @@ func _fan() -> bool:
 	for i in range(n):
 		var v := Vector2.RIGHT.rotated(base + (i - (n - 1) / 2.0) * 0.15)
 		var node: Node3D = Models.prop("weapons/dagger_A.gltf", false)
-		node.scale = Vector3.ONE * 1.1
+		node.scale = Vector3.ONE * 1.7
 		g.add_child(node)
-		g.fx.trail(node, Vector3.ZERO, 10, 0.16, Color(0.95, 1.0, 0.95), color, 2.4, 0.0)
+		g.fx.trail(node, Vector3.ZERO, 6, 0.14, Color(0.95, 1.0, 0.95), color, 2.4, 0.0)
 		g.shots.append({"k": "kunai", "node": node, "pos": g.pos + v * 0.5, "vel": v * 20.0, "dmg": g._dmg(11.0),
 			"life": 0.6, "pierce": 3, "hit": {}, "y": 1.3})
 	Sfx.play("kunai", -4.0)
@@ -695,7 +705,11 @@ func _clones() -> bool:
 func _clone(z: Dictionary, delay: float) -> void:
 	var c: Dictionary = Models.character(Data.hero_model("rogue"), false)
 	g.add_child(c.root)
-	Models.set_overlay(c.meshes, Models.rim_mat(Color(0.65, 0.3, 1.0, 1.0), 2.6, 1.2))
+	var shade := StandardMaterial3D.new()
+	shade.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shade.albedo_color = Color(0.13, 0.02, 0.24, 0.86)
+	Models.set_overlay(c.meshes, shade)
 	c.root.visible = false
 	var from: Vector2 = g.pos
 	var st := {"t": -delay, "done": false}
@@ -811,6 +825,7 @@ func _blast_arrow() -> bool:
 func _make_falcon() -> void:
 	falcon = Node3D.new()
 	g.add_child(falcon)
+	falcon.scale = Vector3.ONE * 1.35
 	var body: MeshInstance3D = g.fx.fireball(0.22, Color(0.95, 1.0, 1.0), Color(0.2, 0.8, 1.0), 2.4)
 	falcon.add_child(body)
 	for side in [-1.0, 1.0]:

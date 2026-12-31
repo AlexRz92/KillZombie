@@ -15,11 +15,11 @@ const GOLD := Color("#e9c46a")
 const DIM := Color("#3b3f62")
 ## Icono del poder de cada rango (el rango I muestra el retrato de la clase).
 const ICONS := {
-	"knight": ["h_knight", "s_slash", "s_shield", "s_aura", "i_sword"],
-	"barbarian": ["h_barbarian", "s_boomerang", "i_axe", "s_fire", "s_fury"],
-	"rogue": ["h_rogue", "s_kunai", "s_poison", "s_tornado", "s_slash"],
+	"knight": ["h_knight", "s_slash", "s_shield", "s_barrier", "i_sword"],
+	"barbarian": ["h_barbarian", "s_fury", "i_axe", "s_fire", "s_dragon"],
+	"rogue": ["h_rogue", "s_kunai", "s_poison", "s_guardian", "s_slash"],
 	"mage": ["h_mage", "s_bolt", "s_dragon", "s_frost", "s_meteor"],
-	"ranger": ["h_ranger", "s_arrows", "s_meteor", "s_boomerang", "s_bolt"],
+	"ranger": ["h_ranger", "s_arrows", "s_meteor", "s_guardian", "s_bolt"],
 }
 
 var row := 104.0         # separacion entre rangos; se estira en pantallas altas

@@ -372,9 +372,7 @@ func _fill_home() -> void:
 	var dn := UI.label("DIFICULTAD: " + df.name.to_upper(), 20, df.color, 5)
 	dn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dv.add_child(dn)
-	var sub := "Recompensas x%.1f" % df.gold if Save.difficulty > 0 else "Vence 20 oleadas para subir"
-	if Save.difficulty < 2 and Save.diff_unlocked <= Save.difficulty and Save.difficulty > 0:
-		sub = "Recompensas x%.1f" % df.gold
+	var sub: String = df.tip
 	var dsl := UI.label(sub, 14, Color("#d8ccff"), 3)
 	dsl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dv.add_child(dsl)

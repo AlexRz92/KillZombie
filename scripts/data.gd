@@ -54,12 +54,12 @@ const AFFINITY_BONUS := 1.25
 
 # Poderes que pueden salir al subir de nivel en la partida, segun la rama (las mejoras pasivas salen a todos).
 const SKILL_POOL := {
-	"novato": ["slash", "kunai", "boomerang", "aura", "vortex"],
-	"knight": ["slash", "fire", "aura", "vortex", "bolt"],
-	"barbarian": ["slash", "boomerang", "vortex", "meteor", "tornado"],
-	"rogue": ["slash", "kunai", "poison", "tornado", "boomerang"],
-	"mage": ["slash", "bolt", "frost", "meteor", "dragon", "tornado"],
-	"ranger": ["slash", "arrows", "poison", "frost", "tornado"],
+	"novato": ["slash", "kunai", "guardian", "barrier", "mines"],
+	"knight": ["slash", "fire", "barrier", "guardian", "bolt", "vortex"],
+	"barbarian": ["slash", "meteor", "mines", "dragon", "guardian", "vortex"],
+	"rogue": ["slash", "fire", "mines", "guardian", "vortex", "barrier"],
+	"mage": ["slash", "frost", "meteor", "mines", "barrier", "guardian"],
+	"ranger": ["slash", "arrows", "poison", "frost", "barrier", "guardian"],
 }
 
 # Texto del ataque basico en la subida de nivel.
@@ -101,6 +101,11 @@ static func affinity_text(hero_id: String) -> String:
 const STAT_NAMES := {"atk": "Ataque", "hp": "Vida", "def": "Defensa", "crit": "Crítico", "spd": "Velocidad", "cdr": "Enfriamiento", "atkp": "Ataque %"}
 
 const MAX_SKILL := 5
+const PICKUP_RANGE := 5.0   # alcance base para recoger gemas y oro
+
+
+static func skill_max(id: String) -> int:
+	return int(SKILLS[id].get("max", MAX_SKILL))
 
 const SKILLS := {
 	"slash": {"name": "Golpe del arma", "icon": "s_slash", "type": "weapon", "color": Color("#ffffff"),
@@ -115,12 +120,12 @@ const SKILLS := {
 		"desc": ["Onda que daña y congela", "Onda más grande", "+40% daño", "Congela más tiempo", "Onda gigante"]},
 	"meteor": {"name": "Meteoros", "icon": "s_meteor", "type": "weapon", "color": Color("#ff5a1a"),
 		"desc": ["Cae un meteoro sobre los zombis", "+1 meteoro", "Explosión más grande", "+1 meteoro y más daño", "Lluvia de meteoros"]},
-	"boomerang": {"name": "Bumerán", "icon": "s_boomerang", "type": "weapon", "color": Color("#e8a23a"),
-		"desc": ["Lanza un bumerán que vuelve", "+1 bumerán", "Más grande y rápido", "+1 bumerán y más daño", "+1 bumerán"]},
-	"aura": {"name": "Aura sagrada", "icon": "s_aura", "type": "weapon", "color": Color("#ffe57a"),
-		"desc": ["Daña a los zombis cercanos", "Aura más grande", "+40% daño", "Aura más grande", "Daña el doble de rápido"]},
-	"tornado": {"name": "Tornado", "icon": "s_tornado", "type": "weapon", "color": Color("#9fe0e8"),
-		"desc": ["Un tornado avanza y arrastra a los zombis", "+1 tornado", "Más grande y dura más", "+40% daño y avanza más rápido", "+1 tornado y arrastra con más fuerza"]},
+	"guardian": {"name": "Guardián espiritual", "icon": "s_guardian", "type": "weapon", "color": Color("#5ad8ff"),
+		"desc": ["Un espíritu guerrero pelea a tu lado", "+40% daño del guardián", "Ataca más rápido", "Su corte llega más lejos", "Un segundo guardián"]},
+	"barrier": {"name": "Barrera sagrada", "icon": "s_barrier", "type": "weapon", "color": Color("#ffd35a"),
+		"desc": ["Una cúpula bloquea 1 golpe y se recarga", "Se recarga más rápido", "Bloquea 2 golpes", "Se recarga más rápido", "Bloquea 3 golpes"]},
+	"mines": {"name": "Minas rúnicas", "icon": "s_mines", "type": "weapon", "color": Color("#ff6a3a"),
+		"desc": ["Dejas minas que explotan al pisarlas", "Hasta 2 minas más", "Explosión más grande", "+40% daño", "Sueltas 2 minas a la vez"]},
 	"poison": {"name": "Charco tóxico", "icon": "s_poison", "type": "weapon", "color": Color("#7ae03a"),
 		"desc": ["Lanza un frasco que deja un charco venenoso", "+1 frasco", "Charco más grande", "+40% daño y ralentiza más", "+1 frasco y dura el doble"]},
 	"vortex": {"name": "Agujero negro", "icon": "s_vortex", "type": "weapon", "color": Color("#b06aff"),
@@ -134,7 +139,7 @@ const SKILLS := {
 	"boots": {"name": "Botas aladas", "icon": "s_boots", "type": "passive", "color": Color("#c27a3a"),
 		"desc": ["+10% velocidad"]},
 	"magnet": {"name": "Imán", "icon": "s_magnet", "type": "passive", "color": Color("#e04a4a"),
-		"desc": ["+40% alcance para recoger gemas"]},
+		"max": 3, "desc": ["+40% alcance y +8% experiencia", "+40% alcance y +8% experiencia", "Cada 12 s atraes todo el botín del mapa"]},
 	"fury": {"name": "Furia", "icon": "s_fury", "type": "passive", "color": Color("#ff5a2a"),
 		"desc": ["+12% daño de todo"]},
 	"shield": {"name": "Escudo", "icon": "s_shield", "type": "passive", "color": Color("#3a8fe0"),
@@ -191,7 +196,7 @@ const HEROES := {
 		"weapon_l": "items/bow_withString.gltf",
 		"bonus": {"crit": 0.18, "atk": 2.0, "spd": 0.05}, "growth": {"crit": 0.03, "atk": 2.0},
 		"desc": "Flechas que atraviesan zombis.",
-		"style": {"type": "ranged", "proj": "arrow", "range": 13.0, "cd": 0.6, "speed": 22.0, "pierce": 3, "mult": 0.9, "anim": "Ranged_Bow_Release", "fx": Color(1.0, 0.95, 0.6)}},
+		"style": {"type": "ranged", "proj": "arrow", "range": 13.0, "cd": 0.6, "speed": 22.0, "pierce": 2, "mult": 0.85, "anim": "Ranged_Bow_Release", "fx": Color(1.0, 0.95, 0.6)}},
 }
 const CLASS_ORDER := ["knight", "barbarian", "rogue", "mage", "ranger"]
 
@@ -231,7 +236,7 @@ const RANKS := {
 	],
 	"barbarian": [
 		{"name": "Bruto", "fx": Color(1.0, 0.7, 0.4), "power": "Hachazo giratorio", "desc": "Golpe circular con el hacha."},
-		{"name": "Saqueador", "fx": Color(1.0, 0.6, 0.3), "power": "Hacha voladora", "desc": "Arroja un hacha enorme que va y vuelve."},
+		{"name": "Saqueador", "fx": Color(1.0, 0.6, 0.3), "power": "Grito de guerra", "desc": "Un rugido aturde a los zombis cercanos y los deja vulnerables."},
 		{"name": "Berserker", "fx": Color(1.0, 0.45, 0.2), "power": "Torbellino de hachas", "desc": "Un remolino de hachas gigantes se abre a tu alrededor y arrasa la horda."},
 		{"name": "Caudillo", "fx": Color(1.0, 0.35, 0.1), "power": "Géiseres de lava", "desc": "La tierra estalla en lava bajo los zombis."},
 		{"name": "Titán Primordial", "fx": Color(1.0, 0.25, 0.08), "power": "Ira del titán", "desc": "Cataclismo de fuego y roca que arrasa a tu alrededor."},
@@ -421,10 +426,14 @@ static func wave_min_time(w: int) -> float:
 	return 16.0 + 0.6 * w
 
 
+# hp/dmg/spd/count multiplican a los enemigos. tip = equipo con el que se puede jugar.
 const DIFFICULTY := [
-	{"name": "Normal", "hp": 1.0, "dmg": 1.0, "gold": 1.0, "xp": 1.0, "color": Color("#4ade6a")},
-	{"name": "Difícil", "hp": 3.0, "dmg": 1.7, "gold": 1.8, "xp": 1.8, "color": Color("#ffb02a")},
-	{"name": "Pesadilla", "hp": 8.0, "dmg": 2.8, "gold": 3.2, "xp": 3.0, "color": Color("#ff4a4a")},
+	{"name": "Normal", "hp": 1.8, "dmg": 1.4, "spd": 1.0, "count": 1.0, "gold": 1.0, "xp": 1.0, "color": Color("#4ade6a"),
+		"tip": "Para equipo blanco y azul"},
+	{"name": "Difícil", "hp": 8.0, "dmg": 3.5, "spd": 1.08, "count": 1.15, "gold": 2.0, "xp": 1.8, "color": Color("#ffb02a"),
+		"tip": "Azul al máximo o morado · rango 3"},
+	{"name": "Pesadilla", "hp": 28.0, "dmg": 8.5, "spd": 1.16, "count": 1.3, "gold": 4.0, "xp": 3.0, "color": Color("#ff4a4a"),
+		"tip": "Morado mejorado o más · rango 4-5"},
 ]
 
 

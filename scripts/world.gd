@@ -43,7 +43,7 @@ func _setup_env() -> void:
 	env.ambient_light_color = Color("#9fb4ff")
 	env.ambient_light_energy = 0.4
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.0
+	env.tonemap_exposure = 0.92
 	env.glow_enabled = true
 	env.glow_intensity = 0.35
 	env.glow_strength = 0.9
@@ -77,9 +77,9 @@ shader_type spatial;
 render_mode specular_disabled;
 uniform sampler2D noise_big : repeat_enable, filter_linear_mipmap;
 uniform sampler2D noise_small : repeat_enable, filter_linear_mipmap;
-uniform vec3 grass_a : source_color = vec3(0.30, 0.58, 0.20);
-uniform vec3 grass_b : source_color = vec3(0.22, 0.46, 0.17);
-uniform vec3 grass_c : source_color = vec3(0.38, 0.64, 0.23);
+uniform vec3 grass_a : source_color = vec3(0.21, 0.42, 0.16);
+uniform vec3 grass_b : source_color = vec3(0.15, 0.32, 0.13);
+uniform vec3 grass_c : source_color = vec3(0.28, 0.48, 0.18);
 uniform vec3 dirt : source_color = vec3(0.55, 0.43, 0.29);
 varying vec3 wpos;
 void vertex() {

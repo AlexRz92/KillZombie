@@ -25,7 +25,10 @@ func _ready() -> void:
 	if g > 0:
 		var cfg: Dictionary = [{}, {"r": 1, "lvl": 8}, {"r": 2, "lvl": 18}, {"r": 3, "lvl": 32}, {"r": 0, "lvl": 10}][g]
 		Save.items = []
-		for t in ["espada", "casco", "armadura", "guantes", "botas", "anillo"]:
+		# SIM_R y SIM_IL: rareza y nivel de las piezas a medida
+		if OS.get_environment("SIM_R") != "":
+			cfg = {"r": int(OS.get_environment("SIM_R")), "lvl": int(OS.get_environment("SIM_IL"))}
+		for t in [Data.weapons_for(Save.hero)[0], "casco", "armadura", "guantes", "botas", "anillo"]:
 			Save.items.append({"type": t, "r": cfg.r, "lvl": cfg.lvl})
 		Save.equipped = {"arma": 0, "casco": 1, "armadura": 2, "guantes": 3, "botas": 4, "anillo": 5}
 	var lv := int(OS.get_environment("SIM_LVL"))

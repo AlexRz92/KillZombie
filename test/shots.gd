@@ -191,18 +191,18 @@ func _game_phase() -> void:
 	g._pick(g.choices[0])
 	g.allow_level = false
 	# cada poder nuevo por separado
-	var plan := {"tornado": 22, "poison": 30, "vortex": 24, "arrows": 22, "dragon": 10, "bolt": 8, "frost": 8, "meteor": 40, "fire": 20, "aura": 20}
+	var plan := {"poison": 30, "vortex": 24, "arrows": 22, "dragon": 10, "bolt": 8, "frost": 8, "meteor": 40, "fire": 20, "guardian": 45, "barrier": 20, "mines": 90}
 	for id in plan.keys():
 		g.skills = {"slash": 1}
 		g.skills[id] = 3
 		g.timers[id] = 0.0
-		g.tornados.clear()
+		g.gadgets.mines.clear()
 		g.fire_reset()
 		g._refresh_skills()
 		await frames(plan[id])
 		await shot("20_poder_" + id)
 	# jefe
-	g.skills = {"slash": 3, "fire": 3, "bolt": 3, "aura": 2}
+	g.skills = {"slash": 3, "fire": 3, "bolt": 3, "barrier": 2}
 	g._refresh_skills()
 	g.wave_state = "break"
 	g.wave = 3

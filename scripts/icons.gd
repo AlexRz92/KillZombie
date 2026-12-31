@@ -5,7 +5,7 @@ extends Node
 const FxScript = preload("res://scripts/fx.gd")
 const Data = preload("res://scripts/data.gd")
 const SIZE := 160
-const CACHE_VER := "v3"
+const CACHE_VER := "v4"
 
 signal finished
 
@@ -217,7 +217,7 @@ func _flame(pos: Vector3, scl: Vector3, rot_z := 0.0, hot := Color(1.0, 0.72, 0.
 func _defs() -> Dictionary:
 	return {
 		"s_slash": _ic_slash, "s_kunai": _ic_kunai, "s_fire": _ic_fire, "s_bolt": _ic_bolt, "s_frost": _ic_frost,
-		"s_meteor": _ic_meteor, "s_boomerang": _ic_boomerang, "s_aura": _ic_aura, "s_tornado": _ic_tornado,
+		"s_meteor": _ic_meteor, "s_guardian": _ic_guardian, "s_barrier": _ic_barrier, "s_mines": _ic_mines,
 		"s_poison": _ic_poison, "s_vortex": _ic_vortex, "s_arrows": _ic_arrows, "s_dragon": _ic_dragon,
 		"s_heart": _ic_heart, "s_boots": _ic_boots, "s_magnet": _ic_magnet, "s_fury": _ic_fury, "s_shield": _ic_shield,
 		"s_clock": _ic_clock, "s_clover": _ic_clover, "s_regen": _ic_regen, "s_greed": _ic_greed,
@@ -304,50 +304,40 @@ func _ic_meteor() -> Node3D:
 	return r
 
 
-func _ic_boomerang() -> Node3D:
+func _ic_guardian() -> Node3D:
 	var r := Node3D.new()
-	r.add_child(_prop("weapons/axe_B.gltf", Vector3.ZERO, Vector3(0, 0, 35), 1.0))
-	var tr := _extrude(_arc_band(1.2, 0.3, deg_to_rad(110), deg_to_rad(250)), 0.05, _flat_col(Color(1, 1, 1, 0.9)), 0.0)
-	tr.position = Vector3(0.2, 0, -0.2)
-	r.add_child(tr)
-	_glow(r, Color(1.0, 0.8, 0.4, 0.4), 2.6, Vector3(0, 0, -0.5))
+	var blue := _mat(Color(0.35, 0.82, 1.0), 0.4, 0.3, 0.9)
+	r.add_child(_prop("items/shield_badge_color.gltf", Vector3(-0.35, -0.15, 0.35), Vector3(0, 15, 0), 1.0))
+	r.add_child(_prop("items/sword_1handed.gltf", Vector3(0.45, -0.1, 0), Vector3(0, 0, -28), 1.35))
+	r.add_child(_mi(_sphere(0.34), blue, Vector3(-0.05, 0.75, -0.2)))
+	_glow(r, Color(0.35, 0.8, 1.0, 0.6), 3.0, Vector3(0, 0.15, -0.8))
 	return r
 
 
-func _ic_aura() -> Node3D:
+func _ic_barrier() -> Node3D:
 	var r := Node3D.new()
-	var gold := _mat(Color(1.0, 0.85, 0.3), 0.6, 0.25, 1.1)
-	for rr in [[0.95, 0.07], [0.68, 0.055], [0.42, 0.045]]:
-		var t := _torus(rr[0] - rr[1], rr[0] + rr[1])
-		r.add_child(_mi(t, gold, Vector3.ZERO, Vector3(90, 0, 0)))
-	var star := PackedVector2Array()
+	var gold := _mat(Color(1.0, 0.82, 0.3), 0.6, 0.25, 0.9)
+	r.add_child(_mi(_torus(1.0, 1.13), gold, Vector3.ZERO, Vector3(90, 0, 0)))
+	r.add_child(_prop("items/shield_badge_color.gltf", Vector3(0, -0.05, 0.1), Vector3.ZERO, 1.15))
+	_glow(r, Color(1.0, 0.85, 0.35, 0.65), 3.1, Vector3(0, 0, -0.6))
+	return r
+
+
+func _ic_mines() -> Node3D:
+	var r := Node3D.new()
+	var iron := _mat(Color(0.3, 0.3, 0.36), 0.7, 0.35)
+	var steel := _mat(Color(0.7, 0.72, 0.8), 0.8, 0.3)
+	r.add_child(_mi(_sphere(0.62), iron))
+	r.add_child(_mi(_torus(0.6, 0.76), _mat(Color(0.85, 0.62, 0.2), 0.7, 0.3, 0.3), Vector3.ZERO, Vector3(70, 0, 0)))
 	for i in range(8):
-		var a := TAU * i / 8.0 - PI / 2.0
-		var rad := 0.42 if i % 2 == 0 else 0.13
-		star.append(Vector2(cos(a), sin(a)) * rad)
-	var st := _extrude(star, 0.12, _mat(Color(1.0, 0.97, 0.7), 0.4, 0.2, 2.0), 0.02)
-	st.rotation_degrees = Vector3(90, 0, 0)
-	r.add_child(st)
-	_glow(r, Color(1.0, 0.9, 0.4, 0.55), 3.0, Vector3(0, 0.1, 0))
-	r.rotation_degrees = Vector3(-52, 0, 0)
-	return r
-
-
-func _ic_tornado() -> Node3D:
-	var r := Node3D.new()
-	var col := Color(0.72, 0.9, 1.0)
-	for i in range(7):
-		var u := float(i) / 6.0
-		var rad := lerpf(0.22, 0.95, u)
-		var m := _mat(col.lerp(Color.WHITE, u * 0.5), 0.0, 0.3, 0.55)
-		var t := _torus(rad - 0.085, rad + 0.085)
-		var mi := _mi(t, m, Vector3(sin(u * 4.0) * 0.07, -0.7 + u * 1.5, 0), Vector3(90 + sin(u * 5.0) * 8.0, 0, 0))
-		r.add_child(mi)
-	for i in range(5):
-		var a := TAU * i / 5.0
-		r.add_child(_mi(_box(0.12, 0.08, 0.12), _mat(Color(0.45, 0.35, 0.25), 0.0, 0.9), Vector3(cos(a) * 0.9, 0.5 + i * 0.1, sin(a) * 0.6), Vector3(a * 40, a * 30, 0)))
-	_glow(r, Color(0.6, 0.85, 1.0, 0.4), 3.0, Vector3(0, 0, -0.6))
-	r.rotation_degrees = Vector3(14, 0, 0)
+		var a := TAU * i / 8.0
+		var sp := CylinderMesh.new()
+		sp.top_radius = 0.0
+		sp.bottom_radius = 0.16
+		sp.height = 0.42
+		r.add_child(_mi(sp, steel, Vector3(cos(a), sin(a), 0) * 0.82, Vector3(0, 0, rad_to_deg(a) - 90.0)))
+	r.add_child(_mi(_sphere(0.24), _mat(Color(1.0, 0.2, 0.1), 0.0, 0.3, 2.2), Vector3(0, 0, 0.55)))
+	_glow(r, Color(1.0, 0.4, 0.15, 0.55), 3.0, Vector3(0, 0, -0.7))
 	return r
 
 
