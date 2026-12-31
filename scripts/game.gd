@@ -175,7 +175,7 @@ func _ready() -> void:
 	for k in Data.SKILLS.keys():
 		timers[k] = 0.5
 	_make_hero()
-	Models.apply_gear_fx(hero, Save.weapon_item(), Save.body_tier(), Save.body_rarity())
+	Models.apply_gear_fx(hero, Save.weapon_item(), Save.body_tier(), Save.body_rarity(), Save.full_stars())
 	if trial != "":
 		skills = {"slash": 3}
 	_build_hud()
@@ -2238,7 +2238,7 @@ func _show_results(win: bool, gold: int) -> void:
 	v.add_child(p)
 	var pv := UI.vbox(8)
 	p.add_child(pv)
-	for row in [["u_skull", "Oleada alcanzada", "%d / %d" % [r.wave, Data.FINAL_WAVE]], ["fx_spark", "Tiempo", UI.fmt_time(time)], ["u_skull", "Zombis", str(kills)], ["coin", "Oro ganado", "+%s" % UI.fmt_num(gold)]]:
+	for row in [["u_skull", "Oleada alcanzada", "%d / %d" % [r.wave, Data.FINAL_WAVE]], ["fx_spark", "Tiempo", UI.fmt_time(time)], ["u_skull", "Enemigos", str(kills)], ["coin", "Oro ganado", "+%s" % UI.fmt_num(gold)]]:
 		var h := UI.hbox(10)
 		h.add_child(UI.icon(row[0], 34))
 		var l := UI.label(row[1], 22, Color("#e8dcff"), 5)

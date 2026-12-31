@@ -384,11 +384,17 @@ func _weapon_fx(c: Dictionary, wnode: Node3D, wt: int, col: Color, light: bool) 
 
 ## Aplica los efectos visuales del equipo segun nivel y rareza.
 ## weapon_item: item del arma (o null). body_tier/body_rar: resumen del resto del equipo.
-func apply_gear_fx(c: Dictionary, weapon_item, body_tier: int, body_rar: int) -> void:
+func apply_gear_fx(c: Dictionary, weapon_item, body_tier: int, body_rar: int, full_stars := 0) -> void:
 	for n in c.gear:
 		if is_instance_valid(n):
 			n.queue_free()
 	c.gear = []
+	# piezas con las 5 estrellas: polvo dorado que sube alrededor del heroe
+	if full_stars > 0:
+		var dust := _glow_emitter(Color(1.0, 0.85, 0.35), 8 + 3 * full_stars, 1.6, 0.2, 0.9, 0.8)
+		dust.position = Vector3(0, 0.1, 0)
+		c.root.add_child(dust)
+		c.gear.append(dust)
 	# ---- arma
 	var wt := 0
 	var wcol := GEAR_COL[0]

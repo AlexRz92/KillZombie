@@ -1,7 +1,7 @@
-# Kill Zombie
+# KillZone
 
 Juego 3D para Android hecho con Godot 4.3 (renderizador Mobile/Vulkan, con respaldo OpenGL).
-Sobrevive a hordas de zombis y esqueletos vistos desde arriba, sube de nivel, elige poderes y vence jefes.
+Sobrevive a hordas de zombis, esqueletos, bestias y espectros vistos desde arriba, sube de nivel, elige poderes y vence jefes.
 
 ## Contenido
 - **Un héroe con ascenso**: empieza como Aventurero y elige una rama. Cada rama tiene sus estadísticas, una habilidad de botón y **5 rangos**; cada rango suma un poder nuevo que se lanza solo.
@@ -11,9 +11,12 @@ Sobrevive a hordas de zombis y esqueletos vistos desde arriba, sube de nivel, el
 |---|---|---|---|---|---|
 | Mago | Hechicero I (un rayo) | Hechicero II (cadena y orbe) | Elementalista (nova ígnea) | Archimago (ventisca) | Archimago Supremo (tempestad) |
 | Guerrero | Escudero (espada) | Soldado (onda cortante) | Caballero (escudo que rebota) | Paladín (luz sagrada) | Señor de la Guerra (espadas del cielo) |
-| Bárbaro | Bruto (hacha giratoria) | Saqueador (hacha voladora) | Berserker (pisotón sísmico) | Caudillo (géiseres de lava) | Titán Primordial (ira del titán) |
+| Bárbaro | Bruto (hacha giratoria) | Saqueador (grito de guerra) | Berserker (torbellino de hachas) | Caudillo (géiseres de lava) | Titán Primordial (ira del titán) |
 | Dagas | Ratero (doble daga) | Acechador (abanico) | Asesino (bomba tóxica) | Sombra (clones) | Segador Nocturno (danza de la muerte) |
 | Arquero | Cazador (flecha) | Arquero (multiflecha) | Tirador Élite (flecha explosiva) | Señor del Halcón (halcón espectral) | Arquero Celestial (rayo y lluvia divina) |
+- **6 espacios de personaje**: cada uno con su rama definitiva, oro, inventario y dificultad.
+- **Ropa visible**: casco, armadura, guantes y botas cambian el aspecto según rama y rareza.
+- **Fusión**: 5 piezas iguales hacen una de la rareza siguiente; las legendarias repetidas dan hasta 5 estrellas (+6 % cada una).
 - **Árbol de clases**: pantalla con el Aventurero arriba y las cinco ramas con sus cinco rangos; cada nodo muestra su poder, lo que pide y cómo cambian las estadísticas.
 - **Venta múltiple**: filtro de la mochila por rareza, marcar varias piezas (o todas las del filtro) y venderlas de una vez con confirmación.
 - **Armas por rama**: cada rama solo usa su arma (espada o lanza el Guerrero, hacha o martillo el Bárbaro, dagas el Pícaro, bastón el Mago, arco el Arquero). Al ascender, el arma equipada se cambia por una compatible con la misma rareza y nivel.
@@ -33,4 +36,4 @@ Sobrevive a hordas de zombis y esqueletos vistos desde arriba, sube de nivel, el
 - Efectos, suelo, íconos, interfaz y sonidos: creados por código (`scripts/fx.gd`, `scripts/world.gd`, `tools/gen_items.py`, `tools/gen_sfx.py`).
 
 ## APK
-Cada cambio subido a GitHub genera el APK en **Actions** → última ejecución → **Artifacts** → `KillZombie-apk`.
+Cada cambio subido a GitHub genera el APK en **Actions** → última ejecución → **Artifacts** → `KillZone-apk`.

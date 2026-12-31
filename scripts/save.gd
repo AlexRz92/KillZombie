@@ -193,6 +193,8 @@ func _read_slot(d: Dictionary) -> void:
 		for it in its:
 			if typeof(it) == TYPE_DICTIONARY and Data.ITEMS.has(str(it.get("type", ""))):
 				items.append({"type": str(it.type), "r": clampi(int(it.get("r", 0)), 0, 3), "lvl": maxi(1, int(it.get("lvl", 1)))})
+				if items[-1].r == 3 and int(it.get("s", 0)) > 0:
+					items[-1]["s"] = mini(int(it.s), Data.MAX_STARS)
 	var eq = d.get("equipped", {})
 	if typeof(eq) == TYPE_DICTIONARY:
 		for s in Data.SLOTS:
@@ -403,6 +405,117 @@ func upgrade(index: int) -> bool:
 	return true
 
 
+# ------------------------------------------------------------------ FUSION
+
+## Repetidas de la misma pieza y rareza que hay en la mochila (sin contar la propia ni las puestas),
+## de menor a mayor nivel para gastar primero las menos mejoradas.
+func twins(index: int) -> Array:
+	var it: Dictionary = items[index]
+	var out: Array = []
+	for i in range(items.size()):
+		if i != index and not is_equipped(i) and items[i].type == it.type and items[i].r == it.r:
+			out.append(i)
+	out.sort_custom(func(a, b): return [Data.stars(items[a]), items[a].lvl] < [Data.stars(items[b]), items[b].lvl])
+	return out
+
+
+func can_fuse(index: int) -> bool:
+	var it: Dictionary = items[index]
+	if it.r >= 3:
+		return Data.stars(it) < Data.MAX_STARS and not twins(index).is_empty() and gold >= Data.STAR_COST
+	return twins(index).size() >= Data.FUSE_N - 1 and gold >= Data.FUSE_COST[it.r]
+
+
+## Sube esta pieza de rareza (o le da una estrella si es legendaria) gastando repetidas.
+## Se queda con el nivel mas alto y, si la llevabas puesta, sigue puesta. Devuelve la pieza o {}.
+func fuse(index: int) -> Dictionary:
+	if not can_fuse(index):
+		return {}
+	var it: Dictionary = items[index]
+	var spend: Array = twins(index)
+	if it.r >= 3:
+		gold -= Data.STAR_COST
+		spend = spend.slice(0, 1)
+		it["s"] = mini(Data.MAX_STARS, Data.stars(it) + 1 + Data.stars(items[spend[0]]))
+	else:
+		gold -= Data.FUSE_COST[it.r]
+		spend = spend.slice(0, Data.FUSE_N - 1)
+		it.r += 1
+	var dead := {}
+	for i in spend:
+		it.lvl = maxi(it.lvl, items[i].lvl)
+		dead[i] = true
+	_drop_items(dead)
+	save_game()
+	return it
+
+
+## Que saldria de "fusionar todo", sin cambiar nada: {made: [piezas], cost, used, leveled}
+func fuse_all_plan() -> Dictionary:
+	var arr: Array = items.duplicate(true)
+	var res := _fuse_pool(arr, gold)
+	res["items"] = res.made.map(func(i): return arr[i])
+	return res
+
+
+## Fusiona todas las repetidas de la mochila. Devuelve las piezas nuevas.
+func fuse_all() -> Array:
+	var res := _fuse_pool(items, gold)
+	gold -= res.cost
+	var out: Array = res.made.map(func(i): return items[i])
+	_drop_items(res.dead)
+	save_game()
+	return out
+
+
+## Trabaja sobre arr con indices, asi el plan y la fusion real siguen exactamente los mismos pasos.
+func _fuse_pool(arr: Array, budget: int) -> Dictionary:
+	var dead := {}
+	var made: Array = []
+	var cost := 0
+	var used := 0
+	var leveled := 0
+	for r in range(3):
+		var groups := {}
+		for i in range(arr.size()):
+			if arr[i].r == r and not dead.has(i) and not is_equipped(i):
+				if not groups.has(arr[i].type):
+					groups[arr[i].type] = []
+				groups[arr[i].type].append(i)
+		for t in groups:
+			var g: Array = groups[t]
+			g.sort_custom(func(a, b): return arr[a].lvl < arr[b].lvl)
+			while g.size() >= Data.FUSE_N and cost + Data.FUSE_COST[r] <= budget:
+				cost += Data.FUSE_COST[r]
+				var five: Array = g.slice(0, Data.FUSE_N)
+				g = g.slice(Data.FUSE_N)
+				var keep: int = five.pop_back()
+				for i in five + [keep]:
+					if made.has(i):
+						made.erase(i)
+					else:
+						used += 1
+						leveled += int(arr[i].lvl > 1)
+				for i in five:
+					dead[i] = true
+				arr[keep].r += 1
+				made.append(keep)
+	return {"dead": dead, "made": made, "cost": cost, "used": used, "leveled": leveled}
+
+
+## Quita varias piezas y corrige los indices de lo equipado.
+func _drop_items(dead: Dictionary) -> void:
+	var left: Array = []
+	var where := {}
+	for i in range(items.size()):
+		if not dead.has(i):
+			where[i] = left.size()
+			left.append(items[i])
+	items = left
+	for s in equipped.keys():
+		equipped[s] = where.get(equipped[s], -1)
+
+
 # ------------------------------------------------------------------ COFRES
 
 ## Compra y abre un cofre. Devuelve {} si falta oro.
@@ -587,6 +700,16 @@ func body_tier() -> int:
 		if it != null:
 			sum += Data.gear_tier(it)
 	return clampi(sum / 4, 0, 4)
+
+
+## Cuantas piezas puestas tienen las 5 estrellas.
+func full_stars() -> int:
+	var n := 0
+	for s in Data.SLOTS:
+		var it = equipped_item(s)
+		if it != null and Data.stars(it) >= Data.MAX_STARS:
+			n += 1
+	return n
 
 
 func body_rarity() -> int:

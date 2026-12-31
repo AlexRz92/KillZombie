@@ -11,6 +11,8 @@ const TIPS := [
 	"Los cofres de plata y oro garantizan premios mayores.",
 	"Puedes llevar hasta 6 poderes de ataque y 6 pasivas.",
 	"Los rojos en el suelo avisan dónde golpeará el jefe.",
+	"Junta 5 piezas iguales y fusiónalas en una de mejor rareza.",
+	"Una legendaria repetida le da una estrella a la que usas.",
 	"Vence las 20 oleadas para desbloquear mayor dificultad.",
 ]
 
@@ -49,6 +51,21 @@ func _ready() -> void:
 	gr.set_color(gr.get_point_count() - 1, Color(0.8, 0.4, 1.0, 0.0))
 	em.color_ramp = gr
 	add_child(em)
+	# heroes y nombre del juego: la misma imagen del arranque, para que no se note el salto
+	var hero := UI.ui_image("heroes", Vector2.ZERO)
+	hero.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hero.anchor_top = 0.2
+	hero.anchor_bottom = 0.52
+	hero.offset_left = 24
+	hero.offset_right = -24
+	add_child(hero)
+	var logo := UI.ui_image("logo", Vector2.ZERO)
+	logo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	logo.anchor_top = 0.46
+	logo.anchor_bottom = 0.72
+	logo.offset_left = 60
+	logo.offset_right = -60
+	add_child(logo)
 	var bottom := UI.vbox(10)
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.offset_left = 50

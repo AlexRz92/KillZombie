@@ -921,7 +921,7 @@ func _build_stage() -> void:
 func _show_stage_hero(swap = null) -> void:
 	var look := Save.hero_look(swap)
 	var w = swap if swap != null and Data.ITEMS[swap.type].slot == "arma" and Data.can_use(swap.type, Save.hero) else Save.weapon_item()
-	var key := str([look, w, Save.body_tier(), Save.body_rarity()])
+	var key := str([look, w, Save.body_tier(), Save.body_rarity(), Save.full_stars()])
 	if key == stage_key and not stage_hero.is_empty():
 		return
 	var first := stage_key == ""
@@ -932,7 +932,7 @@ func _show_stage_hero(swap = null) -> void:
 	stage_root.add_child(stage_hero.root)
 	stage_hero.anim.play("Ranged_Bow_Idle" if Save.hero == "ranger" else "Idle_A")
 	stage_hero.anim.seek(randf() * 1.0, true)
-	Models.apply_gear_fx(stage_hero, w, Save.body_tier(), Save.body_rarity())
+	Models.apply_gear_fx(stage_hero, w, Save.body_tier(), Save.body_rarity(), Save.full_stars())
 	if not first:
 		# al cambiarse de ropa el heroe se asienta con un pequeño rebote
 		stage_hero.root.scale = Vector3(1.08, 0.92, 1.08)
@@ -977,13 +977,16 @@ func _fill_gear() -> void:
 			var dc := UI.vbox(8)
 			dp.add_child(dc)
 			_fill_detail(dc)
-			var bk := UI.button("VOLVER A LA MOCHILA", "gray", 20, Vector2(0, 58))
+			var foot := UI.hbox(8)
+			v.add_child(foot)
+			var bk := UI.button("VOLVER", "gray", 20, Vector2(130, 62))
 			bk.pressed.connect(func():
 				Sfx.play("click")
 				sel_item = -1
 				confirm_sell = -1
 				_fill_gear())
-			v.add_child(bk)
+			foot.add_child(bk)
+			foot.add_child(_fuse_button(sel_item))
 			return
 	# mochila
 	var bag_head := UI.hbox(8)
@@ -996,13 +999,18 @@ func _fill_gear() -> void:
 	bl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bag_head.add_child(bl)
 	if not sell_mode:
-		var sm := UI.button("VENDER VARIOS", "red", 16, Vector2(176, 48))
+		var sm := UI.button("VENDER", "red", 16, Vector2(112, 48))
 		sm.disabled = total == 0
 		sm.pressed.connect(func():
 			sell_mode = true
 			sell_sel.clear()
 			confirm_sell = -1
 			_fill_gear())
+		var plan := Save.fuse_all_plan()
+		var fa := UI.button("FUSIONAR TODO", "green", 16, Vector2(170, 48))
+		fa.disabled = plan.made.is_empty()
+		fa.pressed.connect(_popup_fuse_all)
+		bag_head.add_child(fa)
 		bag_head.add_child(sm)
 	v.add_child(bag_head)
 	var chips := UI.hbox(5)
@@ -1041,6 +1049,10 @@ func _fill_gear() -> void:
 			b2.modulate = Color(0.55, 0.5, 0.65)
 		if sell_mode and sell_sel.has(i):
 			b2.add_child(_check_mark())
+		elif not sell_mode and Save.can_fuse(i):
+			var dot := UI.fuse_dot(26.0)
+			dot.position = Vector2(66, 0)
+			b2.add_child(dot)
 		var ii: int = i
 		b2.pressed.connect(func():
 			Sfx.play("click")
@@ -1061,6 +1073,137 @@ func _fill_gear() -> void:
 		grid.add_child(hint)
 	if keep_scroll > 0:
 		sc.set_deferred("scroll_vertical", keep_scroll)
+
+
+## Boton de fusion del detalle: dice cuantas iguales tienes, en que se convierte y cuanto cuesta.
+func _fuse_button(i: int) -> Button:
+	var it: Dictionary = Save.items[i]
+	var have := Save.twins(i).size()
+	var txt := ""
+	if it.r < 3:
+		txt = "FUSIONAR %d/%d  >  %s  %s" % [mini(have + 1, Data.FUSE_N), Data.FUSE_N, Data.RARITY[it.r + 1].name.to_upper(), UI.fmt_num(Data.FUSE_COST[it.r])]
+	elif Data.stars(it) >= Data.MAX_STARS:
+		txt = "ESTRELLAS AL MÁXIMO"
+	else:
+		txt = "+1 ESTRELLA  %d/1  %s" % [mini(have, 1), UI.fmt_num(Data.STAR_COST)]
+	var b := UI.button(txt, "purple" if it.r < 3 else "gold", 17, Vector2(0, 62))
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if it.r < 3 or Data.stars(it) < Data.MAX_STARS:
+		b.icon = UI.tex("coin")
+	b.disabled = not Save.can_fuse(i)
+	b.pressed.connect(func():
+		var before := it.duplicate()
+		var worn := Save.is_equipped(i)
+		var slot_name: String = Data.ITEMS[it.type].slot
+		var res := Save.fuse(i)
+		if res.is_empty():
+			return
+		# al gastar repetidas los indices cambian: se vuelve a buscar la misma pieza
+		sel_item = -1
+		for k in range(Save.items.size()):
+			if is_same(Save.items[k], res):
+				sel_item = k
+		if worn:
+			sel_item = Save.equipped[slot_name]
+		_refresh_top()
+		_fill_gear()
+		_popup_fused([res], before))
+	return b
+
+
+func _popup_fuse_all() -> void:
+	Sfx.play("click")
+	var plan := Save.fuse_all_plan()
+	if plan.made.is_empty():
+		return
+	var v := _open_overlay()
+	var pn := UI.panel("dark")
+	v.add_child(pn)
+	var c := UI.vbox(10)
+	pn.add_child(c)
+	var t := UI.label("FUSIONAR TODO", 30, Color("#e9c46a"), 7)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(t)
+	var l := UI.label("%d piezas repetidas se convierten en:" % plan.used, 18, Color("#d8daf0"), 4)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(l)
+	c.add_child(_fused_grid(plan.items, 84.0))
+	var note := UI.label("Lo que llevas puesto no se toca.", 15, Color("#a9addb"), 3)
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(note)
+	if plan.leveled > 0:
+		var w := _wrapped("Ojo: usa %d pieza%s que ya habías mejorado. La nueva conserva el nivel más alto." % [plan.leveled, "" if plan.leveled == 1 else "s"], 16, Color("#ffb08a"))
+		w.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		w.custom_minimum_size = Vector2(400, 0)
+		c.add_child(w)
+	var ok := UI.button("FUSIONAR  %s" % UI.fmt_num(plan.cost), "green", 24, Vector2(0, 66))
+	ok.icon = UI.tex("coin")
+	ok.pressed.connect(func():
+		var made := Save.fuse_all()
+		sel_item = -1
+		_refresh_top()
+		_fill_gear()
+		_popup_fused(made))
+	c.add_child(ok)
+	var no := UI.button("CANCELAR", "gray", 20, Vector2(0, 54))
+	no.pressed.connect(_close_overlay)
+	c.add_child(no)
+
+
+## Las piezas que salen, de mejor a peor; las iguales se juntan en una casilla con su cantidad.
+func _fused_grid(list: Array, size: float) -> Control:
+	var kinds := {}
+	for it in list:
+		var k := "%s_%d_%d_%d" % [it.type, it.r, it.lvl, Data.stars(it)]
+		if not kinds.has(k):
+			kinds[k] = [it, 0]
+		kinds[k][1] += 1
+	var arr: Array = kinds.values()
+	arr.sort_custom(func(a, b): return a[0].r > b[0].r if a[0].r != b[0].r else a[0].lvl > b[0].lvl)
+	var grid := HFlowContainer.new()
+	grid.alignment = FlowContainer.ALIGNMENT_CENTER
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	for i in range(mini(arr.size(), 15)):
+		var card := UI.item_slot(arr[i][0], size)
+		if arr[i][1] > 1:
+			var n := UI.label("x%d" % arr[i][1], int(size * 0.24), Color("#8dff8d"), 6)
+			n.position = Vector2(size * 0.62, -2)
+			card.add_child(n)
+		grid.add_child(card)
+		UI.pop.call_deferred(card, 0.05 + i * 0.05)
+	return grid
+
+
+## Celebracion. Con una sola pieza muestra el antes y el despues de sus estadisticas.
+func _popup_fused(made: Array, before := {}) -> void:
+	if made.is_empty():
+		return
+	var best := 0
+	for it in made:
+		best = maxi(best, it.r)
+	var v := _open_overlay(Color(0.03, 0.01, 0.08, 0.92))
+	var star: bool = not before.is_empty() and before.r == 3
+	var t := UI.label("¡NUEVA ESTRELLA!" if star else "¡FUSIÓN LOGRADA!", 38, Color("#e9c46a"), 8)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	v.add_child(_fused_grid(made, 150.0 if made.size() == 1 else 92.0))
+	if made.size() == 1:
+		var it: Dictionary = made[0]
+		var n := UI.label("%s  ·  %s" % [Data.ITEMS[it.type].name, Data.RARITY[it.r].name], 26, UI.RARITY_COL[it.r].lightened(0.25), 6)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(n)
+		if not before.is_empty():
+			var a := _race_stats(before)
+			var b := _race_stats(it)
+			for k in b.keys():
+				var sl := UI.label("%s   >   %s" % [Data.fmt_stat(k, a[k]), Data.fmt_stat(k, b[k])], 21, Color("#8dff8d"), 5)
+				sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				v.add_child(sl)
+	Sfx.play("legend" if best == 3 else "epic")
+	var ok := UI.button("¡GENIAL!", "green", 30, Vector2(0, 74))
+	ok.pressed.connect(_close_overlay)
+	v.add_child(ok)
 
 
 ## Piezas de la mochila (sin las puestas), filtradas y ordenadas de mejor a peor.
@@ -1247,6 +1390,8 @@ func _fill_detail(dc: VBoxContainer) -> void:
 	info.add_child(UI.label("%s · %s" % [Data.RARITY[it.r].name, Data.SLOT_NAMES[base.slot]], 17, rcol.lightened(0.4), 4))
 	var maxl := Data.max_level(it)
 	info.add_child(UI.label("Nivel %d / %d" % [it.lvl, maxl], 20, Color.WHITE, 5))
+	if it.r == 3:
+		info.add_child(UI.star_row(Data.stars(it), Data.MAX_STARS, 20.0))
 	# estadisticas
 	var usable := Data.can_use(it.type, Save.hero)
 	var stats := _race_stats(it)
@@ -1768,7 +1913,7 @@ func _popup_settings() -> void:
 		_close_overlay()
 		_goto("home", true))
 	c.add_child(rs)
-	var ver := UI.label("Kill Zombie 4.0 · Gráficos 3D: KayKit (CC0)", 13, Color(1, 1, 1, 0.5), 3)
+	var ver := UI.label("KillZone 5.0 · Gráficos 3D: KayKit (CC0)", 13, Color(1, 1, 1, 0.5), 3)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(ver)
 	var cl := UI.button("CERRAR", "orange", 26, Vector2(0, 66))

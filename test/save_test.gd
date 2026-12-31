@@ -52,6 +52,45 @@ func _ready() -> void:
 	ok(Save.slot_info(4).is_empty() and not Save.slot_info(0).is_empty(), "borrar solo afecta a otros espacios")
 	Save.load_game()
 	ok(Save.slots_used() == 3 and Save.hero == "ranger", "todo guardado en disco")
+	# fusion
+	Save.gold = 10000
+	Save.items = []
+	for l in [1, 1, 1, 7, 1, 1]:
+		Save.items.append({"type": "casco", "r": 0, "lvl": l})
+	Save.items.append({"type": "arco", "r": 0, "lvl": 1})
+	Save.equipped = {"arma": 6, "casco": 0, "armadura": -1, "guantes": -1, "botas": -1, "anillo": -1}
+	ok(Save.twins(1).size() == 4 and Save.can_fuse(1), "cuenta repetidas sin las puestas")
+	var plan := Save.fuse_all_plan()
+	ok(plan.made.size() == 1 and plan.items[0].lvl == 7 and plan.leveled == 1 and Save.items.size() == 7 and Save.items[3].r == 0, "el plan no cambia nada")
+	var made := Save.fuse_all()
+	ok(made.size() == 1 and made[0].r == 1 and made[0].lvl == 7 and Save.gold == 9800, "fusiona 5 y conserva el nivel")
+	ok(Save.items.size() == 3 and Save.equipped_item("casco").r == 0 and Save.equipped_item("arma").type == "arco", "lo puesto no se toca")
+	for i in range(4):
+		Save.items.append({"type": "casco", "r": 0, "lvl": 1})
+	var up := Save.fuse(Save.equipped.casco)
+	ok(up.r == 1 and is_same(Save.equipped_item("casco"), up) and Save.items.size() == 3, "la puesta sube y sigue puesta")
+	ok(Save.fuse(Save.equipped.casco).is_empty(), "sin repetidas no fusiona")
+	# en cadena: 25 comunes = 1 epica, si alcanza el oro
+	Save.items = [{"type": "arco", "r": 0, "lvl": 1}]
+	Save.equipped = {"arma": 0, "casco": -1, "armadura": -1, "guantes": -1, "botas": -1, "anillo": -1}
+	for i in range(27):
+		Save.items.append({"type": "botas", "r": 0, "lvl": 1})
+	Save.gold = 1800
+	plan = Save.fuse_all_plan()
+	ok(plan.cost == 1800 and plan.used == 25 and plan.items.size() == 1 and plan.items[0].r == 2, "cadena")
+	Save.fuse_all()
+	ok(Save.gold == 0 and Save.items.size() == 4, "cadena aplicada")
+	Save.items = [{"type": "arco", "r": 3, "lvl": 5}, {"type": "arco", "r": 3, "lvl": 9}, {"type": "arco", "r": 3, "lvl": 1, "s": 5}]
+	Save.gold = 9000
+	var base: float = Data.item_stats({"type": "arco", "r": 3, "lvl": 9}).atk
+	Save.fuse(0)
+	ok(Data.stars(Save.items[0]) == 1 and Save.items[0].lvl == 9 and Save.items.size() == 2, "estrella y nivel mas alto")
+	ok(is_equal_approx(Data.item_stats(Save.items[0]).atk, base * 1.06), "la estrella suma 6 %")
+	Save.fuse(0)
+	ok(Data.stars(Save.items[0]) == 5 and not Save.can_fuse(0), "tope de estrellas")
+	Save.save_game()
+	Save.load_game()
+	ok(Data.stars(Save.items[0]) == 5, "las estrellas se guardan")
 	# archivo corrupto
 	_write({"v": 2, "slot": 9, "slots": [null, 5, {"hero": "nadie", "items": "x"}]})
 	Save.load_game()

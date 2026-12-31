@@ -111,15 +111,15 @@ const SKILLS := {
 	"slash": {"name": "Golpe del arma", "icon": "s_slash", "type": "weapon", "color": Color("#ffffff"),
 		"desc": ["Golpeas con tu arma", "+30% daño del golpe", "Golpeas también hacia atrás", "+30% daño y alcance", "Golpe doble devastador"]},
 	"kunai": {"name": "Kunais", "icon": "s_kunai", "type": "weapon", "color": Color("#cfd8e6"),
-		"desc": ["Lanza un kunai al zombi más cercano", "+1 kunai", "Atraviesan 1 zombi más", "+1 kunai y más daño", "+2 kunais"]},
+		"desc": ["Lanza un kunai al enemigo más cercano", "+1 kunai", "Atraviesan 1 enemigo más", "+1 kunai y más daño", "+2 kunais"]},
 	"fire": {"name": "Espadas de fuego", "icon": "s_fire", "type": "weapon", "color": Color("#ff8a2a"),
 		"desc": ["2 espadas giran a tu alrededor", "+1 espada", "Giran más rápido y lejos", "+1 espada y más daño", "+2 espadas"]},
 	"bolt": {"name": "Rayo", "icon": "s_bolt", "type": "weapon", "color": Color("#fff36a"),
-		"desc": ["Un rayo salta entre 3 zombis", "Salta a 2 zombis más", "+40% daño", "Cae más seguido", "Doble rayo"]},
+		"desc": ["Un rayo salta entre 3 enemigos", "Salta a 2 enemigos más", "+40% daño", "Cae más seguido", "Doble rayo"]},
 	"frost": {"name": "Nova de hielo", "icon": "s_frost", "type": "weapon", "color": Color("#7ad8ff"),
 		"desc": ["Onda que daña y congela", "Onda más grande", "+40% daño", "Congela más tiempo", "Onda gigante"]},
 	"meteor": {"name": "Meteoros", "icon": "s_meteor", "type": "weapon", "color": Color("#ff5a1a"),
-		"desc": ["Cae un meteoro sobre los zombis", "+1 meteoro", "Explosión más grande", "+1 meteoro y más daño", "Lluvia de meteoros"]},
+		"desc": ["Cae un meteoro sobre los enemigos", "+1 meteoro", "Explosión más grande", "+1 meteoro y más daño", "Lluvia de meteoros"]},
 	"guardian": {"name": "Guardián espiritual", "icon": "s_guardian", "type": "weapon", "color": Color("#5ad8ff"),
 		"desc": ["Un espíritu guerrero pelea a tu lado", "+40% daño del guardián", "Ataca más rápido", "Su corte llega más lejos", "Un segundo guardián"]},
 	"barrier": {"name": "Barrera sagrada", "icon": "s_barrier", "type": "weapon", "color": Color("#ffd35a"),
@@ -129,11 +129,11 @@ const SKILLS := {
 	"poison": {"name": "Charco tóxico", "icon": "s_poison", "type": "weapon", "color": Color("#7ae03a"),
 		"desc": ["Lanza un frasco que deja un charco venenoso", "+1 frasco", "Charco más grande", "+40% daño y ralentiza más", "+1 frasco y dura el doble"]},
 	"vortex": {"name": "Agujero negro", "icon": "s_vortex", "type": "weapon", "color": Color("#b06aff"),
-		"desc": ["Un agujero negro atrae a los zombis y explota", "Atrae desde más lejos", "+40% daño", "Dura más y explota más grande", "+1 agujero negro"]},
+		"desc": ["Un agujero negro atrae a los enemigos y explota", "Atrae desde más lejos", "+40% daño", "Dura más y explota más grande", "+1 agujero negro"]},
 	"arrows": {"name": "Lluvia de flechas", "icon": "s_arrows", "type": "weapon", "color": Color("#ffe08a"),
 		"desc": ["Marca una zona y llueven flechas", "+1 zona", "Más flechas", "+40% daño", "+1 zona y lluvia doble"]},
 	"dragon": {"name": "Aliento de dragón", "icon": "s_dragon", "type": "weapon", "color": Color("#ff7a2a"),
-		"desc": ["Un cono de fuego quema a los zombis", "Cono más largo", "+40% daño", "Dura más tiempo", "Cono doble de ancho"]},
+		"desc": ["Un cono de fuego quema a los enemigos", "Cono más largo", "+40% daño", "Dura más tiempo", "Cono doble de ancho"]},
 	"heart": {"name": "Corazón", "icon": "s_heart", "type": "passive", "color": Color("#ff4a5a"),
 		"desc": ["+20% vida máxima y curación"]},
 	"boots": {"name": "Botas aladas", "icon": "s_boots", "type": "passive", "color": Color("#c27a3a"),
@@ -151,7 +151,7 @@ const SKILLS := {
 	"regen": {"name": "Regeneración", "icon": "s_regen", "type": "passive", "color": Color("#5ae08a"),
 		"desc": ["Recuperas 1% de tu vida por segundo"]},
 	"greed": {"name": "Codicia", "icon": "s_greed", "type": "passive", "color": Color("#ffd84a"),
-		"desc": ["+25% de oro y más monedas al caer zombis"]},
+		"desc": ["+25% de oro y más monedas al caer enemigos"]},
 }
 
 const MAX_WEAPONS := 6
@@ -194,7 +194,7 @@ const HEROES := {
 	"ranger": {"name": "Arquero", "model": "Ranger", "color": Color("#e0c03a"),
 		"weapon_l": "items/bow_withString.gltf",
 		"bonus": {"crit": 0.18, "atk": 2.0, "spd": 0.05}, "growth": {"crit": 0.03, "atk": 2.0},
-		"desc": "Flechas que atraviesan zombis.",
+		"desc": "Flechas que atraviesan enemigos.",
 		"style": {"type": "ranged", "proj": "arrow", "range": 13.0, "cd": 0.6, "speed": 22.0, "pierce": 2, "mult": 0.85, "anim": "Ranged_Bow_Release", "fx": Color(1.0, 0.95, 0.6)}},
 }
 const CLASS_ORDER := ["knight", "barbarian", "rogue", "mage", "ranger"]
@@ -230,14 +230,14 @@ const RANKS := {
 		{"name": "Escudero", "fx": Color(1, 1, 1), "power": "Tajo firme", "desc": "Corte de espada frente a ti."},
 		{"name": "Soldado", "fx": Color(0.75, 0.9, 1.0), "power": "Onda cortante", "desc": "Lanza una media luna de acero que atraviesa la horda."},
 		{"name": "Caballero", "fx": Color(0.55, 0.8, 1.0), "power": "Escudo vengador", "desc": "Tu escudo rebota de enemigo en enemigo."},
-		{"name": "Paladín", "fx": Color(1.0, 0.9, 0.55), "power": "Luz sagrada", "desc": "Columnas de luz queman zombis y te curan."},
+		{"name": "Paladín", "fx": Color(1.0, 0.9, 0.55), "power": "Luz sagrada", "desc": "Columnas de luz queman enemigos y te curan."},
 		{"name": "Señor de la Guerra", "fx": Color(1.0, 0.78, 0.25), "power": "Espadas del juicio", "desc": "Espadas gigantes caen del cielo sobre toda la zona."},
 	],
 	"barbarian": [
 		{"name": "Bruto", "fx": Color(1.0, 0.7, 0.4), "power": "Hachazo giratorio", "desc": "Golpe circular con el hacha."},
-		{"name": "Saqueador", "fx": Color(1.0, 0.6, 0.3), "power": "Grito de guerra", "desc": "Un rugido aturde a los zombis cercanos y los deja vulnerables."},
+		{"name": "Saqueador", "fx": Color(1.0, 0.6, 0.3), "power": "Grito de guerra", "desc": "Un rugido aturde a los enemigos cercanos y los deja vulnerables."},
 		{"name": "Berserker", "fx": Color(1.0, 0.45, 0.2), "power": "Torbellino de hachas", "desc": "Un remolino de hachas gigantes se abre a tu alrededor y arrasa la horda."},
-		{"name": "Caudillo", "fx": Color(1.0, 0.35, 0.1), "power": "Géiseres de lava", "desc": "La tierra estalla en lava bajo los zombis."},
+		{"name": "Caudillo", "fx": Color(1.0, 0.35, 0.1), "power": "Géiseres de lava", "desc": "La tierra estalla en lava bajo los enemigos."},
 		{"name": "Titán Primordial", "fx": Color(1.0, 0.25, 0.08), "power": "Ira del titán", "desc": "Cataclismo de fuego y roca que arrasa a tu alrededor."},
 	],
 	"rogue": [
@@ -462,7 +462,7 @@ const SPECIALS := {
 }
 
 
-## Mezcla de una oleada: zombis normales mas algunos especiales elegidos al azar.
+## Mezcla de una oleada: enemigos normales mas algunos especiales elegidos al azar.
 ## prev = especiales de la oleada anterior, que entran solo si no alcanzan los otros.
 static func wave_mix(w: int, prev: Array = []) -> Array:
 	var fresh: Array = []
@@ -590,9 +590,21 @@ static func gear_fx_names(slot: String) -> Array:
 	return WEAPON_FX_NAMES if slot == "arma" else BODY_FX_NAMES
 
 
+# ------------------------------------------------------------------ FUSION
+const FUSE_N := 5                        # piezas iguales que hacen una de la rareza siguiente
+const FUSE_COST := [200, 800, 2500]      # oro segun la rareza que se fusiona
+const MAX_STARS := 5                     # solo legendarias: una repetida = una estrella
+const STAR_COST := 3000
+const STAR_BONUS := 0.06
+
+
+static func stars(item: Dictionary) -> int:
+	return int(item.get("s", 0))
+
+
 static func item_stats(item: Dictionary) -> Dictionary:
 	var base: Dictionary = ITEMS[item.type].stats
-	var m: float = RARITY[item.r].mult * (1.0 + LEVEL_GROWTH * (item.lvl - 1))
+	var m: float = RARITY[item.r].mult * (1.0 + LEVEL_GROWTH * (item.lvl - 1)) * (1.0 + STAR_BONUS * stars(item))
 	var out := {}
 	for k in base.keys():
 		out[k] = base[k] * m
@@ -608,7 +620,7 @@ static func max_level(item: Dictionary) -> int:
 
 
 static func sell_value(item: Dictionary) -> int:
-	return int(12 * (1 + item.r * 2.2) * (1 + 0.6 * (item.lvl - 1)))
+	return int(12 * (1 + item.r * 2.2) * (1 + 0.6 * (item.lvl - 1)) * (1 + stars(item)))
 
 
 static func fmt_stat(k: String, v: float) -> String:

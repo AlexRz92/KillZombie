@@ -278,6 +278,37 @@ static func pips(n: int, total: int, color: Color, size := 12) -> HBoxContainer:
 	return h
 
 
+## Estrellas de fusion (dibujadas, no dependen del tipo de letra).
+static func star_row(n: int, total: int, size := 14.0) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(total * size * 1.05, size)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func():
+		for i in range(total):
+			for pass_i in range(2):
+				var p := PackedVector2Array()
+				var rad := size * (0.56 if pass_i == 0 else 0.42)
+				for k in range(10):
+					var a := TAU * k / 10.0 - PI / 2.0
+					p.append(Vector2((i + 0.5) * size * 1.05, size * 0.52) + Vector2(cos(a), sin(a)) * rad * (1.0 if k % 2 == 0 else 0.5))
+				c.draw_colored_polygon(p, OUTLINE if pass_i == 0 else (Color("#fff27a") if i < n else Color("#4a4470"))))
+	return c
+
+
+## Punto verde con flecha: hay repetidas suficientes para fusionar.
+static func fuse_dot(size := 24.0) -> Control:
+	var c := Control.new()
+	c.size = Vector2(size, size)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func():
+		var m := Vector2(size, size) / 2.0
+		c.draw_circle(m, size * 0.5, OUTLINE)
+		c.draw_circle(m, size * 0.41, Color("#3fcf5e"))
+		var s := size * 0.24
+		c.draw_colored_polygon(PackedVector2Array([m + Vector2(0, -s), m + Vector2(s, s * 0.15), m + Vector2(s * 0.4, s * 0.15), m + Vector2(s * 0.4, s), m + Vector2(-s * 0.4, s), m + Vector2(-s * 0.4, s * 0.15), m + Vector2(-s, s * 0.15)]), Color.WHITE))
+	return c
+
+
 # ------------------------------------------------------------------ OBJETOS
 static func shine(root: Control, tex_name: String, strength := 0.45, speed := 0.45) -> void:
 	if _shine == null:
@@ -343,6 +374,11 @@ static func item_slot(item: Variant, size := 84.0, show_level := true, selected 
 			var pp := pips(tier, 4, Color("#ffd84a"), int(size * 0.11))
 			pp.position = Vector2(size * 0.12, size * 0.1)
 			root.add_child(pp)
+		var st: int = Data.stars(item)
+		if st > 0:
+			var sr := star_row(st, st, size * 0.17)
+			sr.position = Vector2(size * 0.5 - st * size * 0.17 * 0.525, size * (0.6 if show_level else 0.76))
+			root.add_child(sr)
 		if item.r >= 2:
 			shine(root, frame, 0.5 if item.r == 3 else 0.38, 0.4)
 	elif empty_icon != "":

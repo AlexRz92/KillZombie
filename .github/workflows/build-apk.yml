@@ -30,14 +30,14 @@ jobs:
       - name: Exportar APK
         run: |
           mkdir -v -p build
-          godot --headless --verbose --export-debug "Android" "$(pwd)/build/KillZombie.apk"
+          godot --headless --verbose --export-debug "Android" "$(pwd)/build/KillZone.apk"
           ls -la build
 
       - name: Subir APK
         uses: actions/upload-artifact@v4
         with:
-          name: KillZombie-apk
-          path: build/KillZombie.apk
+          name: KillZone-apk
+          path: build/KillZone.apk
 
   capturas:
     name: Capturas de pantalla
