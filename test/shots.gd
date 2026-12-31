@@ -13,14 +13,12 @@ func _ready() -> void:
 	Save.reset_defaults()
 	Save.gold = 5400
 	var hid := OS.get_environment("SHOT_HERO") if OS.get_environment("SHOT_HERO") != "" else "knight"
-	Save.heroes = ["knight", "barbarian", "mage"]
 	Save.hero = hid
-	Save.hero_data["knight"].lvl = 12
-	Save.hero_data["knight"].free = 3
-	Save.hero_data["knight"].xp = 300
-	Save.hero_data["knight"].pts = {"hp": 6, "atk": 4, "def": 2, "crit": 3, "spd": 1, "cdr": 0}
-	Save.hero_data[hid].lvl = 12
-	Save.hero_data[hid].free = 3
+	Save.ranks = {hid: 2}
+	Save.hdata().lvl = 12
+	Save.hdata().free = 3
+	Save.hdata().xp = 300
+	Save.hdata().pts = {"hp": 6, "atk": 4, "def": 2, "crit": 3, "spd": 1, "cdr": 0}
 	Save.best_wave = 14
 	Save.diff_unlocked = 1
 	Save.items = [{"type": "espada", "r": 3, "lvl": 32}, {"type": "casco", "r": 2, "lvl": 22}, {"type": "armadura", "r": 3, "lvl": 31},
@@ -28,6 +26,7 @@ func _ready() -> void:
 		{"type": "martillo", "r": 3, "lvl": 5}, {"type": "lanza", "r": 1, "lvl": 9}, {"type": "casco", "r": 0, "lvl": 4},
 		{"type": "botas", "r": 1, "lvl": 14}, {"type": "anillo", "r": 3, "lvl": 20}, {"type": "armadura", "r": 0, "lvl": 3}]
 	Save.equipped = {"arma": 0, "casco": 1, "armadura": 2, "guantes": 3, "botas": 4, "anillo": 5}
+	Save.ensure_weapon()
 	await _run()
 	get_tree().quit()
 
@@ -66,6 +65,8 @@ func _run() -> void:
 		await _game_phase()
 	if only == "" or only == "slash":
 		await _slash_phase()
+	if only == "powers":
+		await _powers_phase()
 
 
 func _menu_phase() -> void:
@@ -76,17 +77,21 @@ func _menu_phase() -> void:
 	await shot("01_loading_a")
 	await frames(40)
 	await shot("01_loading_b")
-	await ld.finished
+	if is_instance_valid(ld):
+		await ld.finished
 	await frames(3)
 	print("iconos listos: ", Icons.tex.size())
 	await _icon_sheet()
 	var m: Node = await load_scene("res://scenes/menu.tscn")
 	await frames(40)
 	await shot("02_home")
-	m._change_hero(1)
+	m._popup_ascension("mage")
 	await frames(30)
-	await shot("02b_home_otro")
-	m._change_hero(-1)
+	await shot("02b_ascenso")
+	m._popup_ascension("ranger")
+	await frames(20)
+	await shot("02c_prueba_requisitos")
+	m._close_overlay()
 	m.sel_item = 0
 	m._goto("gear")
 	await frames(25)
@@ -95,6 +100,26 @@ func _menu_phase() -> void:
 	m._fill_gear()
 	await frames(10)
 	await shot("03b_equipo_arma")
+	m._goto("gear")
+	m.sell_mode = true
+	m.bag_filter = 0
+	for i in m._bag_order():
+		m.sell_sel[i] = true
+	m.bag_filter = -1
+	m._fill_gear()
+	await frames(10)
+	await shot("03c_vender")
+	m._popup_confirm_sell()
+	await frames(10)
+	await shot("03d_confirmar")
+	m._close_overlay()
+	m._popup_ascension(hid_now())
+	await frames(20)
+	await shot("02d_arbol_actual")
+	m._popup_ascension("mage", 4)
+	await frames(20)
+	await shot("02e_arbol_bloqueado")
+	m._close_overlay()
 	m._goto("hero")
 	await frames(25)
 	await shot("04_heroe")
@@ -106,6 +131,11 @@ func _menu_phase() -> void:
 	await shot("06_cofre_a")
 	await frames(60)
 	await shot("06_cofre_b")
+	m._close_overlay()
+	Save.gold = 9000
+	m._buy_pack("silver")
+	await frames(70)
+	await shot("06_cofres_x5")
 	m._close_overlay()
 	m._popup_levelup(13, 2)
 	await frames(15)
@@ -161,18 +191,18 @@ func _game_phase() -> void:
 	g._pick(g.choices[0])
 	g.allow_level = false
 	# cada poder nuevo por separado
-	var plan := {"tornado": 22, "poison": 30, "quake": 12, "arrows": 22, "dragon": 10, "bolt": 8, "frost": 8, "meteor": 40, "fire": 20, "aura": 20}
+	var plan := {"poison": 30, "vortex": 24, "arrows": 22, "dragon": 10, "bolt": 8, "frost": 8, "meteor": 40, "fire": 20, "guardian": 45, "barrier": 20, "mines": 90}
 	for id in plan.keys():
 		g.skills = {"slash": 1}
 		g.skills[id] = 3
 		g.timers[id] = 0.0
-		g.tornados.clear()
+		g.gadgets.mines.clear()
 		g.fire_reset()
 		g._refresh_skills()
 		await frames(plan[id])
 		await shot("20_poder_" + id)
 	# jefe
-	g.skills = {"slash": 3, "fire": 3, "bolt": 3, "aura": 2}
+	g.skills = {"slash": 3, "fire": 3, "bolt": 3, "barrier": 2}
 	g._refresh_skills()
 	g.wave_state = "break"
 	g.wave = 3
@@ -188,6 +218,62 @@ func _game_phase() -> void:
 	g._end(true)
 	await frames(15)
 	await shot("32_resultados")
+	# habilidad de la rama
+	var a: Node = await load_scene("res://test/shot_game.tscn")
+	await frames(60)
+	a.ability.cd_left = 0.0
+	await frames(2)
+	await shot("33_habilidad_lista")
+	a.ability.use()
+	await frames(14)
+	await shot("34_habilidad")
+	Save.trial = Save.hero if Save.hero != "novato" else "knight"
+	var tr: Node = await load_scene("res://scenes/game.tscn")
+	await frames(130)
+	await shot("35_prueba")
+
+
+## Cada poder de cada rama en su rango, y las ventanas de ascenso.
+func _powers_phase() -> void:
+	Save.hdata().lvl = 30
+	for c in ["mage", "knight", "barbarian", "rogue", "ranger"]:
+		Save.hero = c
+		Save.ranks = {c: 1}
+		Save.ensure_weapon()
+		var g: Node = await load_scene("res://test/shot_game.tscn")
+		await frames(45)
+		g.base_atk = 14.0
+		g.skills = {"slash": 1}
+		g.timers["slash"] = 0.0
+		await frames(2)
+		await shot("50_%s_1" % c)
+		Save.ranks = {c: 5}
+		g = await load_scene("res://test/shot_game.tscn")
+		await frames(40)
+		g.skills = {}
+		g.base_atk = 14.0
+		for r in range(2, 6):
+			for k in g.powers.cds.keys():
+				g.powers.cds[k] = 999.0
+			g.powers._cast(r)
+			var wait: Array = {"mage": [22, 7, 24, 14], "knight": [6, 8, 13, 17], "barbarian": [13, 6, 20, 11],
+				"rogue": [5, 13, 9, 14], "ranger": [5, 9, 7, 16]}[c]
+			await frames(wait[r - 2])
+			await shot("50_%s_%d" % [c, r])
+			await frames(45)
+	Save.hero = "mage"
+	Save.ranks = {"mage": 2}
+	Save.ensure_weapon()
+	Save.gold = 9000
+	var m: Node = await load_scene("res://scenes/menu.tscn")
+	await frames(30)
+	await shot("60_menu_mago")
+	m._popup_rank_up()
+	await frames(15)
+	await shot("61_subir_rango")
+	m._popup_ascension("knight")
+	await frames(15)
+	await shot("62_ramas")
 
 
 func _slash_phase() -> void:
@@ -203,3 +289,7 @@ func _slash_phase() -> void:
 		if z.hp < 99999.0:
 			n += 1
 	print("golpeados: ", n, " de ", g.enemies.size())
+
+
+func hid_now() -> String:
+	return Save.hero

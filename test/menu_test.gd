@@ -18,6 +18,6 @@ func _process(delta: float) -> void:
 	if f == 12: _close_overlay()
 	if f == 13: _close_overlay(); _buy_chest("silver")
 	if f == 15: _close_overlay(); _buy_chest("gold")
-	if f == 17: _close_overlay(); _goto("home"); _change_hero(1); _change_diff(1)
+	if f == 17: _close_overlay(); _goto("home"); Save.complete_trial("mage"); Save.complete_trial("mage"); _buy_pack("wood"); _close_overlay(); _goto("home"); _change_diff(1)
 	if f == 19: _popup_settings()
 	if f == 21: print("MENU OK items=", Save.items.size(), " gold=", Save.gold, " pity=", Save.pity); get_tree().quit()

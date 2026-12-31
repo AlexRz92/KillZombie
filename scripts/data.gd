@@ -15,10 +15,15 @@ const SLOTS := ["arma", "casco", "armadura", "guantes", "botas", "anillo"]
 const SLOT_NAMES := {"arma": "Arma", "casco": "Casco", "armadura": "Armadura", "guantes": "Guantes", "botas": "Botas", "anillo": "Anillo"}
 
 # stats: atk, hp, def, crit (prob.), spd (multiplicador extra), cdr (reduccion enfriamiento), atkp (% ataque)
+# "for" = ramas que pueden usar el arma. Las piezas de armadura sirven para todas.
 const ITEMS := {
-	"espada": {"slot": "arma", "name": "Espada", "icon": "i_sword", "stats": {"atk": 10.0, "crit": 0.02}},
-	"martillo": {"slot": "arma", "name": "Martillo", "icon": "i_hammer", "stats": {"atk": 13.0}},
-	"lanza": {"slot": "arma", "name": "Lanza", "icon": "i_spear", "stats": {"atk": 9.0, "spd": 0.04}},
+	"espada": {"slot": "arma", "name": "Espada", "icon": "i_sword", "for": ["novato", "knight"], "stats": {"atk": 10.0, "crit": 0.02}},
+	"lanza": {"slot": "arma", "name": "Lanza", "icon": "i_spear", "for": ["knight"], "stats": {"atk": 9.0, "hp": 20.0, "def": 1.0}},
+	"hacha": {"slot": "arma", "name": "Hacha de guerra", "icon": "i_axe", "for": ["barbarian"], "stats": {"atk": 11.0, "hp": 25.0}},
+	"martillo": {"slot": "arma", "name": "Martillo", "icon": "i_hammer", "for": ["barbarian"], "stats": {"atk": 13.0}},
+	"dagas": {"slot": "arma", "name": "Dagas gemelas", "icon": "i_daggers", "for": ["rogue"], "stats": {"atk": 8.0, "crit": 0.04, "spd": 0.02}},
+	"baston": {"slot": "arma", "name": "Bastón arcano", "icon": "i_staff", "for": ["mage"], "stats": {"atk": 9.0, "atkp": 0.04, "cdr": 0.02}},
+	"arco": {"slot": "arma", "name": "Arco", "icon": "i_bow", "for": ["ranger"], "stats": {"atk": 10.0, "crit": 0.04}},
 	"casco": {"slot": "casco", "name": "Casco", "icon": "i_helmet", "stats": {"hp": 30.0, "def": 1.0}},
 	"armadura": {"slot": "armadura", "name": "Armadura", "icon": "i_armor", "stats": {"hp": 55.0, "def": 2.0}},
 	"guantes": {"slot": "guantes", "name": "Guantes", "icon": "i_gloves", "stats": {"atk": 4.0, "crit": 0.03}},
@@ -26,43 +31,115 @@ const ITEMS := {
 	"anillo": {"slot": "anillo", "name": "Anillo", "icon": "i_ring", "stats": {"atkp": 0.05, "cdr": 0.03}},
 }
 
+# Modelo que el heroe lleva en la mano segun el arma equipada.
+const WEAPON_LOOK := {
+	"espada": {"weapon_r": "items/sword_1handed.gltf"},
+	"lanza": {"weapon_r": "weapons/spear_A.gltf"},
+	"hacha": {"weapon_r": "items/axe_2handed.gltf"},
+	"martillo": {"weapon_r": "weapons/hammer_A.gltf"},
+	"dagas": {"weapon_r": "items/dagger.gltf", "weapon_l": "items/dagger.gltf"},
+	"baston": {"weapon_r": "items/staff.gltf"},
+	"arco": {"weapon_l": "items/bow_withString.gltf"},
+}
+
+# Afinidad de raza: estas estadisticas rinden un 25% mas (puntos y equipo) en esa rama.
+const AFFINITY := {
+	"knight": ["hp", "def"],
+	"barbarian": ["hp", "atk"],
+	"rogue": ["spd", "crit"],
+	"mage": ["atkp", "cdr"],
+	"ranger": ["atk", "crit"],
+}
+const AFFINITY_BONUS := 1.25
+
+# Poderes que pueden salir al subir de nivel en la partida, segun la rama (las mejoras pasivas salen a todos).
+const SKILL_POOL := {
+	"novato": ["slash", "kunai", "guardian", "barrier", "mines"],
+	"knight": ["slash", "fire", "barrier", "guardian", "bolt", "vortex"],
+	"barbarian": ["slash", "meteor", "mines", "dragon", "guardian", "vortex"],
+	"rogue": ["slash", "fire", "mines", "guardian", "vortex", "barrier"],
+	"mage": ["slash", "frost", "meteor", "mines", "barrier", "guardian"],
+	"ranger": ["slash", "arrows", "poison", "frost", "barrier", "guardian"],
+}
+
+# Texto del ataque basico en la subida de nivel.
+const ATTACK_DESC := {
+	"knight": ["Golpeas con tu arma", "+30% daño del golpe", "Golpeas también hacia atrás", "+30% daño y alcance", "Golpe doble devastador"],
+	"barbarian": ["Giras con tu arma", "+30% daño del giro", "Segundo giro", "+30% daño y alcance", "Giro doble devastador"],
+	"rogue": ["Cortas con tus dagas", "+30% daño del corte", "Cortas también hacia atrás", "+30% daño y alcance", "Corte doble devastador"],
+	"mage": ["Lanzas un rayo", "+30% daño del rayo", "+30% daño del rayo", "+30% daño del rayo", "+30% daño del rayo"],
+	"ranger": ["Disparas tu arco", "+30% daño de la flecha", "+1 flecha por disparo", "+30% daño y atraviesa más", "+1 flecha por disparo"],
+}
+
+
+static func can_use(type: String, hero_id: String) -> bool:
+	var it: Dictionary = ITEMS[type]
+	return not it.has("for") or it.for.has(hero_id)
+
+
+static func weapons_for(hero_id: String) -> Array:
+	var out: Array = []
+	for t in ITEMS.keys():
+		if ITEMS[t].slot == "arma" and can_use(t, hero_id):
+			out.append(t)
+	return out
+
+
+static func affinity(hero_id: String, stat: String) -> float:
+	return AFFINITY_BONUS if AFFINITY.get(hero_id, []).has(stat) else 1.0
+
+
+static func affinity_text(hero_id: String) -> String:
+	if not AFFINITY.has(hero_id):
+		return ""
+	var names: Array = []
+	for k in AFFINITY[hero_id]:
+		names.append("Ataque %" if k == "atkp" else STAT_NAMES[k])
+	return "Afinidad %s: +25%% en %s de equipo y puntos" % [HEROES[hero_id].name, " y ".join(names)]
+
+
 const STAT_NAMES := {"atk": "Ataque", "hp": "Vida", "def": "Defensa", "crit": "Crítico", "spd": "Velocidad", "cdr": "Enfriamiento", "atkp": "Ataque %"}
 
 const MAX_SKILL := 5
+const PICKUP_RANGE := 5.0   # alcance base para recoger gemas y oro
+
+
+static func skill_max(id: String) -> int:
+	return int(SKILLS[id].get("max", MAX_SKILL))
 
 const SKILLS := {
 	"slash": {"name": "Golpe del arma", "icon": "s_slash", "type": "weapon", "color": Color("#ffffff"),
 		"desc": ["Golpeas con tu arma", "+30% daño del golpe", "Golpeas también hacia atrás", "+30% daño y alcance", "Golpe doble devastador"]},
 	"kunai": {"name": "Kunais", "icon": "s_kunai", "type": "weapon", "color": Color("#cfd8e6"),
-		"desc": ["Lanza un kunai al zombi más cercano", "+1 kunai", "Atraviesan 1 zombi más", "+1 kunai y más daño", "+2 kunais"]},
+		"desc": ["Lanza un kunai al enemigo más cercano", "+1 kunai", "Atraviesan 1 enemigo más", "+1 kunai y más daño", "+2 kunais"]},
 	"fire": {"name": "Espadas de fuego", "icon": "s_fire", "type": "weapon", "color": Color("#ff8a2a"),
 		"desc": ["2 espadas giran a tu alrededor", "+1 espada", "Giran más rápido y lejos", "+1 espada y más daño", "+2 espadas"]},
 	"bolt": {"name": "Rayo", "icon": "s_bolt", "type": "weapon", "color": Color("#fff36a"),
-		"desc": ["Un rayo salta entre 3 zombis", "Salta a 2 zombis más", "+40% daño", "Cae más seguido", "Doble rayo"]},
+		"desc": ["Un rayo salta entre 3 enemigos", "Salta a 2 enemigos más", "+40% daño", "Cae más seguido", "Doble rayo"]},
 	"frost": {"name": "Nova de hielo", "icon": "s_frost", "type": "weapon", "color": Color("#7ad8ff"),
 		"desc": ["Onda que daña y congela", "Onda más grande", "+40% daño", "Congela más tiempo", "Onda gigante"]},
 	"meteor": {"name": "Meteoros", "icon": "s_meteor", "type": "weapon", "color": Color("#ff5a1a"),
-		"desc": ["Cae un meteoro sobre los zombis", "+1 meteoro", "Explosión más grande", "+1 meteoro y más daño", "Lluvia de meteoros"]},
-	"boomerang": {"name": "Bumerán", "icon": "s_boomerang", "type": "weapon", "color": Color("#e8a23a"),
-		"desc": ["Lanza un bumerán que vuelve", "+1 bumerán", "Más grande y rápido", "+1 bumerán y más daño", "+1 bumerán"]},
-	"aura": {"name": "Aura sagrada", "icon": "s_aura", "type": "weapon", "color": Color("#ffe57a"),
-		"desc": ["Daña a los zombis cercanos", "Aura más grande", "+40% daño", "Aura más grande", "Daña el doble de rápido"]},
-	"tornado": {"name": "Tornado", "icon": "s_tornado", "type": "weapon", "color": Color("#9fe0e8"),
-		"desc": ["Un tornado avanza y arrastra a los zombis", "+1 tornado", "Más grande y dura más", "+40% daño y avanza más rápido", "+1 tornado y arrastra con más fuerza"]},
+		"desc": ["Cae un meteoro sobre los enemigos", "+1 meteoro", "Explosión más grande", "+1 meteoro y más daño", "Lluvia de meteoros"]},
+	"guardian": {"name": "Guardián espiritual", "icon": "s_guardian", "type": "weapon", "color": Color("#5ad8ff"),
+		"desc": ["Un espíritu guerrero pelea a tu lado", "+40% daño del guardián", "Ataca más rápido", "Su corte llega más lejos", "Un segundo guardián"]},
+	"barrier": {"name": "Barrera sagrada", "icon": "s_barrier", "type": "weapon", "color": Color("#ffd35a"),
+		"desc": ["Una cúpula bloquea 1 golpe y se recarga", "Se recarga más rápido", "Bloquea 2 golpes", "Se recarga más rápido", "Bloquea 3 golpes"]},
+	"mines": {"name": "Minas rúnicas", "icon": "s_mines", "type": "weapon", "color": Color("#ff6a3a"),
+		"desc": ["Dejas minas que explotan al pisarlas", "Hasta 2 minas más", "Explosión más grande", "+40% daño", "Sueltas 2 minas a la vez"]},
 	"poison": {"name": "Charco tóxico", "icon": "s_poison", "type": "weapon", "color": Color("#7ae03a"),
 		"desc": ["Lanza un frasco que deja un charco venenoso", "+1 frasco", "Charco más grande", "+40% daño y ralentiza más", "+1 frasco y dura el doble"]},
-	"quake": {"name": "Terremoto", "icon": "s_quake", "type": "weapon", "color": Color("#d49a52"),
-		"desc": ["Una grieta lanza por el aire a los zombis", "Grieta más larga", "+40% daño", "Doble grieta", "Terremoto en 4 direcciones"]},
+	"vortex": {"name": "Agujero negro", "icon": "s_vortex", "type": "weapon", "color": Color("#b06aff"),
+		"desc": ["Un agujero negro atrae a los enemigos y explota", "Atrae desde más lejos", "+40% daño", "Dura más y explota más grande", "+1 agujero negro"]},
 	"arrows": {"name": "Lluvia de flechas", "icon": "s_arrows", "type": "weapon", "color": Color("#ffe08a"),
 		"desc": ["Marca una zona y llueven flechas", "+1 zona", "Más flechas", "+40% daño", "+1 zona y lluvia doble"]},
 	"dragon": {"name": "Aliento de dragón", "icon": "s_dragon", "type": "weapon", "color": Color("#ff7a2a"),
-		"desc": ["Un cono de fuego quema a los zombis", "Cono más largo", "+40% daño", "Dura más tiempo", "Cono doble de ancho"]},
+		"desc": ["Un cono de fuego quema a los enemigos", "Cono más largo", "+40% daño", "Dura más tiempo", "Cono doble de ancho"]},
 	"heart": {"name": "Corazón", "icon": "s_heart", "type": "passive", "color": Color("#ff4a5a"),
 		"desc": ["+20% vida máxima y curación"]},
 	"boots": {"name": "Botas aladas", "icon": "s_boots", "type": "passive", "color": Color("#c27a3a"),
 		"desc": ["+10% velocidad"]},
 	"magnet": {"name": "Imán", "icon": "s_magnet", "type": "passive", "color": Color("#e04a4a"),
-		"desc": ["+40% alcance para recoger gemas"]},
+		"max": 3, "desc": ["+40% alcance y +8% experiencia", "+40% alcance y +8% experiencia", "Cada 12 s atraes todo el botín del mapa"]},
 	"fury": {"name": "Furia", "icon": "s_fury", "type": "passive", "color": Color("#ff5a2a"),
 		"desc": ["+12% daño de todo"]},
 	"shield": {"name": "Escudo", "icon": "s_shield", "type": "passive", "color": Color("#3a8fe0"),
@@ -74,37 +151,161 @@ const SKILLS := {
 	"regen": {"name": "Regeneración", "icon": "s_regen", "type": "passive", "color": Color("#5ae08a"),
 		"desc": ["Recuperas 1% de tu vida por segundo"]},
 	"greed": {"name": "Codicia", "icon": "s_greed", "type": "passive", "color": Color("#ffd84a"),
-		"desc": ["+25% de oro y más monedas al caer zombis"]},
+		"desc": ["+25% de oro y más monedas al caer enemigos"]},
 }
 
 const MAX_WEAPONS := 6
 const MAX_PASSIVES := 6
 
 # ------------------------------------------------------------------ HEROES (3D)
+# Hay un solo heroe: empieza como "novato" y asciende a una de las ramas de CLASS_ORDER.
+# bonus = estadisticas de la rama (rango 1). growth = lo que suma cada rango extra.
 # style.type: melee (arco de corte) o ranged (proyectil). Unidades del mundo: el heroe mide ~2.5
+const BASE_STATS := {"atk": 10.0, "hp": 100.0, "def": 0.0, "crit": 0.05, "spd": 0.0, "cdr": 0.0, "atkp": 0.0}
+const NOVICE := "novato"
+const ASCEND_COST := 500     # primer ascenso
+const MAX_RANK := 5
+
 const HEROES := {
-	"knight": {"name": "Caballero", "model": "Knight", "cost": 0, "color": Color("#4a8fe0"),
-		"weapon_r": "items/sword_1handed.gltf", "weapon_l": "items/shield_badge_color.gltf",
-		"bonus": {"hp": 30.0, "def": 2.0}, "desc": "Espada y escudo. Resistente.",
+	"novato": {"name": "Aventurero", "model": "Knight", "color": Color("#9aa6b8"),
+		"hide": ["Helmet", "HelmetVisor", "Cape"], "weapon_r": "items/sword_1handed.gltf",
+		"bonus": {"hp": 30.0, "def": 2.0}, "growth": {}, "desc": "Sin rama todavía. ¡Asciende!",
 		"style": {"type": "melee", "arc": 150.0, "range": 3.4, "cd": 0.8, "kb": 7.0, "mult": 1.0, "anim": "Melee_1H_Attack_Slice_Horizontal", "fx": Color(1, 1, 1)}},
-	"barbarian": {"name": "Bárbaro", "model": "Barbarian", "cost": 500, "color": Color("#e0703a"),
+	"knight": {"name": "Guerrero", "model": "Knight", "color": Color("#4a8fe0"),
+		"weapon_r": "items/sword_1handed.gltf", "weapon_l": "items/shield_badge_color.gltf",
+		"bonus": {"hp": 60.0, "def": 5.0, "atk": 2.0}, "growth": {"hp": 20.0, "def": 1.5, "atk": 1.0},
+		"desc": "Espada y escudo. El de más defensa.",
+		"style": {"type": "melee", "arc": 150.0, "range": 3.4, "cd": 0.8, "kb": 7.0, "mult": 1.0, "anim": "Melee_1H_Attack_Slice_Horizontal", "fx": Color(1, 1, 1)}},
+	"barbarian": {"name": "Bárbaro", "model": "Barbarian", "color": Color("#e0703a"),
 		"weapon_r": "items/axe_2handed.gltf",
-		"bonus": {"hp": 60.0}, "desc": "Hacha gigante. Golpe giratorio.",
+		"bonus": {"hp": 100.0, "atkp": 0.12}, "growth": {"hp": 30.0, "atkp": 0.04},
+		"desc": "Hacha gigante, golpe giratorio. Mucha vida.",
 		"style": {"type": "melee", "arc": 360.0, "range": 3.3, "cd": 1.15, "kb": 10.0, "mult": 1.4, "anim": "Melee_2H_Attack_Spin", "fx": Color(1.0, 0.7, 0.4)}},
-	"rogue": {"name": "Pícaro", "model": "Rogue", "cost": 800, "color": Color("#4ac25a"),
+	"rogue": {"name": "Dagas", "model": "Rogue", "color": Color("#4ac25a"),
 		"weapon_r": "items/dagger.gltf", "weapon_l": "items/dagger.gltf",
-		"bonus": {"spd": 0.12, "crit": 0.08}, "desc": "Dos dagas. Muy rápido.",
+		"bonus": {"spd": 0.15, "crit": 0.12, "atk": 1.0}, "growth": {"spd": 0.02, "crit": 0.03, "atk": 1.0},
+		"desc": "Dos dagas. Velocidad y críticos.",
 		"style": {"type": "melee", "arc": 110.0, "range": 2.9, "cd": 0.42, "kb": 4.0, "mult": 0.72, "anim": "Melee_Dualwield_Attack_Slice", "fx": Color(0.7, 1.0, 0.7)}},
-	"mage": {"name": "Maga", "model": "Mage", "cost": 1100, "color": Color("#b05ae0"),
+	"mage": {"name": "Mago", "model": "Mage", "color": Color("#b05ae0"),
 		"weapon_r": "items/staff.gltf",
-		"bonus": {"atkp": 0.12}, "desc": "Lanza orbes mágicos a distancia.",
-		"style": {"type": "ranged", "proj": "orb", "range": 11.0, "cd": 0.7, "speed": 13.0, "pierce": 1, "mult": 1.15, "anim": "Ranged_Magic_Shoot", "fx": Color(0.8, 0.5, 1.0)}},
-	"ranger": {"name": "Arquera", "model": "Ranger", "cost": 1400, "color": Color("#e0c03a"),
+		"bonus": {"atkp": 0.30, "cdr": 0.10}, "growth": {"atkp": 0.08, "cdr": 0.02},
+		"desc": "Rayos y elementos a distancia. Gran daño.",
+		"style": {"type": "ranged", "proj": "bolt", "range": 11.0, "cd": 0.75, "speed": 13.0, "pierce": 1, "mult": 1.15, "anim": "Ranged_Magic_Shoot", "fx": Color(0.8, 0.5, 1.0)}},
+	"ranger": {"name": "Arquero", "model": "Ranger", "color": Color("#e0c03a"),
 		"weapon_l": "items/bow_withString.gltf",
-		"bonus": {"crit": 0.1}, "desc": "Flechas que atraviesan zombis.",
-		"style": {"type": "ranged", "proj": "arrow", "range": 13.0, "cd": 0.6, "speed": 22.0, "pierce": 3, "mult": 0.9, "anim": "Ranged_Bow_Release", "fx": Color(1.0, 0.95, 0.6)}},
+		"bonus": {"crit": 0.18, "atk": 2.0, "spd": 0.05}, "growth": {"crit": 0.03, "atk": 2.0},
+		"desc": "Flechas que atraviesan enemigos.",
+		"style": {"type": "ranged", "proj": "arrow", "range": 13.0, "cd": 0.6, "speed": 22.0, "pierce": 2, "mult": 0.85, "anim": "Ranged_Bow_Release", "fx": Color(1.0, 0.95, 0.6)}},
 }
-const HERO_ORDER := ["knight", "barbarian", "rogue", "mage", "ranger"]
+const CLASS_ORDER := ["knight", "barbarian", "rogue", "mage", "ranger"]
+
+# Habilidad unica de cada rama (boton en la partida). El dano crece con el rango.
+const ABILITIES := {
+	"knight": {"name": "Bastión", "icon": "s_shield", "cd": 14.0, "desc": "Invulnerable 3,5 s y onda que aturde y empuja."},
+	"barbarian": {"name": "Furia", "icon": "s_fury", "cd": 20.0, "desc": "7 s con más daño, velocidad y robo de vida."},
+	"rogue": {"name": "Sombras", "icon": "s_kunai", "cd": 12.0, "desc": "Salta entre enemigos con una cadena de golpes."},
+	"mage": {"name": "Cataclismo", "icon": "s_meteor", "cd": 15.0, "desc": "Nova de hielo y lluvia de meteoros arcanos."},
+	"ranger": {"name": "Andanada", "icon": "s_arrows", "cd": 11.0, "desc": "Flechas en todas direcciones que atraviesan."},
+}
+
+# Prueba de ascenso: la primera vez que eliges una rama hay que tener nivel, puntos y vencer a su guardian.
+const TRIAL_LEVEL := 8
+const TRIALS := {
+	"knight": {"boss": 0, "name": "Guardián del Acero", "req": {"hp": 3, "def": 2}, "base_hp": 0.82},
+	"barbarian": {"boss": 3, "name": "Guardián de la Furia", "req": {"hp": 3, "atk": 2}},
+	"rogue": {"boss": 4, "name": "Guardián de las Sombras", "req": {"spd": 3, "crit": 2}},
+	"mage": {"boss": 1, "name": "Guardián Arcano", "req": {"atk": 3, "cdr": 2}},
+	"ranger": {"boss": 5, "name": "Guardián del Viento", "req": {"crit": 3, "atk": 2}},
+}
+const TRIAL_BOSS_HP := 6000.0      # vida minima del guardian
+const TRIAL_BOSS_DMG := 30.0       # golpe minimo del guardian
+const TRIAL_HP_PER_ATK := 120.0    # vida del guardian por punto de ataque del jugador
+const TRIAL_HIT := 0.115           # parte de la vida del jugador que quita cada golpe (rango 1)
+
+
+# Cinco rangos por rama. El rango 1 define el ataque; cada rango siguiente suma un poder nuevo
+# que se lanza solo (se conservan los anteriores). fx = color del arma y de los efectos.
+const RANKS := {
+	"knight": [
+		{"name": "Escudero", "fx": Color(1, 1, 1), "power": "Tajo firme", "desc": "Corte de espada frente a ti."},
+		{"name": "Soldado", "fx": Color(0.75, 0.9, 1.0), "power": "Onda cortante", "desc": "Lanza una media luna de acero que atraviesa la horda."},
+		{"name": "Caballero", "fx": Color(0.55, 0.8, 1.0), "power": "Escudo vengador", "desc": "Tu escudo rebota de enemigo en enemigo."},
+		{"name": "Paladín", "fx": Color(1.0, 0.9, 0.55), "power": "Luz sagrada", "desc": "Columnas de luz queman enemigos y te curan."},
+		{"name": "Señor de la Guerra", "fx": Color(1.0, 0.78, 0.25), "power": "Espadas del juicio", "desc": "Espadas gigantes caen del cielo sobre toda la zona."},
+	],
+	"barbarian": [
+		{"name": "Bruto", "fx": Color(1.0, 0.7, 0.4), "power": "Hachazo giratorio", "desc": "Golpe circular con el hacha."},
+		{"name": "Saqueador", "fx": Color(1.0, 0.6, 0.3), "power": "Grito de guerra", "desc": "Un rugido aturde a los enemigos cercanos y los deja vulnerables."},
+		{"name": "Berserker", "fx": Color(1.0, 0.45, 0.2), "power": "Torbellino de hachas", "desc": "Un remolino de hachas gigantes se abre a tu alrededor y arrasa la horda."},
+		{"name": "Caudillo", "fx": Color(1.0, 0.35, 0.1), "power": "Géiseres de lava", "desc": "La tierra estalla en lava bajo los enemigos."},
+		{"name": "Titán Primordial", "fx": Color(1.0, 0.25, 0.08), "power": "Ira del titán", "desc": "Cataclismo de fuego y roca que arrasa a tu alrededor."},
+	],
+	"rogue": [
+		{"name": "Ratero", "fx": Color(0.75, 1.0, 0.75), "power": "Doble daga", "desc": "Cortes muy rápidos."},
+		{"name": "Acechador", "fx": Color(0.55, 1.0, 0.6), "power": "Abanico de cuchillas", "desc": "Dagas en abanico hacia el enemigo."},
+		{"name": "Asesino", "fx": Color(0.45, 1.0, 0.35), "power": "Bomba tóxica", "desc": "Nube venenosa que frena y consume."},
+		{"name": "Sombra", "fx": Color(0.6, 0.45, 1.0), "power": "Clones de sombra", "desc": "Dobles oscuros saltan a degollar a varios enemigos."},
+		{"name": "Segador Nocturno", "fx": Color(0.85, 0.25, 1.0), "power": "Danza de la muerte", "desc": "Tormenta de cortes sobre todo lo que te rodea."},
+	],
+	"mage": [
+		{"name": "Hechicero I", "fx": Color(0.55, 0.8, 1.0), "power": "Rayo", "desc": "Un solo rayo sobre el enemigo más cercano."},
+		{"name": "Hechicero II", "fx": Color(0.45, 0.7, 1.0), "power": "Cadena y orbe de trueno", "desc": "El rayo salta a 2 más y un orbe eléctrico recorre la horda."},
+		{"name": "Elementalista", "fx": Color(1.0, 0.55, 0.2), "power": "Nova y aliento de dragón", "desc": "Explosión de fuego a tu alrededor y un aliento de dragón que calcina el frente."},
+		{"name": "Archimago", "fx": Color(0.7, 0.9, 1.0), "power": "Ventisca", "desc": "Lluvia de estacas de hielo que congela."},
+		{"name": "Archimago Supremo", "fx": Color(0.85, 0.65, 1.0), "power": "Tempestad divina", "desc": "Rayos dobles y una tormenta que fulmina a todos."},
+	],
+	"ranger": [
+		{"name": "Cazador", "fx": Color(1.0, 0.95, 0.6), "power": "Flecha", "desc": "Una flecha certera."},
+		{"name": "Arquero", "fx": Color(1.0, 0.85, 0.4), "power": "Multiflecha", "desc": "Ráfaga de flechas en cono."},
+		{"name": "Tirador Élite", "fx": Color(1.0, 0.55, 0.2), "power": "Flecha explosiva", "desc": "Flecha de fuego que revienta al impactar."},
+		{"name": "Señor del Halcón", "fx": Color(0.55, 0.95, 1.0), "power": "Halcón espectral", "desc": "Un halcón de luz se lanza en picada sin parar."},
+		{"name": "Arquero Celestial", "fx": Color(1.0, 0.92, 0.55), "power": "Flecha celestial", "desc": "Rayo de luz que atraviesa todo y lluvia de flechas divinas."},
+	],
+}
+
+# Requisitos para subir a cada rango: nivel, puntos extra sobre los del primer ascenso, oro y fuerza del guardian.
+const RANK_UPS := {
+	2: {"level": 12, "extra": 2, "gold": 1000, "hp": 3.0, "dmg": 1.1},
+	3: {"level": 16, "extra": 4, "gold": 2000, "hp": 6.0, "dmg": 1.25},
+	4: {"level": 21, "extra": 6, "gold": 3500, "hp": 10.0, "dmg": 1.4},
+	5: {"level": 26, "extra": 8, "gold": 5500, "hp": 15.0, "dmg": 1.6},
+}
+const ROMAN := ["", "I", "II", "III", "IV", "V"]
+
+
+static func rank_info(id: String, rank: int) -> Dictionary:
+	if not RANKS.has(id):
+		return {}
+	return RANKS[id][clampi(rank, 1, MAX_RANK) - 1]
+
+
+static func title(id: String, rank: int) -> String:
+	return rank_info(id, rank).get("name", HEROES[id].name)
+
+
+## Todo lo que pide la prueba para llegar a ese rango de la rama.
+static func trial_info(id: String, rank: int) -> Dictionary:
+	var t: Dictionary = TRIALS[id]
+	if rank <= 1:
+		return {"level": TRIAL_LEVEL, "req": t.req, "gold": 0, "boss": t.boss, "name": t.name, "hp": float(t.get("base_hp", 1.0)), "dmg": 1.0}
+	var u: Dictionary = RANK_UPS[rank]
+	var req := {}
+	for k in t.req.keys():
+		req[k] = int(t.req[k]) + int(u.extra)
+	return {"level": u.level, "req": req, "gold": u.gold, "boss": t.boss, "name": "%s %s" % [t.name, ROMAN[rank]], "hp": u.hp, "dmg": u.dmg}
+
+
+## Definicion del modelo 3D del heroe para Models.character().
+static func hero_model(id: String, weapon := "") -> Dictionary:
+	var h: Dictionary = HEROES[id]
+	var out := {"model": h.model, "hide": h.get("hide", []), "weapon_r": h.get("weapon_r", ""), "weapon_l": h.get("weapon_l", "")}
+	if weapon != "" and can_use(weapon, id):
+		var look: Dictionary = WEAPON_LOOK[weapon]
+		out.weapon_r = look.get("weapon_r", "")
+		# el escudo del guerrero se queda en la mano izquierda
+		out.weapon_l = look.get("weapon_l", h.get("weapon_l", "") if id == "knight" else "")
+	return out
+
 
 # modelos de enemigos
 const MODELS := {
@@ -120,6 +321,24 @@ const MODELS := {
 	"king": {"model": "Barbarian_Large", "rig": "L", "tex": "zombie_king", "scale": 1.05, "weapon_r": "skel/Skeleton_Mace_Large.gltf"},
 	"necro": {"model": "Necromancer", "scale": 1.9, "weapon_r": "weapons/staff_B.gltf"},
 	"golem": {"model": "Skeleton_Golem", "rig": "L", "scale": 1.05, "weapon_r": "skel/Skeleton_Golem_Axe.gltf"},
+	"archer": {"model": "Ranger", "tint": Color(0.55, 0.85, 0.45), "weapon_l": "items/bow_withString.gltf"},
+	"shaman": {"model": "Mage", "tint": Color(0.5, 0.95, 0.7), "scale": 0.95, "weapon_r": "items/staff.gltf"},
+	"butcher": {"model": "Barbarian_Large", "rig": "L", "tint": Color(1.0, 0.45, 0.4), "scale": 1.12, "weapon_r": "items/axe_2handed.gltf", "hide": ["BearHat"]},
+	# monstruos de Quaternius (ver creatures.gd). lift = altura de vuelo, yaw = giro para mirar al frente
+	"bat": {"file": "Wasp.glb", "scale": 0.42, "lift": 0.7, "yaw": -PI / 2.0},
+	"spider": {"file": "Spider.glb", "scale": 0.36},
+	"ghost": {"file": "Ghost.gltf", "scale": 0.45, "lift": 0.3},
+	"slime": {"file": "Mushnub.gltf", "scale": 0.62},
+	"slimelet": {"file": "Mushnub.gltf", "scale": 0.4},
+	"rat": {"file": "Rat.glb", "scale": 0.46},
+	"frog": {"file": "Frog.glb", "scale": 0.48, "tint": Color(0.55, 0.8, 0.4)},
+	"snake": {"file": "Snake_angry.glb", "scale": 0.6, "tint": Color(0.6, 0.72, 0.55)},
+	"spider_queen": {"file": "Spider.glb", "scale": 0.95, "tint": Color(1.0, 0.5, 0.75)},
+	"wraith": {"file": "Hywirl.gltf", "scale": 1.05, "lift": 0.4},
+	"demon": {"file": "Demon.gltf", "scale": 1.25},
+	"mushroom": {"file": "MushroomKing.gltf", "scale": 1.2},
+	"dino": {"file": "Dino.gltf", "scale": 1.3},
+	"cactus": {"file": "Cactoro.gltf", "scale": 1.05},
 }
 
 const ENEMIES := {
@@ -135,16 +354,65 @@ const ENEMIES := {
 		"walk": "Walking_B", "wspeed": 1.0, "attack": "Ranged_Magic_Shoot"},
 	"bomber": {"models": ["bomber"], "hp": 30.0, "speed": 2.2, "r": 0.8, "dmg": 22.0, "xp": 3,
 		"walk": "Running_A", "wspeed": 0.8, "attack": "Melee_Unarmed_Attack_Punch_A"},
+	"bat": {"models": ["bat"], "hp": 9.0, "speed": 3.2, "r": 0.5, "dmg": 5.0, "xp": 1,
+		"walk": "walk", "wspeed": 1.0, "attack": "attack"},
+	"slime": {"models": ["slime"], "hp": 48.0, "speed": 1.5, "r": 0.8, "dmg": 9.0, "xp": 2,
+		"walk": "walk", "wspeed": 1.0, "attack": "attack"},
+	"slimelet": {"models": ["slimelet"], "hp": 12.0, "speed": 2.6, "r": 0.5, "dmg": 5.0, "xp": 1,
+		"walk": "walk", "wspeed": 1.3, "attack": "attack"},
+	"rat": {"models": ["rat"], "hp": 14.0, "speed": 3.0, "r": 0.55, "dmg": 6.0, "xp": 1,
+		"walk": "run", "wspeed": 1.1, "attack": "attack"},
+	"frog": {"models": ["frog"], "hp": 32.0, "speed": 1.6, "r": 0.7, "dmg": 10.0, "xp": 2,
+		"walk": "walk", "wspeed": 1.0, "attack": "attack"},
+	"snake": {"models": ["snake"], "hp": 42.0, "speed": 2.1, "r": 0.65, "dmg": 11.0, "xp": 3,
+		"walk": "walk", "wspeed": 1.0, "attack": "attack"},
+	"spider": {"models": ["spider"], "hp": 24.0, "speed": 2.3, "r": 0.7, "dmg": 9.0, "xp": 2,
+		"walk": "walk", "wspeed": 1.0, "attack": "attack"},
+	"archer": {"models": ["archer"], "hp": 24.0, "speed": 1.7, "r": 0.65, "dmg": 8.0, "xp": 3,
+		"walk": "Walking_A", "wspeed": 1.0, "attack": "Ranged_Bow_Release"},
+	"ghost": {"models": ["ghost"], "hp": 34.0, "speed": 2.0, "r": 0.7, "dmg": 11.0, "xp": 3,
+		"walk": "walk", "wspeed": 1.0, "attack": "attack"},
+	"shaman": {"models": ["shaman"], "hp": 55.0, "speed": 1.4, "r": 0.75, "dmg": 8.0, "xp": 5,
+		"walk": "Walking_B", "wspeed": 1.0, "attack": "Ranged_Magic_Summon"},
 }
 
+# moves = ataques normales; rage = se suman a media vida (ver bosses.gd)
 const BOSSES := [
-	{"id": "king", "name": "Rey Zombi", "model": "king", "hp": 600.0, "speed": 1.6, "r": 1.7, "dmg": 22.0,
-		"walk": "Walking_A", "attack": "Melee_2H_Slam"},
-	{"id": "necro", "name": "Nigromante", "model": "necro", "hp": 800.0, "speed": 1.5, "r": 1.3, "dmg": 20.0,
-		"walk": "Walking_B", "attack": "Ranged_Magic_Summon"},
-	{"id": "golem", "name": "Gólem de Huesos", "model": "golem", "hp": 1100.0, "speed": 1.5, "r": 1.8, "dmg": 28.0,
-		"walk": "Walking_A", "attack": "Melee_2H_Attack"},
+	{"id": "king", "name": "Rey Zombi", "model": "king", "hp": 1.0, "speed": 1.7, "r": 1.7, "dmg": 1.0,
+		"walk": "Walking_A", "run": "Running_A", "attack": "Melee_2H_Slam", "color": Color(1.0, 0.5, 0.15),
+		"moves": ["slam", "charge", "double_slam", "leap", "summon"], "rage": ["rain"], "minion": "normal"},
+	{"id": "necro", "name": "Nigromante", "model": "necro", "hp": 1.1, "speed": 1.6, "r": 1.3, "dmg": 0.9,
+		"walk": "Walking_B", "run": "Running_A", "attack": "Ranged_Magic_Summon", "cast": "Ranged_Magic_Shoot", "summon": "Ranged_Magic_Summon",
+		"color": Color(0.7, 0.35, 1.0), "kite": true,
+		"moves": ["volley_ring", "spiral", "summon", "rain", "teleport"], "rage": ["cross"], "minion": "skeleton"},
+	{"id": "golem", "name": "Gólem de Huesos", "model": "golem", "hp": 1.2, "speed": 1.5, "r": 1.8, "dmg": 1.15,
+		"walk": "Walking_A", "run": "Running_A", "attack": "Melee_2H_Attack", "color": Color(0.45, 0.8, 1.0),
+		"moves": ["charge", "slam", "cross", "rain", "leap"], "rage": ["double_slam"], "minion": "skeleton"},
+	{"id": "butcher", "name": "El Carnicero", "model": "butcher", "hp": 1.15, "speed": 2.0, "r": 1.7, "dmg": 1.1,
+		"walk": "Walking_A", "run": "Running_A", "attack": "Melee_2H_Attack", "color": Color(1.0, 0.22, 0.08),
+		"moves": ["hook", "cleave", "triple_charge", "pools", "leap"], "rage": ["slam"], "minion": "runner"},
+	{"id": "spider_queen", "name": "Reina Araña", "model": "spider_queen", "hp": 0.95, "speed": 2.4, "r": 1.8, "dmg": 0.95,
+		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "color": Color(0.55, 0.9, 0.25), "web": true,
+		"moves": ["leap", "pools", "fan", "summon", "charge"], "rage": ["volley_ring"], "minion": "spider"},
+	{"id": "wraith", "name": "Señor Espectral", "model": "wraith", "hp": 1.0, "speed": 2.0, "r": 1.5, "dmg": 1.0,
+		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "color": Color(0.35, 0.85, 1.0), "kite": true,
+		"moves": ["teleport", "sweep", "cross", "spiral", "summon"], "rage": ["double_slam"], "minion": "ghost"},
+	{"id": "demon", "name": "Archidemonio", "model": "demon", "hp": 1.1, "speed": 2.1, "r": 1.7, "dmg": 1.05,
+		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "color": Color(1.0, 0.2, 0.2),
+		"moves": ["triple_charge", "fan", "slam", "teleport", "volley_ring"], "rage": ["spiral"], "minion": "bat"},
+	{"id": "mushroom", "name": "Rey Hongo", "model": "mushroom", "hp": 1.2, "speed": 1.5, "r": 1.9, "dmg": 0.95,
+		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "color": Color(0.3, 0.65, 1.0),
+		"moves": ["pools", "rain", "leap", "summon", "slam"], "rage": ["volley_ring"], "minion": "slime"},
+	{"id": "dino", "name": "Saurio Espinoso", "model": "dino", "hp": 1.05, "speed": 2.2, "r": 1.8, "dmg": 1.05,
+		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "color": Color(1.0, 0.75, 0.2),
+		"moves": ["charge", "cleave", "sweep", "leap", "fan"], "rage": ["triple_charge"], "minion": "rat"},
+	{"id": "cactus", "name": "Cactus Colosal", "model": "cactus", "hp": 1.2, "speed": 1.4, "r": 1.8, "dmg": 1.0,
+		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "color": Color(0.5, 0.9, 0.25),
+		"moves": ["volley_ring", "cross", "spiral", "double_slam", "hook"], "rage": ["rain"], "minion": "frog"},
 ]
+# vida y daño base segun que jefe de la partida es (1.º a 5.º)
+const BOSS_SLOT_HP := [600.0, 800.0, 1100.0, 1050.0, 1350.0]
+const BOSS_SLOT_DMG := [20.0, 21.0, 26.0, 28.0, 30.0]
 
 # ------------------------------------------------------------------ OLEADAS
 const FINAL_WAVE := 20
@@ -157,10 +425,14 @@ static func wave_min_time(w: int) -> float:
 	return 16.0 + 0.6 * w
 
 
+# hp/dmg/spd/count multiplican a los enemigos. tip = equipo con el que se puede jugar.
 const DIFFICULTY := [
-	{"name": "Normal", "hp": 1.0, "dmg": 1.0, "gold": 1.0, "xp": 1.0, "color": Color("#4ade6a")},
-	{"name": "Difícil", "hp": 3.0, "dmg": 1.7, "gold": 1.8, "xp": 1.8, "color": Color("#ffb02a")},
-	{"name": "Pesadilla", "hp": 8.0, "dmg": 2.8, "gold": 3.2, "xp": 3.0, "color": Color("#ff4a4a")},
+	{"name": "Normal", "hp": 1.8, "dmg": 1.4, "spd": 1.0, "count": 1.0, "gold": 1.0, "xp": 1.0, "color": Color("#4ade6a"),
+		"tip": "Para equipo blanco y azul"},
+	{"name": "Difícil", "hp": 8.0, "dmg": 3.5, "spd": 1.08, "count": 1.15, "gold": 2.0, "xp": 1.8, "color": Color("#ffb02a"),
+		"tip": "Azul al máximo o morado · rango 3"},
+	{"name": "Pesadilla", "hp": 28.0, "dmg": 8.5, "spd": 1.16, "count": 1.3, "gold": 4.0, "xp": 3.0, "color": Color("#ff4a4a"),
+		"tip": "Morado mejorado o más · rango 4-5"},
 ]
 
 
@@ -181,23 +453,38 @@ static func wave_speed(w: int) -> float:
 	return minf(1.0 + 0.012 * (w - 1), 1.22)
 
 
-static func wave_kinds(w: int) -> Array:
-	var k: Array = [["normal", 10.0]]
-	if w >= 2: k.append(["runner", 3.0 + w * 0.2])
-	if w >= 3: k.append(["skeleton", 4.0])
-	if w >= 5: k.append(["spitter", 1.5 + w * 0.12])
-	if w >= 6: k.append(["brute", 1.0 + w * 0.1])
-	if w >= 8: k.append(["bomber", 1.5])
-	return k
+## Enemigos especiales: [desde que oleada puede salir, peso]. Cada oleada sortea unos cuantos.
+const SPECIALS := {
+	"runner": [1, 3.0], "rat": [1, 2.4], "bat": [1, 2.2], "frog": [1, 1.6],
+	"skeleton": [2, 3.0], "slime": [2, 1.6], "spider": [2, 2.0], "snake": [3, 1.3],
+	"spitter": [3, 1.6], "archer": [4, 1.4], "ghost": [4, 1.8], "brute": [5, 1.4],
+	"bomber": [5, 1.4], "shaman": [7, 0.7],
+}
 
 
-static func pick_kind(w: int) -> String:
-	var kinds := wave_kinds(w)
+## Mezcla de una oleada: enemigos normales mas algunos especiales elegidos al azar.
+## prev = especiales de la oleada anterior, que entran solo si no alcanzan los otros.
+static func wave_mix(w: int, prev: Array = []) -> Array:
+	var fresh: Array = []
+	var used: Array = []
+	for k in SPECIALS:
+		if w >= SPECIALS[k][0]:
+			(used if prev.has(k) else fresh).append(k)
+	fresh.shuffle()
+	used.shuffle()
+	var n := mini(2 + w / 3, 6)
+	var mix: Array = [["normal", 7.0]]
+	for k in (fresh + used).slice(0, n):
+		mix.append([k, SPECIALS[k][1]])
+	return mix
+
+
+static func pick_kind(mix: Array) -> String:
 	var total := 0.0
-	for k in kinds:
+	for k in mix:
 		total += k[1]
 	var r := randf() * total
-	for k in kinds:
+	for k in mix:
 		r -= k[1]
 		if r <= 0.0:
 			return k[0]
@@ -216,6 +503,21 @@ const CHESTS := [
 ]
 
 
+const PACK_SIZE := 5
+
+
+## Probabilidades al comprar x5: un poco mas de epicos (+3%) y legendarios (+1%).
+static func pack_odds(odds: Array) -> Array:
+	var out := odds.duplicate()
+	var low := 0
+	while out[low] <= 0.0:
+		low += 1
+	out[low] -= 0.04
+	out[2] += 0.03
+	out[3] += 0.01
+	return out
+
+
 static func boss_odds(b: int) -> Array:
 	return [maxf(0.10, 0.45 - 0.07 * b), 0.40, 0.12 + 0.04 * b, 0.03 + 0.015 * b]
 
@@ -230,8 +532,16 @@ static func roll_odds(odds: Array, min_rarity := 0) -> int:
 	return maxi(odds.size() - 1, min_rarity)
 
 
-static func random_item(odds: Array, min_rarity := 0) -> Dictionary:
-	var types := ITEMS.keys()
+## El arma que sale siempre es de la rama indicada.
+static func random_item(odds: Array, min_rarity := 0, hero_id := NOVICE) -> Dictionary:
+	var types: Array = []
+	for t in ITEMS.keys():
+		if ITEMS[t].slot != "arma":
+			types.append(t)
+	var mine := weapons_for(hero_id)
+	# las armas salen 3 de cada 8 veces
+	for i in range(3):
+		types.append(mine[i % mine.size()])
 	return {"type": types[randi() % types.size()], "r": roll_odds(odds, min_rarity), "lvl": 1}
 
 
@@ -254,9 +564,9 @@ static func hero_xp_need(l: int) -> int:
 	return int(90 + 38 * pow(l, 1.45))
 
 
-static func fmt_point_bonus(k: String, pts: int) -> String:
+static func fmt_point_bonus(k: String, pts: int, mult := 1.0) -> String:
 	var ps: Dictionary = POINT_STATS[k]
-	var v: float = ps.per * pts
+	var v: float = ps.per * pts * mult
 	if ps.pct:
 		return "+%.1f%%" % (v * 100.0)
 	return "+%d" % int(round(v)) if v >= 10.0 else "+%.1f" % v
@@ -280,9 +590,21 @@ static func gear_fx_names(slot: String) -> Array:
 	return WEAPON_FX_NAMES if slot == "arma" else BODY_FX_NAMES
 
 
+# ------------------------------------------------------------------ FUSION
+const FUSE_N := 5                        # piezas iguales que hacen una de la rareza siguiente
+const FUSE_COST := [200, 800, 2500]      # oro segun la rareza que se fusiona
+const MAX_STARS := 5                     # solo legendarias: una repetida = una estrella
+const STAR_COST := 3000
+const STAR_BONUS := 0.06
+
+
+static func stars(item: Dictionary) -> int:
+	return int(item.get("s", 0))
+
+
 static func item_stats(item: Dictionary) -> Dictionary:
 	var base: Dictionary = ITEMS[item.type].stats
-	var m: float = RARITY[item.r].mult * (1.0 + LEVEL_GROWTH * (item.lvl - 1))
+	var m: float = RARITY[item.r].mult * (1.0 + LEVEL_GROWTH * (item.lvl - 1)) * (1.0 + STAR_BONUS * stars(item))
 	var out := {}
 	for k in base.keys():
 		out[k] = base[k] * m
@@ -298,7 +620,7 @@ static func max_level(item: Dictionary) -> int:
 
 
 static func sell_value(item: Dictionary) -> int:
-	return int(12 * (1 + item.r * 2.2) * (1 + 0.6 * (item.lvl - 1)))
+	return int(12 * (1 + item.r * 2.2) * (1 + 0.6 * (item.lvl - 1)) * (1 + stars(item)))
 
 
 static func fmt_stat(k: String, v: float) -> String:

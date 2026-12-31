@@ -5,7 +5,7 @@ extends Node
 const FxScript = preload("res://scripts/fx.gd")
 const Data = preload("res://scripts/data.gd")
 const SIZE := 160
-const CACHE_VER := "v2"
+const CACHE_VER := "v4"
 
 signal finished
 
@@ -217,15 +217,15 @@ func _flame(pos: Vector3, scl: Vector3, rot_z := 0.0, hot := Color(1.0, 0.72, 0.
 func _defs() -> Dictionary:
 	return {
 		"s_slash": _ic_slash, "s_kunai": _ic_kunai, "s_fire": _ic_fire, "s_bolt": _ic_bolt, "s_frost": _ic_frost,
-		"s_meteor": _ic_meteor, "s_boomerang": _ic_boomerang, "s_aura": _ic_aura, "s_tornado": _ic_tornado,
-		"s_poison": _ic_poison, "s_quake": _ic_quake, "s_arrows": _ic_arrows, "s_dragon": _ic_dragon,
+		"s_meteor": _ic_meteor, "s_guardian": _ic_guardian, "s_barrier": _ic_barrier, "s_mines": _ic_mines,
+		"s_poison": _ic_poison, "s_vortex": _ic_vortex, "s_arrows": _ic_arrows, "s_dragon": _ic_dragon,
 		"s_heart": _ic_heart, "s_boots": _ic_boots, "s_magnet": _ic_magnet, "s_fury": _ic_fury, "s_shield": _ic_shield,
 		"s_clock": _ic_clock, "s_clover": _ic_clover, "s_regen": _ic_regen, "s_greed": _ic_greed,
-		"i_sword": _ic_sword, "i_hammer": _ic_hammer, "i_spear": _ic_spear, "i_helmet": _ic_helmet, "i_armor": _ic_armor,
+		"i_sword": _ic_sword, "i_axe": _ic_axe, "i_daggers": _ic_daggers, "i_staff": _ic_staff, "i_bow": _ic_bow, "i_hammer": _ic_hammer, "i_spear": _ic_spear, "i_helmet": _ic_helmet, "i_armor": _ic_armor,
 		"i_gloves": _ic_gloves, "i_boots": _ic_boots, "i_ring": _ic_ring,
 		"chest_1": _ic_chest1, "chest_2": _ic_chest2, "chest_3": _ic_chest3,
 		"coin": _ic_coin, "u_skull": _ic_skull, "meat": _ic_potion,
-		"h_knight": func(): return _ic_hero("knight"), "h_barbarian": func(): return _ic_hero("barbarian"),
+		"h_novato": func(): return _ic_hero("novato"), "h_knight": func(): return _ic_hero("knight"), "h_barbarian": func(): return _ic_hero("barbarian"),
 		"h_rogue": func(): return _ic_hero("rogue"), "h_mage": func(): return _ic_hero("mage"),
 		"h_ranger": func(): return _ic_hero("ranger"),
 	}
@@ -304,50 +304,40 @@ func _ic_meteor() -> Node3D:
 	return r
 
 
-func _ic_boomerang() -> Node3D:
+func _ic_guardian() -> Node3D:
 	var r := Node3D.new()
-	r.add_child(_prop("weapons/axe_B.gltf", Vector3.ZERO, Vector3(0, 0, 35), 1.0))
-	var tr := _extrude(_arc_band(1.2, 0.3, deg_to_rad(110), deg_to_rad(250)), 0.05, _flat_col(Color(1, 1, 1, 0.9)), 0.0)
-	tr.position = Vector3(0.2, 0, -0.2)
-	r.add_child(tr)
-	_glow(r, Color(1.0, 0.8, 0.4, 0.4), 2.6, Vector3(0, 0, -0.5))
+	var blue := _mat(Color(0.35, 0.82, 1.0), 0.4, 0.3, 0.9)
+	r.add_child(_prop("items/shield_badge_color.gltf", Vector3(-0.35, -0.15, 0.35), Vector3(0, 15, 0), 1.0))
+	r.add_child(_prop("items/sword_1handed.gltf", Vector3(0.45, -0.1, 0), Vector3(0, 0, -28), 1.35))
+	r.add_child(_mi(_sphere(0.34), blue, Vector3(-0.05, 0.75, -0.2)))
+	_glow(r, Color(0.35, 0.8, 1.0, 0.6), 3.0, Vector3(0, 0.15, -0.8))
 	return r
 
 
-func _ic_aura() -> Node3D:
+func _ic_barrier() -> Node3D:
 	var r := Node3D.new()
-	var gold := _mat(Color(1.0, 0.85, 0.3), 0.6, 0.25, 1.1)
-	for rr in [[0.95, 0.07], [0.68, 0.055], [0.42, 0.045]]:
-		var t := _torus(rr[0] - rr[1], rr[0] + rr[1])
-		r.add_child(_mi(t, gold, Vector3.ZERO, Vector3(90, 0, 0)))
-	var star := PackedVector2Array()
+	var gold := _mat(Color(1.0, 0.82, 0.3), 0.6, 0.25, 0.9)
+	r.add_child(_mi(_torus(1.0, 1.13), gold, Vector3.ZERO, Vector3(90, 0, 0)))
+	r.add_child(_prop("items/shield_badge_color.gltf", Vector3(0, -0.05, 0.1), Vector3.ZERO, 1.15))
+	_glow(r, Color(1.0, 0.85, 0.35, 0.65), 3.1, Vector3(0, 0, -0.6))
+	return r
+
+
+func _ic_mines() -> Node3D:
+	var r := Node3D.new()
+	var iron := _mat(Color(0.3, 0.3, 0.36), 0.7, 0.35)
+	var steel := _mat(Color(0.7, 0.72, 0.8), 0.8, 0.3)
+	r.add_child(_mi(_sphere(0.62), iron))
+	r.add_child(_mi(_torus(0.6, 0.76), _mat(Color(0.85, 0.62, 0.2), 0.7, 0.3, 0.3), Vector3.ZERO, Vector3(70, 0, 0)))
 	for i in range(8):
-		var a := TAU * i / 8.0 - PI / 2.0
-		var rad := 0.42 if i % 2 == 0 else 0.13
-		star.append(Vector2(cos(a), sin(a)) * rad)
-	var st := _extrude(star, 0.12, _mat(Color(1.0, 0.97, 0.7), 0.4, 0.2, 2.0), 0.02)
-	st.rotation_degrees = Vector3(90, 0, 0)
-	r.add_child(st)
-	_glow(r, Color(1.0, 0.9, 0.4, 0.55), 3.0, Vector3(0, 0.1, 0))
-	r.rotation_degrees = Vector3(-52, 0, 0)
-	return r
-
-
-func _ic_tornado() -> Node3D:
-	var r := Node3D.new()
-	var col := Color(0.72, 0.9, 1.0)
-	for i in range(7):
-		var u := float(i) / 6.0
-		var rad := lerpf(0.22, 0.95, u)
-		var m := _mat(col.lerp(Color.WHITE, u * 0.5), 0.0, 0.3, 0.55)
-		var t := _torus(rad - 0.085, rad + 0.085)
-		var mi := _mi(t, m, Vector3(sin(u * 4.0) * 0.07, -0.7 + u * 1.5, 0), Vector3(90 + sin(u * 5.0) * 8.0, 0, 0))
-		r.add_child(mi)
-	for i in range(5):
-		var a := TAU * i / 5.0
-		r.add_child(_mi(_box(0.12, 0.08, 0.12), _mat(Color(0.45, 0.35, 0.25), 0.0, 0.9), Vector3(cos(a) * 0.9, 0.5 + i * 0.1, sin(a) * 0.6), Vector3(a * 40, a * 30, 0)))
-	_glow(r, Color(0.6, 0.85, 1.0, 0.4), 3.0, Vector3(0, 0, -0.6))
-	r.rotation_degrees = Vector3(14, 0, 0)
+		var a := TAU * i / 8.0
+		var sp := CylinderMesh.new()
+		sp.top_radius = 0.0
+		sp.bottom_radius = 0.16
+		sp.height = 0.42
+		r.add_child(_mi(sp, steel, Vector3(cos(a), sin(a), 0) * 0.82, Vector3(0, 0, rad_to_deg(a) - 90.0)))
+	r.add_child(_mi(_sphere(0.24), _mat(Color(1.0, 0.2, 0.1), 0.0, 0.3, 2.2), Vector3(0, 0, 0.55)))
+	_glow(r, Color(1.0, 0.4, 0.15, 0.55), 3.0, Vector3(0, 0, -0.7))
 	return r
 
 
@@ -364,19 +354,15 @@ func _ic_poison() -> Node3D:
 	return r
 
 
-func _ic_quake() -> Node3D:
+func _ic_vortex() -> Node3D:
 	var r := Node3D.new()
-	r.add_child(_mi(_cyl(1.25, 1.35, 0.3), _mat(Color(0.5, 0.36, 0.22), 0.0, 0.95), Vector3(0, -0.5, 0)))
-	var crack := PackedVector2Array([Vector2(-1.1, 0.0), Vector2(-0.5, 0.18), Vector2(-0.1, -0.1), Vector2(0.45, 0.22), Vector2(1.1, 0.0),
-		Vector2(0.45, 0.06), Vector2(-0.1, -0.22), Vector2(-0.5, 0.04)])
-	var c := _extrude(crack, 0.05, _mat(Color(1.0, 0.5, 0.1), 0.0, 0.4, 2.4), 0.0)
-	c.rotation_degrees = Vector3(-90, 0, 0)
-	c.position = Vector3(0, -0.33, 0.1)
-	r.add_child(c)
-	for k in [[Vector3(-0.6, 0.4, 0.2), 0.55, 30.0], [Vector3(0.55, 0.65, 0.0), 0.45, -20.0], [Vector3(0.05, 0.1, 0.5), 0.6, 10.0], [Vector3(0.95, 0.15, 0.3), 0.3, 50.0]]:
-		r.add_child(_prop("nature/Rock_3_A_Color1.gltf", k[0], Vector3(k[2], k[2] * 2.0, k[2]), k[1] * 1.4))
-	_glow(r, Color(1.0, 0.55, 0.15, 0.45), 2.6, Vector3(0, -0.3, 0.3))
-	r.rotation_degrees = Vector3(16, 0, 0)
+	r.add_child(_mi(_sphere(0.6), _mat(Color(0.05, 0.0, 0.12), 0.0, 0.3)))
+	var cols := [Color(0.92, 0.65, 1.0), Color(0.6, 0.2, 1.0), Color(0.4, 0.1, 0.75)]
+	for k in range(3):
+		var rad := 0.78 + 0.27 * k
+		r.add_child(_mi(_torus(rad, rad + 0.13 - 0.02 * k), _mat(cols[k], 0.2, 0.3, 1.4), Vector3.ZERO, Vector3(14.0 * k - 6.0, 0, 9.0 * k - 8.0)))
+	_glow(r, Color(0.65, 0.3, 1.0, 0.55), 3.0, Vector3(0, 0, -0.7))
+	r.rotation_degrees = Vector3(62, 0, 0)
 	return r
 
 
@@ -557,6 +543,36 @@ func _ic_sword() -> Node3D:
 	return r
 
 
+func _ic_axe() -> Node3D:
+	var r := Node3D.new()
+	r.add_child(_prop("items/axe_2handed.gltf", Vector3.ZERO, Vector3(0, 0, -35), 1.0))
+	return r
+
+
+func _ic_daggers() -> Node3D:
+	var r := Node3D.new()
+	r.add_child(_prop("weapons/dagger_A.gltf", Vector3(-0.15, 0, 0), Vector3(0, 0, 35), 1.0))
+	r.add_child(_prop("weapons/dagger_A.gltf", Vector3(0.15, 0, 0.1), Vector3(0, 0, -35), 1.0))
+	return r
+
+
+func _ic_staff() -> Node3D:
+	var r := Node3D.new()
+	r.add_child(_prop("items/staff.gltf", Vector3.ZERO, Vector3(0, 0, -38), 1.0))
+	return r
+
+
+func _ic_bow() -> Node3D:
+	var r := Node3D.new()
+	# el modelo del arco esta tumbado: se pone de frente y algo inclinado
+	var bow := _prop("items/bow_withString.gltf", Vector3.ZERO, Vector3(90, 0, 0), 1.0)
+	var tilt := Node3D.new()
+	tilt.rotation_degrees = Vector3(0, 0, -30)
+	tilt.add_child(bow)
+	r.add_child(tilt)
+	return r
+
+
 func _ic_hammer() -> Node3D:
 	var r := Node3D.new()
 	r.add_child(_prop("weapons/hammer_A.gltf", Vector3.ZERO, Vector3(0, 0, -35), 1.0))
@@ -636,7 +652,7 @@ func _ic_ring() -> Node3D:
 
 func _ic_hero(id: String) -> Node3D:
 	var h: Dictionary = Data.HEROES[id]
-	var c := Models.character({"model": h.model}, false)
+	var c := Models.character({"model": h.model, "hide": h.get("hide", [])}, false)
 	var r: Node3D = c.root
 	c.anim.autoplay = "Idle_A"
 	r.rotation_degrees = Vector3(0, 16, 0)
@@ -669,16 +685,16 @@ func _coin_face(pos: Vector3, rot: Vector3, scl: float) -> Node3D:
 	n.position = pos
 	n.rotation_degrees = rot
 	n.scale = Vector3.ONE * scl
-	var gold := _mat(Color(1.0, 0.8, 0.2), 0.9, 0.22, 0.2)
+	var gold := _mat(Color(1.0, 0.78, 0.16), 0.25, 0.3, 0.45)
 	n.add_child(_mi(_cyl(0.8, 0.8, 0.16, 36), gold))
-	n.add_child(_mi(_torus(0.62, 0.8), _mat(Color(1.0, 0.88, 0.4), 0.9, 0.2, 0.3), Vector3(0, 0.0, 0), Vector3(0, 0, 0), Vector3(1, 0.7, 1)))
-	n.add_child(_mi(_cyl(0.58, 0.58, 0.19, 36), _mat(Color(0.9, 0.62, 0.12), 0.9, 0.3)))
+	n.add_child(_mi(_torus(0.62, 0.8), _mat(Color(1.0, 0.86, 0.35), 0.25, 0.25, 0.6), Vector3(0, 0.0, 0), Vector3(0, 0, 0), Vector3(1, 0.7, 1)))
+	n.add_child(_mi(_cyl(0.58, 0.58, 0.19, 36), _mat(Color(0.95, 0.62, 0.08), 0.2, 0.35, 0.3)))
 	var star := PackedVector2Array()
 	for i in range(10):
 		var a := TAU * i / 10.0 - PI / 2.0
 		var rad := 0.4 if i % 2 == 0 else 0.17
 		star.append(Vector2(cos(a), sin(a)) * rad)
-	var st := _extrude(star, 0.07, _mat(Color(1.0, 0.92, 0.5), 0.8, 0.2, 0.6), 0.0)
+	var st := _extrude(star, 0.07, _mat(Color(1.0, 0.92, 0.5), 0.2, 0.25, 0.8), 0.0)
 	st.rotation_degrees = Vector3(90, 0, 0)
 	st.position = Vector3(0, 0.11, 0)
 	n.add_child(st)

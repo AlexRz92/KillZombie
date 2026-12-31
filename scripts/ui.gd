@@ -2,7 +2,7 @@ extends RefCounted
 ## Utilidades de interfaz: botones, paneles, barras y marcos con texturas tipo juego movil actual.
 
 const FONT_PATH := "res://assets/fonts/LilitaOne-Regular.ttf"
-const OUTLINE := Color("#28181f")
+const OUTLINE := Color("#14101f")
 const RARITY_COL := [Color("#b8c2cc"), Color("#4ab8ff"), Color("#c05aff"), Color("#ffb02a")]
 const RARITY_NAME := ["Común", "Raro", "Épico", "Legendario"]
 const BTN_COLORS := {
@@ -111,9 +111,9 @@ static func _btn_key(c: Variant) -> String:
 
 
 static func _btn_sb(key: String, pressed: bool) -> StyleBoxTexture:
-	var s := sbt("ui_btn_%s%s" % [key, "_p" if pressed else ""], 44, 40, 44, 48, 14)
-	s.content_margin_top = 14 if pressed else 8
-	s.content_margin_bottom = 12 if pressed else 18
+	var s := sbt("ui_btn_%s%s" % [key, "_p" if pressed else ""], 24, 24, 24, 28, 12)
+	s.content_margin_top = 11 if pressed else 8
+	s.content_margin_bottom = 9 if pressed else 12
 	return s
 
 
@@ -129,7 +129,7 @@ static func button(text: String, color: Variant = "orange", size := 28, min_size
 		b.add_theme_color_override(st, Color.WHITE)
 	b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.55))
 	b.add_theme_color_override("font_outline_color", OUTLINE)
-	b.add_theme_constant_override("outline_size", 7)
+	b.add_theme_constant_override("outline_size", 5)
 	b.add_theme_constant_override("icon_max_width", 30)
 	b.add_theme_constant_override("h_separation", 8)
 	b.add_theme_stylebox_override("normal", _btn_sb(key, false))
@@ -150,6 +150,28 @@ static func tap_area() -> Button:
 	for st in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	return b
+
+
+## Margen superior que ocupa la camara o el notch del telefono, en unidades del juego.
+static func safe_top(n: Node) -> float:
+	var win := DisplayServer.window_get_size()
+	if win.y <= 0 or not OS.has_feature("mobile"):
+		return 0.0
+	var safe := DisplayServer.get_display_safe_area()
+	return maxf(0.0, safe.position.y) * n.get_viewport().get_visible_rect().size.y / win.y
+
+
+## Listas con desplazamiento en pantalla tactil: el dedo puede arrastrar tambien sobre los botones
+## y un toque con un poco de temblor sigue contando como toque.
+static func touch_scroll(sc: ScrollContainer) -> void:
+	sc.scroll_deadzone = 18
+	var stack: Array = [sc]
+	while stack.size() > 0:
+		var n: Node = stack.pop_back()
+		if n is BaseButton or n is PanelContainer:
+			(n as Control).mouse_filter = Control.MOUSE_FILTER_PASS
+		for ch in n.get_children():
+			stack.append(ch)
 
 
 static func icon(name: String, size := 48) -> TextureRect:
@@ -256,6 +278,37 @@ static func pips(n: int, total: int, color: Color, size := 12) -> HBoxContainer:
 	return h
 
 
+## Estrellas de fusion (dibujadas, no dependen del tipo de letra).
+static func star_row(n: int, total: int, size := 14.0) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(total * size * 1.05, size)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func():
+		for i in range(total):
+			for pass_i in range(2):
+				var p := PackedVector2Array()
+				var rad := size * (0.56 if pass_i == 0 else 0.42)
+				for k in range(10):
+					var a := TAU * k / 10.0 - PI / 2.0
+					p.append(Vector2((i + 0.5) * size * 1.05, size * 0.52) + Vector2(cos(a), sin(a)) * rad * (1.0 if k % 2 == 0 else 0.5))
+				c.draw_colored_polygon(p, OUTLINE if pass_i == 0 else (Color("#fff27a") if i < n else Color("#4a4470"))))
+	return c
+
+
+## Punto verde con flecha: hay repetidas suficientes para fusionar.
+static func fuse_dot(size := 24.0) -> Control:
+	var c := Control.new()
+	c.size = Vector2(size, size)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func():
+		var m := Vector2(size, size) / 2.0
+		c.draw_circle(m, size * 0.5, OUTLINE)
+		c.draw_circle(m, size * 0.41, Color("#3fcf5e"))
+		var s := size * 0.24
+		c.draw_colored_polygon(PackedVector2Array([m + Vector2(0, -s), m + Vector2(s, s * 0.15), m + Vector2(s * 0.4, s * 0.15), m + Vector2(s * 0.4, s), m + Vector2(-s * 0.4, s), m + Vector2(-s * 0.4, s * 0.15), m + Vector2(-s, s * 0.15)]), Color.WHITE))
+	return c
+
+
 # ------------------------------------------------------------------ OBJETOS
 static func shine(root: Control, tex_name: String, strength := 0.45, speed := 0.45) -> void:
 	if _shine == null:
@@ -276,6 +329,14 @@ static func shine(root: Control, tex_name: String, strength := 0.45, speed := 0.
 	root.add_child(tr)
 
 
+## Icono de una pieza: la ropa se dibuja como la lleva la clase actual y con el aspecto de su rareza.
+static func item_icon(item: Dictionary) -> String:
+	var def: Dictionary = load("res://scripts/data.gd").ITEMS[item.type]
+	if def.slot in ["casco", "armadura", "guantes", "botas"]:
+		return "gear/%s_%s_%d" % [Save.hero, def.slot, clampi(int(item.r), 0, 3)]
+	return def.icon
+
+
 ## Casilla con marco segun rareza. item = {type, r, lvl} o null (vacia).
 static func item_slot(item: Variant, size := 84.0, show_level := true, selected := false, empty_icon := "") -> Control:
 	var Data = load("res://scripts/data.gd")
@@ -291,9 +352,11 @@ static func item_slot(item: Variant, size := 84.0, show_level := true, selected 
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(bg)
 	if item != null:
-		var ic := icon(Data.ITEMS[item.type].icon, int(size))
+		var ic := icon(item_icon(item), int(size))
+		# sin minimo: si no, el icono no se encoge y sale corrido del marco
+		ic.custom_minimum_size = Vector2.ZERO
 		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
-		var pad := size * 0.1
+		var pad := size * (0.12 if Data.ITEMS[item.type].slot in ["casco", "armadura", "guantes", "botas"] else 0.1)
 		ic.offset_left = pad
 		ic.offset_right = -pad
 		ic.offset_top = pad * 0.7
@@ -311,10 +374,16 @@ static func item_slot(item: Variant, size := 84.0, show_level := true, selected 
 			var pp := pips(tier, 4, Color("#ffd84a"), int(size * 0.11))
 			pp.position = Vector2(size * 0.12, size * 0.1)
 			root.add_child(pp)
+		var st: int = Data.stars(item)
+		if st > 0:
+			var sr := star_row(st, st, size * 0.17)
+			sr.position = Vector2(size * 0.5 - st * size * 0.17 * 0.525, size * (0.6 if show_level else 0.76))
+			root.add_child(sr)
 		if item.r >= 2:
 			shine(root, frame, 0.5 if item.r == 3 else 0.38, 0.4)
 	elif empty_icon != "":
 		var ic2 := icon(empty_icon, int(size))
+		ic2.custom_minimum_size = Vector2.ZERO
 		ic2.set_anchors_preset(Control.PRESET_FULL_RECT)
 		ic2.offset_left = size * 0.18
 		ic2.offset_right = -size * 0.18

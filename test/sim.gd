@@ -17,15 +17,18 @@ func _ready() -> void:
 	var h := OS.get_environment("SIM_HERO")
 	if h != "" and Data.HEROES.has(h):
 		Save.hero = h
-		if not Save.heroes.has(h):
-			Save.heroes.append(h)
+		if h != "novato":
+			Save.ranks = {h: maxi(1, int(OS.get_environment("SIM_RANK")))}
 	if OS.get_environment("SIM_DIFF") != "":
 		Save.difficulty = int(OS.get_environment("SIM_DIFF"))
 	var g := int(OS.get_environment("SIM_GEAR"))
 	if g > 0:
 		var cfg: Dictionary = [{}, {"r": 1, "lvl": 8}, {"r": 2, "lvl": 18}, {"r": 3, "lvl": 32}, {"r": 0, "lvl": 10}][g]
 		Save.items = []
-		for t in ["espada", "casco", "armadura", "guantes", "botas", "anillo"]:
+		# SIM_R y SIM_IL: rareza y nivel de las piezas a medida
+		if OS.get_environment("SIM_R") != "":
+			cfg = {"r": int(OS.get_environment("SIM_R")), "lvl": int(OS.get_environment("SIM_IL"))}
+		for t in [Data.weapons_for(Save.hero)[0], "casco", "armadura", "guantes", "botas", "anillo"]:
 			Save.items.append({"type": t, "r": cfg.r, "lvl": cfg.lvl})
 		Save.equipped = {"arma": 0, "casco": 1, "armadura": 2, "guantes": 3, "botas": 4, "anillo": 5}
 	var lv := int(OS.get_environment("SIM_LVL"))
@@ -45,6 +48,22 @@ func _ready() -> void:
 			i += 1
 			if i > 500:
 				break
+	var tc := OS.get_environment("SIM_TRIAL")
+	if tc != "":
+		# jugador que apenas cumple los requisitos de la prueba
+		Save.hero = "novato"
+		Save.ranks = {}
+		Save.trial = tc
+		var pe := Save.hdata()
+		var target := maxi(1, int(OS.get_environment("SIM_RANK")))
+		if target > 1:
+			Save.hero = tc
+			Save.ranks = {tc: target - 1}
+		var info := Data.trial_info(tc, target)
+		pe.lvl = info.level
+		for k in Data.POINT_ORDER:
+			pe.pts[k] = info.req.get(k, 0)
+	Save.ensure_weapon()
 	super._ready()
 
 
@@ -60,7 +79,7 @@ func _bot_move() -> void:
 		if d < 4.0 + float(z.r):
 			near_cnt += 1
 			centroid += z.pos
-		if z.boss and d < 9.0:
+		if z.boss and d < 9.0 and trial == "":
 			near_cnt += 3
 			centroid += z.pos * 3.0
 		if d < nd:
@@ -112,6 +131,14 @@ func _process(_d: float) -> void:
 		_finish()
 
 
+## SIM_DODGE=0.6 imita a un jugador que esquiva el 60 % de los golpes (el bot no ve los avisos).
+func _hurt(dmg: float) -> void:
+	if hurt_cd <= 0.0 and state == "play" and randf() < float(OS.get_environment("SIM_DODGE")):
+		hurt_cd = 0.55
+		return
+	super._hurt(dmg)
+
+
 func _skills_str() -> String:
 	var out := ""
 	for id in skills.keys():
@@ -119,9 +146,9 @@ func _skills_str() -> String:
 	return out
 
 
-func _spawn_boss(bi: int) -> void:
+func _spawn_boss(bi: int, forced := -1) -> void:
 	boss_t0 = time
-	super._spawn_boss(bi)
+	super._spawn_boss(bi, forced)
 
 
 func _boss_dead(z: Dictionary) -> void:
@@ -131,6 +158,11 @@ func _boss_dead(z: Dictionary) -> void:
 
 
 func _finish() -> void:
+	if trial != "":
+		print("TRIAL %s win=%s time=%.0f hp=%d%% boss=%d%%" % [trial, str(Save.last_run.get("win", false)), time, int(hp / max_hp * 100.0),
+			int(boss.hp / boss.maxhp * 100.0) if boss != null else 0])
+		get_tree().quit()
+		return
 	print("RESULT hero=%s gear=%s lvl=%s win=%s wave=%d time=%.0f kills=%d level=%d gold=%d runxp=%d skills=%s" % [
 		hero_id, OS.get_environment("SIM_GEAR"), OS.get_environment("SIM_LVL"), str(Save.last_run.get("win", false)), Save.last_run.get("wave", wave),
 		time, kills, level, Save.last_run.get("gold", 0), Save.last_run.get("xp", 0), _skills_str()])

@@ -1,0 +1,100 @@
+extends Node
+## Espacios de personaje: migracion de la partida anterior, separacion de datos y rama definitiva.
+const Data = preload("res://scripts/data.gd")
+var bad := 0
+
+func ok(c: bool, what: String) -> void:
+	if not c:
+		bad += 1
+		print("FALLO: ", what)
+
+
+func _write(d: Dictionary) -> void:
+	var f := FileAccess.open(Save.PATH, FileAccess.WRITE)
+	f.store_string(JSON.stringify(d))
+	f.close()
+
+
+func _ready() -> void:
+	# partida de la version anterior con tres ramas ganadas
+	var items := [{"type": "arco", "r": 2, "lvl": 15}, {"type": "casco", "r": 3, "lvl": 4}, {"type": "botas", "r": 0, "lvl": 1}]
+	_write({"gold": 7777, "items": items, "equipped": {"arma": 0, "casco": 1, "botas": 2}, "hero": "ranger", "best_wave": 20,
+		"ranks": {"ranger": 4, "mage": 2, "knight": 1}, "progress": {"lvl": 31, "xp": 5, "free": 2, "pts": {"hp": 3, "atk": 7}},
+		"pity": {"gold": 3}, "difficulty": 2, "diff_unlocked": 2, "music_on": false, "sfx_on": true})
+	Save.load_game()
+	ok(Save.slot == 0 and Save.hero == "ranger" and Save.rank_of("ranger") == 4, "rama activa en el espacio 1")
+	ok(Save.gold == 7777 and Save.items.size() == 3 and Save.items[1].r == 3 and Save.hdata().lvl == 31, "oro, equipo y nivel intactos")
+	ok(Save.ranks.size() == 1 and Save.difficulty == 2 and not Save.music_on, "una sola rama, dificultad y ajustes")
+	ok(Save.slots_used() == 3, "las otras dos ramas tienen su espacio")
+	var got := {}
+	for i in [1, 2]:
+		var inf := Save.slot_info(i)
+		got[inf.hero] = inf.rank
+		ok(inf.lvl == 31, "mismo nivel en la rama extra")
+	ok(got == {"knight": 1, "mage": 2}, "rangos de las ramas extra: %s" % str(got))
+	# releer del disco
+	Save.load_game()
+	ok(Save.gold == 7777 and Save.slots_used() == 3 and Save.hdata().pts.atk == 7, "se relee igual")
+	# personaje nuevo desde cero
+	Save.use_slot(4)
+	ok(Save.hero == Data.NOVICE and Save.gold == 250 and Save.hdata().lvl == 1 and Save.diff_unlocked == 0, "personaje nuevo desde 0")
+	ok(Save.trial_rank("mage") == 1 and Save.trial_rank("rogue") == 1, "novato puede elegir cualquiera")
+	Save.gold = 5000
+	Save.complete_trial("rogue")
+	ok(Save.hero == "rogue" and Save.trial_rank("mage") == 0 and Save.trial_rank("rogue") == 2, "la rama es definitiva")
+	Save.complete_trial("mage")
+	ok(Save.hero == "rogue", "no se puede cambiar de rama")
+	ok(Save.gold == 5000 - Data.ASCEND_COST, "cobra el ascenso una vez")
+	Save.use_slot(0)
+	ok(Save.gold == 7777 and Save.hero == "ranger" and Save.items.size() == 3, "el espacio 1 no se mezcla")
+	Save.delete_slot(4)
+	Save.delete_slot(0)
+	ok(Save.slot_info(4).is_empty() and not Save.slot_info(0).is_empty(), "borrar solo afecta a otros espacios")
+	Save.load_game()
+	ok(Save.slots_used() == 3 and Save.hero == "ranger", "todo guardado en disco")
+	# fusion
+	Save.gold = 10000
+	Save.items = []
+	for l in [1, 1, 1, 7, 1, 1]:
+		Save.items.append({"type": "casco", "r": 0, "lvl": l})
+	Save.items.append({"type": "arco", "r": 0, "lvl": 1})
+	Save.equipped = {"arma": 6, "casco": 0, "armadura": -1, "guantes": -1, "botas": -1, "anillo": -1}
+	ok(Save.twins(1).size() == 4 and Save.can_fuse(1), "cuenta repetidas sin las puestas")
+	var plan := Save.fuse_all_plan()
+	ok(plan.made.size() == 1 and plan.items[0].lvl == 7 and plan.leveled == 1 and Save.items.size() == 7 and Save.items[3].r == 0, "el plan no cambia nada")
+	var made := Save.fuse_all()
+	ok(made.size() == 1 and made[0].r == 1 and made[0].lvl == 7 and Save.gold == 9800, "fusiona 5 y conserva el nivel")
+	ok(Save.items.size() == 3 and Save.equipped_item("casco").r == 0 and Save.equipped_item("arma").type == "arco", "lo puesto no se toca")
+	for i in range(4):
+		Save.items.append({"type": "casco", "r": 0, "lvl": 1})
+	var up := Save.fuse(Save.equipped.casco)
+	ok(up.r == 1 and is_same(Save.equipped_item("casco"), up) and Save.items.size() == 3, "la puesta sube y sigue puesta")
+	ok(Save.fuse(Save.equipped.casco).is_empty(), "sin repetidas no fusiona")
+	# en cadena: 25 comunes = 1 epica, si alcanza el oro
+	Save.items = [{"type": "arco", "r": 0, "lvl": 1}]
+	Save.equipped = {"arma": 0, "casco": -1, "armadura": -1, "guantes": -1, "botas": -1, "anillo": -1}
+	for i in range(27):
+		Save.items.append({"type": "botas", "r": 0, "lvl": 1})
+	Save.gold = 1800
+	plan = Save.fuse_all_plan()
+	ok(plan.cost == 1800 and plan.used == 25 and plan.items.size() == 1 and plan.items[0].r == 2, "cadena")
+	Save.fuse_all()
+	ok(Save.gold == 0 and Save.items.size() == 4, "cadena aplicada")
+	Save.items = [{"type": "arco", "r": 3, "lvl": 5}, {"type": "arco", "r": 3, "lvl": 9}, {"type": "arco", "r": 3, "lvl": 1, "s": 5}]
+	Save.gold = 9000
+	var base: float = Data.item_stats({"type": "arco", "r": 3, "lvl": 9}).atk
+	Save.fuse(0)
+	ok(Data.stars(Save.items[0]) == 1 and Save.items[0].lvl == 9 and Save.items.size() == 2, "estrella y nivel mas alto")
+	ok(is_equal_approx(Data.item_stats(Save.items[0]).atk, base * 1.06), "la estrella suma 6 %")
+	Save.fuse(0)
+	ok(Data.stars(Save.items[0]) == 5 and not Save.can_fuse(0), "tope de estrellas")
+	Save.save_game()
+	Save.load_game()
+	ok(Data.stars(Save.items[0]) == 5, "las estrellas se guardan")
+	# archivo corrupto
+	_write({"v": 2, "slot": 9, "slots": [null, 5, {"hero": "nadie", "items": "x"}]})
+	Save.load_game()
+	Save.save_game()
+	ok(Save.hero == Data.NOVICE and Save.weapon_item() != null, "archivo raro no rompe el juego")
+	print("SAVE bad=", bad)
+	get_tree().quit()

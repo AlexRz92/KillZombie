@@ -23,7 +23,7 @@ void fragment() {
 	float trail = step(0.0, behind) * (1.0 - smoothstep(0.0, trail_len, behind));
 	float lead = smoothstep(-0.01, 0.03, behind);
 	float n = texture(noise, vec2(t * 2.5 - TIME * 2.0, r * 0.5 + t)).r;
-	float band = smoothstep(0.0, 0.5, r) * (1.0 - smoothstep(0.94, 1.0, r));
+	float band = smoothstep(0.45, 0.85, r) * (1.0 - smoothstep(0.94, 1.0, r));
 	float edge = pow(smoothstep(0.5, 0.97, r), 3.0);
 	float streak = smoothstep(0.3, 0.8, n + r * 0.45);
 	float a = trail * lead * band * (0.35 + 0.65 * streak) * fade;
@@ -106,7 +106,7 @@ void fragment() {
 	float n2 = texture(noise, UV * vec2(5.0, 2.5) - vec2(TIME * 0.6, TIME * 0.9)).r;
 	vec3 c = mix(hot.rgb, mid.rgb, clamp(fres * 1.4 + (n - 0.5) * 0.9, 0.0, 1.0));
 	ALBEDO = c * energy * (0.8 + 0.4 * n2);
-	ALPHA = clamp((1.0 - fres * 0.75) + (n - 0.5) * 0.4, 0.0, 1.0) * fade;
+	ALPHA = clamp((1.0 - fres * 0.75) + (n - 0.5) * 0.8, 0.0, 1.0) * fade * 0.6;
 }
 """
 
@@ -132,6 +132,25 @@ void fragment() {
 	float fl = mix(1.0, 0.55 + 0.45 * sin(TIME * 70.0 + t * 20.0), flicker);
 	ALBEDO = c * energy;
 	ALPHA = clamp((a + core * 0.5) * fade * fl, 0.0, 1.0);
+}
+"""
+
+# columnas, haces y medias lunas: mezcla normal para que el color no se queme sobre el pasto claro
+const SH_COLUMN := """
+shader_type spatial;
+render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec4 color : source_color = vec4(1.0);
+uniform float fade = 1.0;
+uniform float alpha = 0.8;
+uniform float flow = 3.0;
+uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
+void fragment() {
+	float facing = abs(dot(NORMAL, VIEW));
+	float n = texture(noise, vec2(UV.x * 4.0, UV.y * 1.3 - TIME * flow)).r;
+	float streak = smoothstep(0.35, 0.75, n);
+	float core = smoothstep(0.7, 1.0, facing);
+	ALBEDO = mix(color.rgb, vec3(1.0), core * 0.55 + streak * 0.2) * 1.15;
+	ALPHA = clamp((0.15 + 0.55 * streak + 0.4 * core) * alpha * fade, 0.0, 1.0);
 }
 """
 
@@ -172,25 +191,6 @@ void fragment() {
 	ROUGHNESS = 0.15;
 	SPECULAR = 0.9;
 	ALPHA = fade * (0.75 + fres * 0.25);
-}
-"""
-
-const SH_TORNADO := """
-shader_type spatial;
-render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
-uniform vec4 color : source_color = vec4(0.8, 0.95, 1.0, 1.0);
-uniform float spin = 3.0;
-uniform float alpha = 1.0;
-uniform float fade = 1.0;
-uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
-void fragment() {
-	float h = 1.0 - UV.y;
-	float x = UV.x + TIME * spin * 0.12 + h * 0.6;
-	float n = texture(noise, vec2(x * 3.0, UV.y * 1.6 - TIME * 0.5)).r;
-	float stripes = smoothstep(0.38, 0.78, n);
-	float body = smoothstep(0.0, 0.18, h) * (1.0 - smoothstep(0.82, 1.0, h));
-	ALBEDO = mix(color.rgb * 0.75, vec3(1.0), stripes * 0.8);
-	ALPHA = clamp((0.12 + stripes * 0.7) * body * alpha * fade, 0.0, 1.0);
 }
 """
 
@@ -272,14 +272,16 @@ func _ready() -> void:
 	fn.fractal_type = FastNoiseLite.FRACTAL_FBM
 	fn.fractal_octaves = 3
 	noise_tex.noise = fn
-	_shaders["slash"] = _mk(SH_SLASH)
-	_shaders["ground_add"] = _mk(SH_GROUND % "blend_add")
+	_shaders["slash"] = _mk(SH_SLASH.replace("blend_add", "blend_mix"))
+	_shaders["ground_add"] = _mk(SH_GROUND % "blend_mix")
 	_shaders["ground_mix"] = _mk(SH_GROUND % "blend_mix")
-	_shaders["fire"] = _mk(SH_FIRE)
-	_shaders["ribbon"] = _mk(SH_RIBBON)
-	_shaders["spark"] = _mk(SH_SPARK)
+	_shaders["fire"] = _mk(SH_FIRE.replace("blend_add", "blend_mix").replace("c * energy * (0.8 + 0.4 * n2)", "c * min(energy, 1.3) * (0.8 + 0.4 * n2)").replace("fade * 0.6", "fade * 0.9"))
+	# mezcla normal: en aditivo las llamas se lavan a blanco sobre el pasto claro
+	_shaders["flame"] = _mk(SH_FIRE.replace("blend_add", "blend_mix"))
+	_shaders["ribbon"] = _mk(SH_RIBBON.replace("blend_add", "blend_mix").replace("c * energy", "c * min(energy, 1.35)"))
+	_shaders["spark"] = _mk(SH_SPARK.replace("blend_add", "blend_mix").replace("color.rgb, vec3(1.0), core) * energy", "color.rgb, vec3(1.0), core * 0.8) * min(energy, 1.25)").replace("* 0.35;", "* 0.15;"))
+	_shaders["column"] = _mk(SH_COLUMN)
 	_shaders["ice"] = _mk(SH_ICE.replace("cull_back,", "cull_back, blend_mix,"))
-	_shaders["tornado"] = _mk(SH_TORNADO)
 	_shaders["pool"] = _mk(SH_POOL)
 	_shaders["crack"] = _mk(SH_CRACK)
 
@@ -316,8 +318,7 @@ func mat(t: String, color: Color, additive := true, billboard_on := false) -> St
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	if additive:
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	# (additive se ignora a proposito: ver nota en _ready)
 	m.albedo_texture = tex(t)
 	m.albedo_color = color
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -416,21 +417,11 @@ func slash(center: Vector3, ang: float, rng: float, half: float, color: Color, d
 	main.position.y = 0.95
 	root.add_child(main)
 	layers.append(main)
-	# capa 2: eco mas ancho y tenue (da volumen)
-	var echo := MeshInstance3D.new()
-	echo.mesh = main.mesh
-	echo.material_override = smat("slash", {"color": color.darkened(0.1), "core": color, "energy": 0.6,
-		"reverse": 1.0 if reverse else 0.0, "trail_len": 0.9})
-	echo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	echo.scale = Vector3(rng * 1.0, 1, rng * 1.0)
-	echo.position.y = 0.55
-	root.add_child(echo)
-	layers.append(echo)
 	# capa 3: marca en el suelo que enseña el alcance real
 	var mark := MeshInstance3D.new()
 	mark.mesh = main.mesh
-	mark.material_override = smat("slash", {"color": color, "core": color, "energy": 0.55,
-		"reverse": 1.0 if reverse else 0.0, "trail_len": 1.2})
+	mark.material_override = smat("slash", {"color": color, "core": color, "energy": 0.9,
+		"reverse": 1.0 if reverse else 0.0, "trail_len": 0.35})
 	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mark.scale = Vector3(rng, 1, rng)
 	mark.position.y = 0.05
@@ -476,8 +467,15 @@ func runes(color: Color) -> MeshInstance3D:
 
 
 func scorch(pos: Vector2, r: float) -> void:
-	var mi := flat("fx_shadow", Vector3(pos.x, 0.03, pos.y), r * 2.3, Color(0.08, 0.04, 0.02, 0.6), false, randf() * TAU)
-	add(mi, 3.0, "fade_late")
+	var mi := flat("fx_shadow", Vector3(pos.x, 0.03, pos.y), r * 2.3, Color(0.08, 0.04, 0.02, 0.32), false, randf() * TAU)
+	add(mi, 2.0, "fade_late")
+
+
+## Circulo de runas que aparece y se apaga (invocaciones y conjuros).
+func runes_burst(pos: Vector2, r: float, color: Color) -> void:
+	ring(pos, r, color, 0.7, 0.08, 0.35)
+	pillar(pos, r * 0.25, color, 6.0, 0.6)
+	burst(Vector3(pos.x, 0.3, pos.y), color, 18, r * 1.6, 0.55, 0.8, 2.5, "fx_glow", true)
 
 
 # ------------------------------------------------------------------ LUZ, BRILLO, CHISPA
@@ -514,7 +512,7 @@ func flash_light(pos: Vector3, color: Color, energy := 4.0, rng := 6.0, dur := 0
 
 ## Impacto de golpe: estrella de luz + chispas.
 func impact(pos: Vector3, color: Color, big := false) -> void:
-	spark(pos, 2.6 if big else 1.6, color, 0.16 if not big else 0.22)
+	spark(pos, 3.3 if big else 2.2, color, 0.18 if not big else 0.26)
 	burst(pos, color.lightened(0.3), 6 if not big else 12, 7.0, 0.22, 0.25, -6.0, "fx_spark", true)
 
 
@@ -532,8 +530,99 @@ func fireball(radius: float, hot := Color(1.0, 0.95, 0.65), mid := Color(1.0, 0.
 	return mi
 
 
+## Proyectil enemigo: nucleo solido con borde oscuro. No usa brillo aditivo porque
+## sobre el pasto claro varios juntos se veian como bolas blancas.
+var _flat_cache := {}
+
+
+func _flat_mat(color: Color) -> StandardMaterial3D:
+	var key := color.to_html()
+	if not _flat_cache.has(key):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = color
+		_flat_cache[key] = m
+	return _flat_cache[key]
+
+
+## Roca de meteorito: piedra irregular oscura con grietas al rojo vivo.
+func meteor_rock(radius: float) -> Node3D:
+	var root := Node3D.new()
+	var parts := [[Vector3.ZERO, 1.0, Color(0.24, 0.14, 0.1), 0.0], [Vector3(0.5, 0.25, 0.1), 0.55, Color(0.3, 0.18, 0.12), 0.0],
+		[Vector3(-0.4, -0.2, 0.35), 0.6, Color(0.18, 0.11, 0.09), 0.0], [Vector3(0.1, -0.45, -0.3), 0.5, Color(1.0, 0.35, 0.03), 1.6],
+		[Vector3(-0.3, 0.45, -0.25), 0.38, Color(1.0, 0.55, 0.08), 1.8]]
+	for k in parts:
+		var sm := SphereMesh.new()
+		sm.radius = radius * float(k[1])
+		sm.height = sm.radius * 1.8
+		sm.radial_segments = 7
+		sm.rings = 4
+		var m := StandardMaterial3D.new()
+		m.albedo_color = k[2]
+		m.roughness = 0.9
+		if float(k[3]) > 0.0:
+			m.emission_enabled = true
+			m.emission = k[2]
+			m.emission_energy_multiplier = k[3]
+		var mi := MeshInstance3D.new()
+		mi.mesh = sm
+		mi.material_override = m
+		mi.position = k[0] * radius
+		root.add_child(mi)
+	return root
+
+
+## Espada de verdad: hoja con punta, guarda, empuñadura y pomo. La punta mira a +Y.
+func sword(blade: Color, glow := 0.0, trim := Color(0.95, 0.72, 0.22)) -> Node3D:
+	var root := Node3D.new()
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = blade
+	steel.metallic = 0.55
+	steel.roughness = 0.25
+	steel.emission_enabled = true
+	steel.emission = blade
+	steel.emission_energy_multiplier = 0.25 + glow
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = trim
+	gold.metallic = 0.7
+	gold.roughness = 0.3
+	var leather := StandardMaterial3D.new()
+	leather.albedo_color = Color(0.28, 0.14, 0.08)
+	var parts: Array = []
+	var b := BoxMesh.new()
+	b.size = Vector3(0.2, 0.95, 0.055)
+	parts.append([b, steel, Vector3(0, 0.62, 0)])
+	var tip := PrismMesh.new()
+	tip.size = Vector3(0.2, 0.3, 0.055)
+	parts.append([tip, steel, Vector3(0, 1.245, 0)])
+	var ridge := BoxMesh.new()
+	ridge.size = Vector3(0.045, 0.9, 0.075)
+	parts.append([ridge, gold, Vector3(0, 0.6, 0)])
+	var guard := BoxMesh.new()
+	guard.size = Vector3(0.56, 0.11, 0.14)
+	parts.append([guard, gold, Vector3(0, 0.1, 0)])
+	var grip := CylinderMesh.new()
+	grip.top_radius = 0.055
+	grip.bottom_radius = 0.055
+	grip.height = 0.34
+	parts.append([grip, leather, Vector3(0, -0.12, 0)])
+	var pommel := SphereMesh.new()
+	pommel.radius = 0.09
+	pommel.height = 0.18
+	parts.append([pommel, gold, Vector3(0, -0.33, 0)])
+	for k in parts:
+		var mi := MeshInstance3D.new()
+		mi.mesh = k[0]
+		mi.material_override = k[1]
+		mi.position = k[2]
+		root.add_child(mi)
+	return root
+
+
 ## Emisor continuo de llamas/brillos que deja rastro en el mundo.
 func emitter(color: Color, amount := 14, life := 0.4, size := 0.35, up := 2.5) -> CPUParticles3D:
+	size = size * 1.25 + 0.15
+	amount = int(ceil(amount * 1.3))
 	var p := CPUParticles3D.new()
 	p.amount = amount
 	p.lifetime = life
@@ -557,6 +646,8 @@ func emitter(color: Color, amount := 14, life := 0.4, size := 0.35, up := 2.5) -
 	var qm := QuadMesh.new()
 	var m := mat("fx_glow", Color.WHITE, true, true)
 	m.vertex_color_use_as_albedo = true
+	# sin esto las particulas ignoran su tamano y se dibujan todas de 1 unidad (manchas blancas)
+	m.billboard_keep_scale = true
 	qm.material = m
 	p.mesh = qm
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -608,7 +699,7 @@ func bolt(a: Vector3, b: Vector3) -> void:
 		mi.mesh = im
 		var main := k == 0
 		mi.material_override = smat("ribbon", {"head": Color(0.85, 0.95, 1.0), "tail": Color(0.35, 0.65, 1.0),
-			"energy": 3.2 if main else 2.0, "flicker": 1.0, "noisy": 0.0})
+			"energy": 1.35 if main else 1.1, "flicker": 1.0, "noisy": 0.0})
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 		var p: Array = pts
@@ -617,9 +708,21 @@ func bolt(a: Vector3, b: Vector3) -> void:
 			var s: Vector3 = pts[i0]
 			var e: Vector3 = s + Vector3(randf_range(-2, 2), randf_range(-1.0, 0.2), randf_range(-2, 2))
 			p = _jagged(s, e, 5, 0.35)
-		_build_ribbon_even(im, p, 0.32 if main else 0.16, _cam_pos())
-		add(mi, 0.28 if main else 0.18, "fade_shader")
-	spark(b, 3.0, Color(0.6, 0.85, 1.0), 0.22, 3.0)
+		_build_ribbon_even(im, p, 0.17 if main else 0.08, _cam_pos())
+		add(mi, 0.32 if main else 0.2, "fade_shader")
+		if main:
+			# halo azul de mezcla normal: hace que el rayo se lea sobre el suelo claro
+			var halo := MeshInstance3D.new()
+			var him := ImmediateMesh.new()
+			halo.mesh = him
+			var hm := smat("column", {"color": Color(0.12, 0.3, 1.0), "alpha": 0.85, "flow": 6.0})
+			hm.render_priority = -1
+			halo.material_override = hm
+			halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(halo)
+			_build_ribbon_even(him, pts, 0.34, _cam_pos())
+			add(halo, 0.32, "fade_shader")
+	spark(b, 1.7, Color(0.45, 0.75, 1.0), 0.18, 3.0)
 	burst(b, Color(0.7, 0.9, 1.0), 8, 6.0, 0.2, 0.3, -4.0, "fx_spark", true)
 	var sc := flat("fx_shadow", Vector3(b.x, 0.03, b.z), 1.6, Color(0.05, 0.05, 0.12, 0.5), false)
 	add(sc, 1.2, "fade_late")
@@ -646,6 +749,7 @@ func _build_ribbon_even(mesh: ImmediateMesh, pts: Array, width: float, cam: Vect
 		var q: Vector3 = pts[mini(i + 1, n - 1)]
 		var dir: Vector3 = (q - p) if i < n - 1 else (p - pts[i - 1])
 		var side := dir.cross(cam - p).normalized()
+		mesh.surface_set_normal(Vector3.UP)
 		mesh.surface_set_uv(Vector2(0.15, 0))
 		mesh.surface_add_vertex(p - side * width)
 		mesh.surface_set_uv(Vector2(0.15, 1))
@@ -653,9 +757,103 @@ func _build_ribbon_even(mesh: ImmediateMesh, pts: Array, width: float, cam: Vect
 	mesh.surface_end()
 
 
+# ------------------------------------------------------------------ COLUMNAS, HACES Y MEDIAS LUNAS
+
+## Columna de luz o fuego que cae sobre un punto.
+func pillar(pos: Vector2, r: float, color: Color, height := 10.0, dur := 0.5) -> void:
+	for k in range(2):
+		var cm := CylinderMesh.new()
+		cm.top_radius = r * (0.55 if k == 0 else 0.18)
+		cm.bottom_radius = r * (0.85 if k == 0 else 0.3)
+		cm.height = height
+		cm.radial_segments = 20
+		cm.rings = 2
+		cm.cap_top = false
+		cm.cap_bottom = false
+		var mi := MeshInstance3D.new()
+		mi.mesh = cm
+		mi.material_override = smat("column", {"color": color.lightened(0.45 * k), "alpha": 0.55 + 0.3 * k, "flow": 3.0 + 2.0 * k})
+		mi.position = Vector3(pos.x, height / 2.0, pos.y)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		add(mi, dur, "fade_shader")
+
+
+## Haz horizontal entre dos puntos (nucleo claro y halo de color).
+func beam(a: Vector3, b: Vector3, r: float, color: Color, dur := 0.5) -> void:
+	var dir := b - a
+	for k in range(2):
+		var cm := CylinderMesh.new()
+		cm.top_radius = r * [0.75, 0.3][k]
+		cm.bottom_radius = cm.top_radius * 0.5
+		cm.height = dir.length()
+		cm.radial_segments = 16
+		cm.rings = 2
+		cm.cap_top = false
+		cm.cap_bottom = false
+		var mi := MeshInstance3D.new()
+		mi.mesh = cm
+		mi.material_override = smat("column", {"color": color.lightened(0.5 * k), "alpha": 0.6 + 0.35 * k, "flow": 5.0})
+		mi.position = (a + b) / 2.0
+		mi.quaternion = Quaternion(Vector3.UP, dir.normalized())
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		add(mi, dur, "fade_shader")
+
+
+## Explosion compacta: bola pequena, humo de color (sin sumar luz), chispas y marca en el suelo.
+## Permite lanzar muchas a la vez sin tapar la pantalla.
+func blast(pos: Vector2, r: float, hot: Color, mid: Color) -> void:
+	var p3 := Vector3(pos.x, 0.5, pos.y)
+	var ball := MeshInstance3D.new()
+	ball.mesh = _sphere
+	ball.material_override = smat("column", {"color": mid, "alpha": 0.95, "flow": 4.0})
+	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ball.position = p3
+	add_child(ball)
+	add(ball, 0.3, "fireball_grow", {"r": r * 0.3})
+	ring(pos, r, mid, 0.35, 0.07, 0.12)
+	burst(p3, Color(mid, 0.9), 9, r * 1.8, r * 0.6, 0.45, 2.0)
+	burst(p3 + Vector3(0, 0.5, 0), Color(0.16, 0.13, 0.13, 0.65), 5, r * 0.9, r * 0.65, 0.9, 1.6)
+	burst(p3, hot, 8, r * 4.0, 0.16, 0.45, -12.0, "fx_spark", true)
+	scorch(pos, r * 0.7)
+
+
+## Media luna de energia que mira hacia +Z (el llamador la anade, mueve y libera).
+func crescent(radius: float, color: Color) -> Node3D:
+	var root := Node3D.new()
+	# tres capas macizas: cuerpo azul, filo claro y borde blanco al frente
+	for layer in [[0.0, 0.46, Color(color.darkened(0.25), 0.75), 0.0], [0.0, 0.24, Color(color.lightened(0.45), 0.92), 0.03], [0.0, 0.08, Color(1, 1, 1, 1), 0.06]]:
+		var im := ImmediateMesh.new()
+		im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		var n := 18
+		for i in range(n + 1):
+			var u := float(i) / n
+			var a := lerpf(-1.25, 1.25, u)
+			var thick := radius * float(layer[1]) * sin(u * PI)
+			var out := Vector3(sin(a), 0, cos(a))
+			im.surface_add_vertex(out * radius - Vector3(0, -float(layer[3]), radius * 0.6))
+			im.surface_add_vertex(out * (radius - thick - 0.04) - Vector3(0, -float(layer[3]), radius * 0.6))
+		im.surface_end()
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.albedo_color = layer[2]
+		var mi := MeshInstance3D.new()
+		mi.mesh = im
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+	return root
+
+
 # ------------------------------------------------------------------ PARTICULAS
 
 func burst(pos: Vector3, color: Color, amount := 12, speed := 3.0, size := 0.6, life := 0.6, gravity := 0.0, t := "fx_puff", additive := false) -> void:
+	# las particulas pequeñas casi no se veian en un celular: se agrandan y se suman mas
+	size = size * 1.3 + 0.22
+	amount = int(ceil(amount * 1.3))
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.emitting = false
@@ -683,6 +881,8 @@ func burst(pos: Vector3, color: Color, amount := 12, speed := 3.0, size := 0.6, 
 	var qm := QuadMesh.new()
 	var m := mat(t, Color.WHITE, additive, true)
 	m.vertex_color_use_as_albedo = true
+	# sin esto las particulas ignoran su tamano y se dibujan todas de 1 unidad (manchas blancas)
+	m.billboard_keep_scale = true
 	qm.material = m
 	p.mesh = qm
 	p.position = pos
@@ -707,9 +907,14 @@ func debris(pos: Vector3, color: Color, amount := 8, speed := 6.0) -> void:
 	p.angular_velocity_max = 400
 	p.scale_amount_min = 0.12
 	p.scale_amount_max = 0.28
-	var bm := BoxMesh.new()
+	var bm := SphereMesh.new()
+	bm.radius = 0.5
+	bm.height = 0.8
+	bm.radial_segments = 5
+	bm.rings = 3
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
+	m.roughness = 0.95
 	bm.material = m
 	p.mesh = bm
 	p.position = pos
@@ -729,17 +934,17 @@ func death(pos: Vector2, color := Color(0.65, 0.85, 0.55)) -> void:
 
 func explosion(pos: Vector2, r: float, hot := Color(1.0, 0.85, 0.4), mid := Color(1.0, 0.4, 0.08)) -> void:
 	var p3 := Vector3(pos.x, 0.6, pos.y)
-	spark(p3 + Vector3(0, 0.6, 0), r * 3.4, hot, 0.2, 4.0)
-	var ball := fireball(r * 0.6, hot, mid, 2.8)
+	spark(p3 + Vector3(0, 0.6, 0), r * 1.6, hot, 0.14, 4.0)
+	var ball := fireball(r * 0.4, hot, mid, 1.3)
 	ball.position = p3
 	add_child(ball)
-	add(ball, 0.42, "fireball_grow", {"r": r})
+	add(ball, 0.34, "fireball_grow", {"r": r * 0.55})
 	ring(pos, r * 1.15, mid.lightened(0.2), 0.42, 0.09, 0.35)
-	burst(p3, mid, 18, r * 3.2, r * 0.75, 0.55, 3.0, "fx_glow", true)
+	burst(p3, mid, 14, r * 3.0, r * 0.4, 0.5, 3.0)
 	burst(p3 + Vector3(0, 0.6, 0), Color(0.3, 0.27, 0.27, 0.8), 10, r * 1.6, r * 0.8, 1.1, 1.8)
 	burst(p3, hot, 14, r * 5.0, 0.18, 0.5, -10.0, "fx_spark", true)
 	debris(p3, Color(0.35, 0.28, 0.22), 8, r * 3.0)
-	flash_light(p3 + Vector3(0, 1.5, 0), mid, 6.0, r * 3.5, 0.3)
+	flash_light(p3 + Vector3(0, 1.5, 0), mid, 2.5, r * 3.0, 0.25)
 	scorch(pos, r)
 
 
@@ -800,7 +1005,7 @@ func number(pos: Vector3, text: String, color: Color, size := 1.0) -> void:
 	l.outline_size = 18
 	l.outline_modulate = Color("#28181f")
 	l.modulate = color
-	l.pixel_size = 0.012 * size
+	l.pixel_size = 0.008 * size
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.render_priority = 5
@@ -813,37 +1018,6 @@ func number(pos: Vector3, text: String, color: Color, size := 1.0) -> void:
 
 
 # ------------------------------------------------------------------ PODERES NUEVOS
-
-func tornado(r: float) -> Node3D:
-	var root := Node3D.new()
-	for L in [[1.0, Color(0.75, 0.92, 1.0), 3.0, 1.0], [0.72, Color(1, 1, 1), -4.5, 0.85], [0.45, Color(0.65, 0.88, 1.0), 6.0, 0.8]]:
-		var cm := CylinderMesh.new()
-		cm.top_radius = r * 1.15 * L[0]
-		cm.bottom_radius = r * 0.22 * L[0]
-		cm.height = 4.4
-		cm.radial_segments = 28
-		cm.rings = 4
-		cm.cap_top = false
-		cm.cap_bottom = false
-		var mi := MeshInstance3D.new()
-		mi.mesh = cm
-		mi.material_override = smat("tornado", {"color": L[1], "spin": L[2], "alpha": L[3]})
-		mi.position.y = 2.2
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(mi)
-	var dust := emitter(Color(0.85, 0.93, 1.0), 16, 0.8, 0.9, 0.8)
-	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
-	dust.emission_ring_axis = Vector3.UP
-	dust.emission_ring_radius = r * 0.8
-	dust.emission_ring_inner_radius = r * 0.3
-	dust.emission_ring_height = 0.1
-	dust.position.y = 0.2
-	root.add_child(dust)
-	var gl := billboard("fx_glow", Vector3(0, 0.4, 0), r * 3.2, Color(0.7, 0.9, 1.0, 0.3))
-	gl.reparent(root, false)
-	gl.position = Vector3(0, 0.4, 0)
-	return root
-
 
 func poison_pool(pos: Vector2, r: float, life: float) -> void:
 	var root := Node3D.new()
@@ -889,36 +1063,117 @@ func crack_line(pos: Vector2, dir: Vector2, length: float, dur: float) -> void:
 	flash_light(Vector3(pos.x, 0.8, pos.y) + Vector3(dir.x, 0, dir.y) * length * 0.35, Color(1.0, 0.55, 0.15), 2.5, 7.0, 0.5)
 
 
+## Agujero negro: nucleo oscuro, anillos morados que giran y polvo que cae hacia dentro.
+func black_hole(pull: float) -> Node3D:
+	var root := Node3D.new()
+	var core := MeshInstance3D.new()
+	core.mesh = _sphere
+	core.material_override = _flat_mat(Color(0.04, 0.0, 0.09))
+	core.scale = Vector3.ONE * 1.7
+	core.position.y = 1.3
+	core.name = "core"
+	root.add_child(core)
+	var cols := [Color(0.85, 0.5, 1.0), Color(0.55, 0.15, 0.95), Color(0.35, 0.05, 0.6)]
+	for k in range(3):
+		var tm := TorusMesh.new()
+		tm.inner_radius = 1.0 + 0.45 * k
+		tm.outer_radius = tm.inner_radius + 0.2 - 0.04 * k
+		var mi := MeshInstance3D.new()
+		mi.mesh = tm
+		mi.material_override = _flat_mat(cols[k])
+		mi.position.y = 1.3
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.name = "ring%d" % k
+		root.add_child(mi)
+	var floor_mi := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = pull
+	disc.bottom_radius = pull
+	disc.height = 0.02
+	floor_mi.mesh = disc
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm.albedo_color = Color(0.2, 0.0, 0.35, 0.35)
+	floor_mi.material_override = fm
+	floor_mi.position.y = 0.06
+	floor_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(floor_mi)
+	var em := emitter(Color(0.75, 0.4, 1.0), 40, 0.7, 0.3, 0.0)
+	em.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	em.emission_ring_axis = Vector3.UP
+	em.emission_ring_radius = pull
+	em.emission_ring_inner_radius = pull * 0.6
+	em.emission_ring_height = 0.6
+	em.position.y = 1.0
+	em.local_coords = true
+	em.gravity = Vector3.ZERO
+	em.initial_velocity_min = 0.0
+	em.initial_velocity_max = 0.0
+	em.radial_accel_min = -pull * 5.0
+	em.radial_accel_max = -pull * 3.5
+	em.tangential_accel_min = 6.0
+	em.tangential_accel_max = 9.0
+	root.add_child(em)
+	return root
+
+
+func black_hole_step(node: Node3D, t: float, dur: float, delta: float) -> void:
+	var grow := minf(1.0, t / 0.25)
+	var shrink := clampf((dur - t) / 0.2, 0.3, 1.0)
+	node.get_node("core").scale = Vector3.ONE * 1.7 * grow * shrink * (1.0 + 0.08 * sin(t * 18.0))
+	for k in range(3):
+		var r: Node3D = node.get_node("ring%d" % k)
+		r.rotation = Vector3(0.35 * sin(t * 2.0 + k), r.rotation.y + delta * (9.0 - 2.0 * k), 0.3 * cos(t * 2.4 + k))
+		r.scale = Vector3.ONE * grow * shrink
+
+
+func _flame_jet(length: float, half: float, amount: int, size: float, life: float, cols: Array, up: float) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = life
+	p.local_coords = false
+	p.direction = Vector3(0, 0, 1)
+	p.spread = rad_to_deg(half) * 0.75
+	p.flatness = 0.75
+	p.initial_velocity_min = length / life * 0.75
+	p.initial_velocity_max = length / life * 1.15
+	p.gravity = Vector3(0, up, 0)
+	p.angle_min = -180.0
+	p.angle_max = 180.0
+	p.scale_amount_min = size * 0.7
+	p.scale_amount_max = size * 1.2
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 0.45))
+	curve.add_point(Vector2(0.6, 1.0))
+	curve.add_point(Vector2(1, 0.7))
+	p.scale_amount_curve = curve
+	var grad := Gradient.new()
+	grad.set_color(0, cols[0])
+	grad.set_color(1, cols[cols.size() - 1])
+	for i in range(1, cols.size() - 1):
+		grad.add_point(float(i) / (cols.size() - 1), cols[i])
+	p.color_ramp = grad
+	var qm := QuadMesh.new()
+	var m := mat("fx_puff", Color.WHITE, false, true)
+	m.vertex_color_use_as_albedo = true
+	m.billboard_keep_scale = true
+	qm.material = m
+	p.mesh = qm
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+
 func flame_cone(length: float, half: float) -> Node3D:
 	var root := Node3D.new()
-	for k in range(2):
-		var cm := CylinderMesh.new()
-		cm.top_radius = length * tan(half) * (1.0 if k == 0 else 0.55)
-		cm.bottom_radius = 0.12
-		cm.height = length
-		cm.radial_segments = 20
-		cm.rings = 4
-		cm.cap_top = false
-		cm.cap_bottom = false
-		var mi := MeshInstance3D.new()
-		mi.mesh = cm
-		mi.material_override = smat("fire", {"hot": Color(1.0, 0.97, 0.7), "mid": Color(1.0, 0.38, 0.06) if k == 0 else Color(1.0, 0.75, 0.2),
-			"energy": 1.5 if k == 0 else 2.0})
-		mi.rotation.x = PI / 2.0
-		mi.position.z = length / 2.0
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(mi)
-	var em := emitter(Color(1.0, 0.45, 0.08), 44, 0.55, 0.9, 0.6)
-	em.direction = Vector3(0, 0, 1)
-	em.spread = rad_to_deg(half) * 0.8
-	em.initial_velocity_min = length / 0.55 * 0.6
-	em.initial_velocity_max = length / 0.55
-	root.add_child(em)
+	root.add_child(_flame_jet(length, half, 130, 1.45, 0.45, [Color(1.0, 0.95, 0.6), Color(1.0, 0.62, 0.08), Color(0.92, 0.25, 0.02), Color(0.45, 0.08, 0.02, 0.0)], 1.5))
+	root.add_child(_flame_jet(length * 1.1, half, 18, 1.7, 0.8, [Color(0.2, 0.16, 0.14, 0.0), Color(0.2, 0.17, 0.16, 0.45), Color(0.15, 0.14, 0.14, 0.0)], 3.0))
+	root.add_child(_flame_jet(length * 0.5, half * 0.5, 30, 0.6, 0.25, [Color(1.0, 1.0, 0.85), Color(1.0, 0.8, 0.2), Color(1.0, 0.45, 0.02, 0.0)], 0.0))
 	var li := OmniLight3D.new()
 	li.light_color = Color(1.0, 0.55, 0.2)
-	li.light_energy = 2.2
+	li.light_energy = 1.3
 	li.omni_range = length * 1.1
-	li.position = Vector3(0, 0, length * 0.4)
+	li.position = Vector3(0, 0.3, length * 0.4)
 	root.add_child(li)
 	return root
 
@@ -1002,7 +1257,7 @@ func _process(delta: float) -> void:
 			"number":
 				var lb := n as Label3D
 				var pop := 1.0 + (0.5 * (1.0 - pr * 6.0) if pr < 0.16 else 0.0)
-				lb.pixel_size = 0.012 * e.size * pop
+				lb.pixel_size = 0.008 * e.size * pop
 				lb.position = e.p0 + Vector3(e.vx * pr, 1.4 * pr - 0.6 * pr * pr, 0)
 				var c: Color = lb.modulate
 				c.a = 1.0 - maxf(0.0, pr - 0.6) / 0.4
