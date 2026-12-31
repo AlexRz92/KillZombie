@@ -212,10 +212,12 @@ func _read_slot(d: Dictionary) -> void:
 	var ps = d.get("pets", {})
 	if typeof(ps) == TYPE_DICTIONARY:
 		for k in ps:
-			if Data.PETS.has(str(k)) and typeof(ps[k]) == TYPE_DICTIONARY:
-				pets[str(k)] = {"dup": clampi(int(ps[k].get("dup", 0)), 0, Data.PET_MAX_DUP), "lvl": 1}
-				pets[str(k)].lvl = clampi(int(ps[k].get("lvl", 1)), 1, pet_cap(str(k)))
+			var id: String = Data.PET_OLD.get(str(k), str(k))
+			if Data.PETS.has(id) and typeof(ps[k]) == TYPE_DICTIONARY:
+				pets[id] = {"dup": clampi(int(ps[k].get("dup", 0)), 0, Data.PET_MAX_DUP), "lvl": 1}
+				pets[id].lvl = clampi(int(ps[k].get("lvl", 1)), 1, pet_cap(id))
 	pet = str(d.get("pet", ""))
+	pet = Data.PET_OLD.get(pet, pet)
 	if not pets.has(pet):
 		pet = ""
 	var pt = d.get("pity", {})

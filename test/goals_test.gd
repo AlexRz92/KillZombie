@@ -43,8 +43,8 @@ func _ready() -> void:
 	ok(Save.hatch().is_empty() and Save.pets.size() == 6 and Save.pet != "", "todas las mascotas")
 	ok(Save.pets.values().all(func(p): return p.dup <= Data.PET_MAX_DUP), "tope de repetidas")
 	Save.gold = 99999999
-	while Save.pet_up("pinchin"): pass
-	ok(Save.pets.pinchin.lvl == 30, "nivel maximo 30")
+	while Save.pet_up("abeja"): pass
+	ok(Save.pets.abeja.lvl == 30, "nivel maximo 30")
 	# conjuntos
 	Save.pet = ""
 	Save.items = []
@@ -64,11 +64,11 @@ func _ready() -> void:
 	ok(Save.fuse_all()[0].has("set"), "la fusion da conjunto")
 	# guardar y leer
 	Save.endless[1] = 33
-	Save.pet = "dino"
+	Save.pet = "tigre"
 	Save.save_game()
 	var goals0: Dictionary = Save.goals.duplicate(true)
 	Save.load_game()
-	ok(Save.goals == goals0 and Save.endless == [0, 33, 0, 0] and Save.pet == "dino" and Save.pets.pinchin.lvl == 30 and Save.items[0].set == "coloso", "se relee igual")
+	ok(Save.goals == goals0 and Save.endless == [0, 33, 0, 0] and Save.pet == "tigre" and Save.pets.abeja.lvl == 30 and Save.items[0].set == "coloso", "se relee igual")
 	# partida vieja: tres mapas y piezas sin conjunto
 	var d: Dictionary = Save._dump()
 	for k in ["goals", "eggs", "pets", "pet", "endless"]: d.erase(k)
@@ -76,6 +76,8 @@ func _ready() -> void:
 	for it in d["items"]: it.erase("set")
 	Save._read_slot(d)
 	ok(Save.cleared == [3, 1, 0, 0] and Save.pets.is_empty() and Save.items.filter(func(i): return i.r >= 1).all(func(i): return i.has("set")), "partida vieja")
+	Save._read_slot({"pets": {"dino": {"lvl": 8, "dup": 1}, "hongo": {"lvl": 2, "dup": 0}}, "pet": "dino"})
+	ok(Save.pet == "tigre" and Save.pets.tigre.lvl == 8 and Save.pets.size() == 2, "mascotas de la version anterior")
 	Save._read_slot({"goals": 5, "pets": [1], "endless": "x", "pet": 3})
 	ok(Save.pets.is_empty(), "datos rotos")
 	print("GOALS bad=", bad)

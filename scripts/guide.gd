@@ -339,7 +339,7 @@ func _art_daily() -> void:
 	var egg := _img(UI.tex("u_egg"), c0, Vector2(150, 150))
 	egg.pivot_offset = Vector2(75, 140)
 	var pets: Array = []
-	for id in ["dino", "hongo", "fantasma"]:
+	for id in ["perro", "pinguino", "leon"]:
 		pets.append(_img(UI.ui("pet_" + id), c0, Vector2(166, 166)))
 	anim.append(func():
 		var u := fmod(t, 2.6)

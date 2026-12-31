@@ -384,12 +384,6 @@ const MODELS := {
 	"magmito": {"file": "Mushnub.gltf", "scale": 0.62, "tint": Color(1.0, 0.42, 0.22)},
 	"magma": {"model": "Barbarian_Large", "rig": "L", "tint": Color(0.62, 0.36, 0.34), "scale": 1.2, "lava": true, "crown": "magma", "weapon_r": "skel/Skeleton_Mace_Large.gltf", "hide": ["BearHat"]},
 	"cactito": {"file": "Cactoro.gltf", "scale": 0.5},
-	"pet_huesitos": {"model": "Skeleton_Minion", "scale": 0.5},
-	"pet_pinchin": {"file": "Cactoro.gltf", "scale": 0.33},
-	"pet_hongo": {"file": "Mushnub.gltf", "scale": 0.4, "tint": Color(0.75, 0.95, 1.0)},
-	"pet_fantasma": {"file": "Ghost.gltf", "scale": 0.36, "lift": 0.6, "tint": Color(2.4, 3.6, 3.4)},
-	"pet_dino": {"file": "Dino.gltf", "scale": 0.4},
-	"pet_diablillo": {"file": "Demon.gltf", "scale": 0.38},
 	"pharaoh": {"model": "Skeleton_Mage", "tint": Color(1.0, 0.76, 0.28), "scale": 2.5, "hide": ["_Hat"], "crown": "nemes", "weapon_r": "items/staff.gltf"},
 	"cactus": {"file": "Cactoro.gltf", "scale": 1.05},
 }
@@ -670,19 +664,21 @@ static func give_set(it: Dictionary) -> Dictionary:
 # ------------------------------------------------------------------ MASCOTAS
 ## perk = bono fijo para el heroe a nivel 1 (crece 6 % por nivel). dmg = golpe base; ver pets.gd
 const PETS := {
-	"huesitos": {"name": "Huesitos", "r": 0, "model": "pet_huesitos", "color": Color("#ffe9b0"), "perk": {"spd": 0.03}, "dmg": 6.0,
-		"desc": "Corre a buscar gemas y monedas por ti", "perk_name": "velocidad"},
-	"pinchin": {"name": "Pinchín", "r": 0, "model": "pet_pinchin", "color": Color("#8ae04a"), "perk": {"crit": 0.03}, "dmg": 10.0,
-		"desc": "Dispara espinas que atraviesan a los enemigos", "perk_name": "crítico"},
-	"hongo": {"name": "Setín", "r": 1, "model": "pet_hongo", "color": Color("#6ac0ff"), "perk": {"hpp": 0.06}, "dmg": 10.0,
+	"perro": {"name": "Toby", "r": 0, "file": "animal-dog", "color": Color("#ffb878"), "perk": {"spd": 0.03}, "dmg": 6.0,
+		"desc": "Corre a buscar gemas y monedas y te las trae", "perk_name": "velocidad"},
+	"abeja": {"name": "Zumbi", "r": 0, "file": "animal-bee", "lift": 0.75, "color": Color("#ffd84a"), "perk": {"crit": 0.03}, "dmg": 10.0,
+		"desc": "Dispara aguijones que atraviesan a los enemigos", "perk_name": "crítico"},
+	"panda": {"name": "Bambú", "r": 1, "file": "animal-panda", "color": Color("#8dffa8"), "perk": {"hpp": 0.06}, "dmg": 10.0,
 		"desc": "Te cura cada pocos segundos", "perk_name": "vida"},
-	"fantasma": {"name": "Bu", "r": 1, "model": "pet_fantasma", "color": Color("#a8e8ff"), "perk": {"cdr": 0.03}, "dmg": 8.0,
-		"desc": "Congela a grupos enteros de un susto", "perk_name": "enfriamiento"},
-	"dino": {"name": "Rexito", "r": 2, "model": "pet_dino", "color": Color("#ff9a3a"), "perk": {"atkp": 0.07}, "dmg": 17.0,
+	"pinguino": {"name": "Pingo", "r": 1, "file": "animal-penguin", "color": Color("#a8e8ff"), "perk": {"cdr": 0.03}, "dmg": 8.0,
+		"desc": "Congela de golpe a grupos enteros", "perk_name": "enfriamiento"},
+	"tigre": {"name": "Rayo", "r": 2, "file": "animal-tiger", "color": Color("#ff9a3a"), "perk": {"atkp": 0.07}, "dmg": 17.0,
 		"desc": "Embiste y muerde muy fuerte", "perk_name": "ataque"},
-	"diablillo": {"name": "Brasas", "r": 3, "model": "pet_diablillo", "color": Color("#ff4a3a"), "perk": {"atkp": 0.12}, "dmg": 17.0,
-		"desc": "Lanza bolas de fuego que explotan", "perk_name": "ataque"},
+	"leon": {"name": "Rey Leo", "r": 3, "file": "animal-lion", "royal": true, "color": Color("#ff7a2a"), "perk": {"atkp": 0.12}, "dmg": 17.0,
+		"desc": "Ruge bolas de fuego que explotan", "perk_name": "ataque"},
 }
+# mascotas de la primera version -> su equivalente de ahora (para no perder lo conseguido)
+const PET_OLD := {"huesitos": "perro", "pinchin": "abeja", "hongo": "panda", "fantasma": "pinguino", "dino": "tigre", "diablillo": "leon"}
 const EGG_COST := 1500
 const EGG_ODDS := [0.50, 0.33, 0.14, 0.03]
 const EGG_PITY := 8           # epica o mejor asegurada

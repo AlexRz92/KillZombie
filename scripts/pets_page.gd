@@ -1,7 +1,7 @@
 extends "res://scripts/page_kit.gd"
 ## Mascotas: la elegida se ve en 3D, abajo la coleccion y los huevos.
 
-const Creatures = preload("res://scripts/creatures.gd")
+const Pets = preload("res://scripts/pets.gd")
 
 var sel := ""
 var content: VBoxContainer
@@ -14,7 +14,7 @@ var t := 0.0
 
 
 func _ready() -> void:
-	sel = Save.pet if Save.pet != "" else (Save.pets.keys()[0] if not Save.pets.is_empty() else "huesitos")
+	sel = Save.pet if Save.pet != "" else (Save.pets.keys()[0] if not Save.pets.is_empty() else "perro")
 	page("MASCOTAS")
 	_stage()
 	content = UI.vbox(10)
@@ -42,14 +42,14 @@ func _stage() -> void:
 	var env := Environment.new()
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#c8d0ff")
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.42
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	var we := WorldEnvironment.new()
 	we.environment = env
 	vp.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-42, 34, 0)
-	sun.light_energy = 1.05
+	sun.light_energy = 0.72
 	sun.shadow_enabled = true
 	vp.add_child(sun)
 	var base := MeshInstance3D.new()
@@ -94,10 +94,10 @@ func _show_model() -> void:
 		return
 	shown = sel
 	clear(spin)
-	var def: Dictionary = Data.MODELS[Data.PETS[sel].model]
-	model = Creatures.build(def) if def.has("file") else Models.character(def)
+	model = Pets.build(sel)
+	model.model.scale *= 1.4
 	spin.add_child(model.root)
-	model.anim.play("walk" if def.has("file") else "Idle_A")
+	model.anim.play("idle")
 	model.root.scale = Vector3.ONE * 0.85
 	model.root.create_tween().tween_property(model.root, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
@@ -141,7 +141,9 @@ func fill() -> void:
 			Save.pet = "" if on else sel
 			Save.save_game()
 			Sfx.play("upgrade")
-			fill())
+			fill()
+			if not on:
+				model.anim.play("dance", 0.15))
 		br.add_child(eq)
 		var maxed := lv >= Save.pet_cap(sel)
 		var up := UI.button("NIVEL TOPE" if maxed else "SUBIR  %s" % UI.fmt_num(Save.pet_cost(sel)), "green", 19, Vector2(0, 60))
@@ -152,6 +154,7 @@ func fill() -> void:
 		up.pressed.connect(func():
 			if Save.pet_up(sel):
 				Sfx.play("levelup", -4.0)
+				model.anim.play("dance", 0.15)
 				model.root.scale = Vector3(1.15, 0.85, 1.15)
 				model.root.create_tween().tween_property(model.root, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 				fill())
@@ -211,7 +214,7 @@ func _tile(id: String) -> Control:
 	fr.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fr.stretch_mode = TextureRect.STRETCH_SCALE
 	b.add_child(fr)
-	var ic := UI.ui_image(d.model, Vector2.ZERO)
+	var ic := UI.ui_image("pet_" + id, Vector2.ZERO)
 	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ic.offset_left = 7
 	ic.offset_right = -7
@@ -293,7 +296,7 @@ func _hatch() -> void:
 		rays.create_tween().set_loops().tween_property(rays, "rotation", TAU, 14.0).from(0.0)
 		Sfx.play("legend" if d.r == 3 else ("epic" if d.r == 2 else "chest"))
 		Sfx.buzz(60 + 40 * d.r)
-		var im := UI.ui_image(d.model, Vector2(290, 290))
+		var im := UI.ui_image("pet_" + r.id, Vector2(290, 290))
 		im.size = Vector2(290, 290)
 		im.position = mid - Vector2(145, 145)
 		im.pivot_offset = Vector2(145, 145)
