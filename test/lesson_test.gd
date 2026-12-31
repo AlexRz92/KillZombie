@@ -5,7 +5,7 @@ func _ready() -> void:
 	super._ready()
 	skills = {"slash": 1, "fire": 4, "bolt": 4}
 	_pick("fire")
-	var ok1: bool = state == "pause" and overlay != null and Save.tips.has("evolve")
+	var ok1: bool = state == "lesson" and overlay != null and Save.tips.has("evolve")
 	overlay.get_child(overlay.get_child_count() - 1).next.pressed.emit()
 	var ok2: bool = state == "play" and overlay == null
 	_pick("bolt")

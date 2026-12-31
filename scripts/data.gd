@@ -495,11 +495,11 @@ static func wave_min_time(w: int) -> float:
 # hp/dmg/spd/count multiplican a los enemigos. tip = equipo con el que se puede jugar.
 const DIFFICULTY := [
 	{"name": "Normal", "hp": 1.8, "dmg": 1.4, "spd": 1.0, "count": 1.0, "gold": 1.0, "xp": 1.0, "color": Color("#4ade6a"),
-		"tip": "Para equipo blanco y azul"},
+		"loot": 2, "tip": "Para equipo blanco y azul"},
 	{"name": "Difícil", "hp": 8.0, "dmg": 3.5, "spd": 1.08, "count": 1.15, "gold": 2.0, "xp": 1.8, "color": Color("#ffb02a"),
-		"tip": "Azul al máximo o morado · rango 3"},
+		"loot": 2, "tip": "Azul al máximo o morado · rango 3"},
 	{"name": "Pesadilla", "hp": 28.0, "dmg": 8.5, "spd": 1.16, "count": 1.3, "gold": 4.0, "xp": 3.0, "color": Color("#ff4a4a"),
-		"tip": "Morado mejorado o más · rango 4-5"},
+		"loot": 3, "tip": "Los jefes pueden soltar legendarios"},
 ]
 
 
@@ -585,8 +585,17 @@ static func pack_odds(odds: Array) -> Array:
 	return out
 
 
-static func boss_odds(b: int) -> Array:
-	return [maxf(0.10, 0.45 - 0.07 * b), 0.40, 0.12 + 0.04 * b, 0.03 + 0.015 * b]
+## Botin del jefe numero b (0 el primero). Los legendarios solo caen en Pesadilla;
+## en Normal ese hueco es de raros y en Dificil de epicos.
+static func boss_odds(b: int, d := 0) -> Array:
+	var common := maxf(0.10, 0.45 - 0.07 * b)
+	var epic := 0.12 + 0.04 * b
+	var legend := 0.03 + 0.015 * b
+	if d == 0:
+		return [common, 1.0 - common - epic, epic, 0.0]
+	if d == 1:
+		return [common, 1.0 - common - epic - legend, epic + legend, 0.0]
+	return [common * 0.5, 1.0 - common * 0.5 - epic - legend * 2.0, epic, legend * 2.0]
 
 
 static func roll_odds(odds: Array, min_rarity := 0) -> int:
@@ -658,8 +667,8 @@ static func gear_fx_names(slot: String) -> Array:
 
 
 # ------------------------------------------------------------------ FUSION
-const FUSE_N := 5                        # piezas iguales que hacen una de la rareza siguiente
-const FUSE_COST := [200, 800, 2500]      # oro segun la rareza que se fusiona
+const FUSE_N := 3                        # piezas iguales que hacen una de la rareza siguiente
+const FUSE_COST := [300, 1200, 5000]      # oro segun la rareza que se fusiona
 const MAX_STARS := 5                     # solo legendarias: una repetida = una estrella
 const STAR_COST := 3000
 const STAR_BONUS := 0.06

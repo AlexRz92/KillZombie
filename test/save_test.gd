@@ -61,29 +61,29 @@ func _ready() -> void:
 	# fusion
 	Save.gold = 10000
 	Save.items = []
-	for l in [1, 1, 1, 7, 1, 1]:
+	for l in [1, 1, 7, 1]:
 		Save.items.append({"type": "casco", "r": 0, "lvl": l})
 	Save.items.append({"type": "arco", "r": 0, "lvl": 1})
-	Save.equipped = {"arma": 6, "casco": 0, "armadura": -1, "guantes": -1, "botas": -1, "anillo": -1}
-	ok(Save.twins(1).size() == 4 and Save.can_fuse(1), "cuenta repetidas sin las puestas")
+	Save.equipped = {"arma": 4, "casco": 0, "armadura": -1, "guantes": -1, "botas": -1, "anillo": -1}
+	ok(Save.twins(1).size() == 2 and Save.can_fuse(1), "cuenta repetidas sin las puestas")
 	var plan := Save.fuse_all_plan()
-	ok(plan.made.size() == 1 and plan.items[0].lvl == 7 and plan.leveled == 1 and Save.items.size() == 7 and Save.items[3].r == 0, "el plan no cambia nada")
+	ok(plan.made.size() == 1 and plan.items[0].lvl == 7 and plan.leveled == 1 and Save.items.size() == 5 and Save.items[2].r == 0, "el plan no cambia nada")
 	var made := Save.fuse_all()
-	ok(made.size() == 1 and made[0].r == 1 and made[0].lvl == 7 and Save.gold == 9800, "fusiona 5 y conserva el nivel")
+	ok(made.size() == 1 and made[0].r == 1 and made[0].lvl == 7 and Save.gold == 9700, "fusiona 3 y conserva el nivel")
 	ok(Save.items.size() == 3 and Save.equipped_item("casco").r == 0 and Save.equipped_item("arma").type == "arco", "lo puesto no se toca")
-	for i in range(4):
+	for i in range(2):
 		Save.items.append({"type": "casco", "r": 0, "lvl": 1})
 	var up := Save.fuse(Save.equipped.casco)
 	ok(up.r == 1 and is_same(Save.equipped_item("casco"), up) and Save.items.size() == 3, "la puesta sube y sigue puesta")
 	ok(Save.fuse(Save.equipped.casco).is_empty(), "sin repetidas no fusiona")
-	# en cadena: 25 comunes = 1 epica, si alcanza el oro
+	# en cadena: 9 comunes = 1 epica, si alcanza el oro
 	Save.items = [{"type": "arco", "r": 0, "lvl": 1}]
 	Save.equipped = {"arma": 0, "casco": -1, "armadura": -1, "guantes": -1, "botas": -1, "anillo": -1}
-	for i in range(27):
+	for i in range(11):
 		Save.items.append({"type": "botas", "r": 0, "lvl": 1})
-	Save.gold = 1800
+	Save.gold = 2100
 	plan = Save.fuse_all_plan()
-	ok(plan.cost == 1800 and plan.used == 25 and plan.items.size() == 1 and plan.items[0].r == 2, "cadena")
+	ok(plan.cost == 2100 and plan.used == 9 and plan.items.size() == 1 and plan.items[0].r == 2, "cadena")
 	Save.fuse_all()
 	ok(Save.gold == 0 and Save.items.size() == 4, "cadena aplicada")
 	Save.items = [{"type": "arco", "r": 3, "lvl": 5}, {"type": "arco", "r": 3, "lvl": 9}, {"type": "arco", "r": 3, "lvl": 1, "s": 5}]
@@ -97,6 +97,13 @@ func _ready() -> void:
 	Save.save_game()
 	Save.load_game()
 	ok(Data.stars(Save.items[0]) == 5, "las estrellas se guardan")
+	# legendarios: solo en Pesadilla
+	for b in range(5):
+		for d in range(3):
+			var o: Array = Data.boss_odds(b, d)
+			ok(is_equal_approx(o[0] + o[1] + o[2] + o[3], 1.0) and o.min() >= 0.0 and (o[3] > 0.0) == (d == 2), "botin jefe %d dif %d" % [b, d])
+	for i in range(3000):
+		ok(Data.random_item(Data.boss_odds(4, i % 2)).r < 3, "sin legendarios fuera de Pesadilla")
 	# archivo corrupto
 	_write({"v": 2, "slot": 9, "slots": [null, 5, {"hero": "nadie", "items": "x"}]})
 	Save.load_game()

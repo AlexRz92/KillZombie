@@ -131,6 +131,12 @@ var trial := ""               # rama que se intenta ganar ("" = partida normal)
 var trial_spawned := false
 var trial_rank := 1
 var joy_finger := -1
+var info: Control = null       # ficha de poder abierta
+var pause_grid: Control = null
+var tap_slot: Control = null
+var tap_finger := -1
+var tap_at := Vector2.ZERO
+var tap_ms := 0
 var powers := preload("res://scripts/powers.gd").new()
 var gadgets := preload("res://scripts/gadgets.gd").new()
 var xp_mult := 1.0
@@ -289,6 +295,7 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
+		_watch_skill_tap.call_deferred(event)
 		# al levantar el dedo del joystick se suelta aunque haya una ventana abierta
 		if not event.pressed and event.index == joy_finger:
 			_release_joy()
@@ -296,6 +303,57 @@ func _input(event: InputEvent) -> void:
 		elif event.pressed and state == "play" and ability.hit_test(event.position):
 			ability.use()
 			get_viewport().set_input_as_handled()
+
+
+## Un toque corto sobre un poder abre su ficha. Si el dedo se arrastra o se queda, es el joystick.
+func _watch_skill_tap(event: InputEventScreenTouch) -> void:
+	if event.pressed:
+		tap_slot = null
+		if info == null and (state == "play" or state == "levelup" or state == "pause"):
+			for row in [pause_grid, skill_row]:
+				if not is_instance_valid(row) or tap_slot != null:
+					continue
+				for s in row.get_children():
+					if s.get_global_rect().grow(4.0).has_point(event.position):
+						tap_slot = s
+						tap_finger = event.index
+						tap_at = event.position
+						tap_ms = Time.get_ticks_msec()
+						break
+	elif event.index == tap_finger and is_instance_valid(tap_slot):
+		if Time.get_ticks_msec() - tap_ms < 300 and event.position.distance_to(tap_at) < 18.0:
+			_show_skill_info(tap_slot.get_meta("skill"), tap_slot.get_global_rect())
+		tap_slot = null
+
+
+func _skill_descs(id: String) -> Array:
+	return Data.ATTACK_DESC[hero_id] if id == "slash" and Data.ATTACK_DESC.has(hero_id) else Data.SKILLS[id].desc
+
+
+func _show_skill_info(id: String, from: Rect2) -> void:
+	if info != null or not skills.has(id):
+		return
+	Sfx.play("click")
+	var back := state
+	if state == "play":
+		_release_joy()
+		state = "info"
+	info = preload("res://scripts/skill_info.gd").new()
+	info.id = id
+	info.skills = skills
+	info.pool = Data.SKILL_POOL.get(hero_id, [])
+	info.descs = _skill_descs(id)
+	info.title = "Ataque de " + hdef.name if id == "slash" else Data.SKILLS[id].name
+	info.from = from
+	info.slot_maker = _skill_slot
+	info.closed.connect(func():
+		if info == null:
+			return
+		info.queue_free()
+		info = null
+		if state == "info":
+			state = back)
+	hud.add_child(info)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1692,7 +1750,7 @@ func _update_timed(delta: float) -> void:
 
 
 func _open_chest(p: Vector2) -> void:
-	var it := Data.random_item(Data.boss_odds(maxi(0, boss_serial - 1)), 0, hero_id)
+	var it := Data.random_item(Data.boss_odds(maxi(0, boss_serial - 1), Save.difficulty if trial == "" else 0), 0, hero_id)
 	run_loot.append(it)
 	run_gold += int(40 * gold_mult)
 	hp = max_hp
@@ -1809,7 +1867,7 @@ func _pick(id: String) -> void:
 func _teach_evolve(id: String) -> void:
 	Save.tips["evolve"] = true
 	Save.save_game()
-	state = "pause"
+	state = "lesson"
 	_open_overlay()
 	var g: Control = preload("res://scripts/guide.gd").new()
 	g.only = "evolve"
@@ -2121,6 +2179,7 @@ func _skill_slot(id: String, lv: int, size: float, show_pips := true) -> Control
 	var s: Dictionary = Data.SKILLS[id]
 	var root := Control.new()
 	root.custom_minimum_size = Vector2(size, size)
+	root.set_meta("skill", id)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var fr := UI.ui_image("ui_slot_%d" % _skill_frame(lv), Vector2(size, size))
 	fr.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -2297,10 +2356,8 @@ func _skill_card(id: String) -> Button:
 		name = s.name
 		if id == "slash":
 			name = "Ataque de " + hdef.name
-		var ds: Array = s.desc
+		var ds := _skill_descs(id)
 		desc = ds[mini(lv, ds.size() - 1)]
-		if id == "slash" and Data.ATTACK_DESC.has(hero_id):
-			desc = Data.ATTACK_DESC[hero_id][mini(lv, 4)]
 		if evo:
 			name = Data.EVOLVE[id].name
 			desc = Data.EVOLVE[id].desc
@@ -2410,9 +2467,14 @@ func _show_pause() -> void:
 	g.add_theme_constant_override("v_separation", 6)
 	for id in skills.keys():
 		g.add_child(_skill_slot(id, skills[id], 66.0))
+	pause_grid = g
 	var cc := CenterContainer.new()
 	cc.add_child(g)
 	c.add_child(cc)
+	if not skills.is_empty():
+		var tip := UI.label("Toca un poder para ver qué hace", 15, Color("#a79fd0"), 3)
+		tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		c.add_child(tip)
 	var cb := UI.button("CONTINUAR", "green", 32, Vector2(0, 80))
 	cb.pressed.connect(func():
 		_close_overlay()

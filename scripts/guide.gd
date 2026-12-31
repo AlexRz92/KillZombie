@@ -25,10 +25,10 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	pages = [
 		["MUÉVETE PARA VIVIR", "Desliza el dedo por la pantalla para mover a tu héroe. Él ataca solo: tú encárgate de esquivar.", _art_move],
-		["ELIGE TUS PODERES", "Recoge las gemas que sueltan los enemigos. Con cada nivel eliges uno de tres poderes.", _art_level],
+		["ELIGE TUS PODERES", "Recoge las gemas que sueltan los enemigos. Con cada nivel eliges un poder. Tócalo en la barra de abajo para ver qué hace.", _art_level],
 		["HAZLOS EVOLUCIONAR", "Lleva un ataque al nivel 5 y consigue la pasiva que le hace pareja. En tu próximo nivel saldrá la carta dorada.", _art_evolve],
 		["TUS COMBINACIONES", "Estas son las parejas de tu clase. Puedes volver a verlas en Ajustes.", _art_recipes],
-		["FORJA TU EQUIPO", "Cinco piezas iguales se fusionan en una mejor. Mejor equipo, mapas más difíciles.", _art_fuse],
+		["FORJA TU EQUIPO", "Tres piezas iguales se fusionan en una mejor. Los legendarios de los jefes solo caen en Pesadilla.", _art_fuse],
 		["CONQUISTA LAS ISLAS", "Aguanta 20 oleadas y derrota al señor de cada isla para despejar el camino a la siguiente.", _art_isles],
 	]
 	if only == "evolve":
@@ -289,7 +289,7 @@ func _art_fuse() -> void:
 	var c0 := Vector2(220, 170)
 	var gl := _glow(c0, 330, Color(0.4, 0.7, 1.0, 0.0))
 	var small: Array = []
-	for i in range(5):
+	for i in range(3):
 		var it := UI.item_slot({"type": "casco", "r": 0, "lvl": 1}, 74.0, false)
 		it.pivot_offset = Vector2(37, 37)
 		art.add_child(it)
@@ -302,8 +302,8 @@ func _art_fuse() -> void:
 		var u := fmod(t, 3.6)
 		var j := smoothstep(0.9, 1.5, u)
 		var s := smoothstep(1.4, 1.7, u) * (1.0 - smoothstep(3.3, 3.6, u))
-		for i in range(5):
-			var d := Vector2.UP.rotated(TAU * i / 5.0 + j * 2.2) * 112.0 * (1.0 - j)
+		for i in range(3):
+			var d := Vector2.UP.rotated(TAU * i / 3.0 + j * 2.2) * 112.0 * (1.0 - j)
 			small[i].position = c0 + d - Vector2(37, 37)
 			small[i].modulate.a = 1.0 - smoothstep(1.35, 1.5, u)
 		big.scale = Vector2.ONE * (s + 0.2 * sin(s * PI))

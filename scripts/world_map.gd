@@ -393,8 +393,8 @@ func _fill_panel() -> void:
 	var info := UI.hbox(6)
 	info.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(info)
-	for q in [["u_skull", "JEFE FINAL", Data.BOSSES[m.final].name], ["u_danger", "PELIGRO", m.short], ["coin", "ORO", "x%.1f" % (m.gold * Data.DIFFICULTY[Save.difficulty].gold)]]:
-		info.add_child(_fact(q[0], q[1], q[2]))
+	for q in [["u_skull", "JEFE FINAL", Data.BOSSES[m.final].name], ["u_danger", "PELIGRO", m.short], ["chest_3" if Data.DIFFICULTY[Save.difficulty].loot == 3 else "chest_2", "ORO x%.1f · BOTÍN" % (m.gold * Data.DIFFICULTY[Save.difficulty].gold), "Hasta " + Data.RARITY[Data.DIFFICULTY[Save.difficulty].loot].name.to_lower()]]:
+		info.add_child(_fact(q[0], q[1], q[2], Data.RARITY[Data.DIFFICULTY[Save.difficulty].loot].color.lightened(0.25) if q[0].begins_with("chest") else Color.WHITE))
 	var row := UI.hbox(8)
 	v.add_child(row)
 	for d in range(3):
@@ -406,7 +406,7 @@ func _fill_panel() -> void:
 	v.add_child(go)
 
 
-func _fact(icon: String, head: String, text: String) -> Control:
+func _fact(icon: String, head: String, text: String, col := Color.WHITE) -> Control:
 	var p := PanelContainer.new()
 	var sb := UI.box(Color(0.07, 0.05, 0.16, 0.75), Color(1, 1, 1, 0.08), 12, 2, 0)
 	sb.set_content_margin_all(5)
@@ -419,7 +419,7 @@ func _fact(icon: String, head: String, text: String) -> Control:
 	var v := UI.vbox(-3)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(UI.label(head, 11, Color("#bba8ff"), 3))
-	v.add_child(UI.label(text, 15, Color.WHITE, 4))
+	v.add_child(UI.label(text, 15, col, 4))
 	h.add_child(v)
 	return p
 

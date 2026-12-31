@@ -527,16 +527,16 @@ func _fuse_pool(arr: Array, budget: int) -> Dictionary:
 			g.sort_custom(func(a, b): return arr[a].lvl < arr[b].lvl)
 			while g.size() >= Data.FUSE_N and cost + Data.FUSE_COST[r] <= budget:
 				cost += Data.FUSE_COST[r]
-				var five: Array = g.slice(0, Data.FUSE_N)
+				var group: Array = g.slice(0, Data.FUSE_N)
 				g = g.slice(Data.FUSE_N)
-				var keep: int = five.pop_back()
-				for i in five + [keep]:
+				var keep: int = group.pop_back()
+				for i in group + [keep]:
 					if made.has(i):
 						made.erase(i)
 					else:
 						used += 1
 						leveled += int(arr[i].lvl > 1)
-				for i in five:
+				for i in group:
 					dead[i] = true
 				arr[keep].r += 1
 				made.append(keep)
