@@ -5,13 +5,16 @@ extends RefCounted
 const Data = preload("res://scripts/data.gd")
 
 var g                       # la partida (game.gd)
+var legion := false
 var guards: Array = []      # aliados: {c, pos, cd, face, swing}
 var mines: Array = []       # {node, core, pos, t}
 var mine_t := 1.0
 var charges := 0
+var aegis := false
 var max_charges := 0
 var recharge := 0.0
 var dome: MeshInstance3D
+static var _dome_shader: Shader
 var motes: Array = []
 var _dome_hit := 0.0
 var _clock := 0.0
@@ -34,10 +37,17 @@ func update(delta: float) -> void:
 # ------------------------------------------------------------------ GUARDIAN ESPIRITUAL
 
 func _guards(lv: int, delta: float) -> void:
-	var want := 2 if lv >= 5 else 1
+	var evo := lv >= Data.EVOLVED
+	if evo and not legion:
+		# la legion entra vestida de oro
+		legion = true
+		for a in guards:
+			a.c.root.queue_free()
+		guards = []
+	var want := 3 if evo else (2 if lv >= 5 else 1)
 	while guards.size() < want:
 		_summon()
-	var dmg: float = g._dmg(14.0) * (1.4 if lv >= 2 else 1.0)
+	var dmg: float = g._dmg(14.0) * (1.4 if lv >= 2 else 1.0) * (1.45 if evo else 1.0)
 	var rate := 0.75 if lv >= 3 else 1.0
 	var reach := 2.9 if lv >= 4 else 2.3
 	var taken := {}
@@ -50,7 +60,7 @@ func _guards(lv: int, delta: float) -> void:
 			t = g._nearest(g.pos, 9.0)
 		else:
 			taken[t.id] = true
-		var home: Vector2 = g.pos + Vector2(-2.2 if i == 0 else 2.2, 0.8)
+		var home: Vector2 = g.pos + [Vector2(-2.2, 0.8), Vector2(2.2, 0.8), Vector2(0.0, -2.2)][i]
 		var goal := home
 		var stop := 0.2
 		if t != null:
@@ -73,7 +83,7 @@ func _guards(lv: int, delta: float) -> void:
 			a.swing = 0.45
 			c.anim.play("Melee_1H_Attack_Slice_Horizontal", 0.05, 1.5)
 			var ang: float = (t.pos - a.pos).angle()
-			g.fx.slash(Vector3(a.pos.x, 0, a.pos.y), ang, reach, 1.2, Color(0.45, 0.9, 1.0), 0.18, false, randf() < 0.5)
+			g.fx.slash(Vector3(a.pos.x, 0, a.pos.y), ang, reach, 1.2, Color(1.0, 0.8, 0.3) if evo else Color(0.45, 0.9, 1.0), 0.18, false, randf() < 0.5)
 			for z in g.enemies:
 				if z.dead:
 					continue
@@ -92,17 +102,30 @@ func _guards(lv: int, delta: float) -> void:
 func _summon() -> void:
 	var c: Dictionary = Models.character(Data.hero_model("knight"), false)
 	g.add_child(c.root)
-	c.root.scale = Vector3.ONE * 1.1
+	c.root.scale = Vector3.ONE * (1.3 if legion else 1.1)
+	var tone := Color(1.0, 0.72, 0.15) if legion else Color(0.3, 0.82, 1.0)
 	var tint := StandardMaterial3D.new()
 	tint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	tint.albedo_color = Color(0.1, 0.55, 1.0, 0.62)
-	Models.set_overlay(c.meshes, tint)
-	var glow: MeshInstance3D = g.fx.billboard("fx_glow", Vector3.ZERO, 3.2, Color(0.2, 0.65, 1.0, 0.5))
+	tint.albedo_color = Color(1.0, 0.6, 0.05, 0.36) if legion else Color(0.1, 0.55, 1.0, 0.62)
+	if legion:
+		# estatuas de oro macizo, con sus luces y sombras
+		var gold := StandardMaterial3D.new()
+		gold.albedo_color = Color(0.88, 0.5, 0.06)
+		gold.roughness = 0.35
+		gold.metallic_specular = 0.8
+		gold.rim_enabled = true
+		gold.rim = 0.5
+		gold.rim_tint = 0.4
+		for mi in c.meshes:
+			mi.material_override = gold
+	else:
+		Models.set_overlay(c.meshes, tint)
+	var glow: MeshInstance3D = g.fx.billboard("fx_glow", Vector3.ZERO, 3.2, Color(tone, 0.5))
 	glow.reparent(c.root, false)
 	glow.position = Vector3(0, 1.3, 0)
 	# circulo azul a sus pies para no confundirlo con un enemigo
-	var mark: MeshInstance3D = g.fx.runes(Color(0.3, 0.8, 1.0))
+	var mark: MeshInstance3D = g.fx.runes(tone)
 	mark.get_parent().remove_child(mark) if mark.get_parent() != null else null
 	c.root.add_child(mark)
 	mark.position = Vector3(0, 0.08, 0)
@@ -110,15 +133,16 @@ func _summon() -> void:
 	var p: Vector2 = g.pos + Vector2(2.0 if guards.is_empty() else -2.0, 0.5)
 	c.root.position = Vector3(p.x, 0, p.y)
 	c.anim.play("Idle_A")
-	g.fx.pillar(p, 0.7, Color(0.35, 0.85, 1.0), 7.0, 0.5)
-	g.fx.ring(p, 2.0, Color(0.35, 0.85, 1.0), 0.45, 0.1, 0.4)
+	g.fx.pillar(p, 0.7, tone, 7.0, 0.5)
+	g.fx.ring(p, 2.0, tone, 0.45, 0.1, 0.4)
 	guards.append({"c": c, "pos": p, "cd": 0.5, "face": 0.0, "swing": 0.0})
 
 
 # ------------------------------------------------------------------ BARRERA SAGRADA
 
 func _barrier(lv: int, delta: float) -> void:
-	var top := 1 + int(lv >= 3) + int(lv >= 5)
+	aegis = lv >= Data.EVOLVED
+	var top := 1 + int(lv >= 3) + int(lv >= 5) + int(aegis)
 	if dome == null:
 		_make_dome()
 		charges = top
@@ -155,8 +179,9 @@ func _make_dome() -> void:
 	sm.rings = 14
 	dome = MeshInstance3D.new()
 	dome.mesh = sm
-	var sh := Shader.new()
-	sh.code = """
+	if _dome_shader == null:
+		_dome_shader = Shader.new()
+		_dome_shader.code = """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_back;
 uniform float power = 0.7;
@@ -168,11 +193,11 @@ void fragment() {
 }
 """
 	var mat := ShaderMaterial.new()
-	mat.shader = sh
+	mat.shader = _dome_shader
 	dome.material_override = mat
 	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	g.add_child(dome)
-	for i in range(3):
+	for i in range(4):
 		var s: Node3D = Models.prop("items/shield_badge_color.gltf", false)
 		s.scale = Vector3.ONE * 0.7
 		g.add_child(s)
@@ -192,6 +217,15 @@ func absorb() -> bool:
 	g.fx.spark(Vector3(g.pos.x, 1.8, g.pos.y), 3.2, Color(1.0, 0.85, 0.4), 0.2, 4.0)
 	g.fx.number(Vector3(g.pos.x, 3.2, g.pos.y), "BLOQUEO", Color("#ffd35a"), 0.9)
 	Sfx.play("hit", -2.0)
+	if aegis:
+		g.fx.blast(g.pos, 5.0, Color(1.0, 0.97, 0.8), Color(1.0, 0.72, 0.2))
+		g.fx.pillar(g.pos, 1.4, Color(1.0, 0.85, 0.4), 9.0, 0.5)
+		g.shake = maxf(g.shake, 0.8)
+		for z in g.enemies:
+			if not z.dead and z.pos.distance_to(g.pos) < 5.0 + z.r:
+				if not z.boss:
+					z["stun"] = 1.0
+				g._hit(z, g._dmg(55.0), Vector2.ZERO, false)
 	for z in g.enemies:
 		if not z.dead and not z.boss and z.pos.distance_to(g.pos) < 3.0 + z.r:
 			z.kb += (z.pos - g.pos).normalized() * 9.0
@@ -201,7 +235,8 @@ func absorb() -> bool:
 # ------------------------------------------------------------------ MINAS RUNICAS
 
 func _mines(lv: int, delta: float) -> void:
-	var top := 5 + (2 if lv >= 2 else 0)
+	var evo := lv >= Data.EVOLVED
+	var top := 5 + (2 if lv >= 2 else 0) + (3 if evo else 0)
 	mine_t -= delta
 	if mine_t <= 0.0:
 		mine_t = g._cd(3.0 - 0.2 * lv)
@@ -211,9 +246,9 @@ func _mines(lv: int, delta: float) -> void:
 				p += Vector2(2.6, 0).rotated(randf() * TAU)
 			if mines.size() >= top:
 				_free_mine(mines.pop_front())
-			_drop_mine(p)
-	var rad := 2.6 + (0.8 if lv >= 3 else 0.0)
-	var dmg: float = g._dmg(30.0) * (1.4 if lv >= 4 else 1.0)
+			_drop_mine(p, evo)
+	var rad := 2.6 + (0.8 if lv >= 3 else 0.0) + (0.8 if evo else 0.0)
+	var dmg: float = g._dmg(30.0) * (1.4 if lv >= 4 else 1.0) * (1.2 if evo else 1.0)
 	var keep: Array = []
 	for m in mines:
 		m.t += delta
@@ -221,17 +256,36 @@ func _mines(lv: int, delta: float) -> void:
 		var core: Node3D = m.core
 		core.visible = armed and fmod(m.t * 2.5, 1.0) < 0.6
 		var boom := false
-		if armed:
+		if m.has("fuse"):
+			# en cadena: tiembla y jala a los de alrededor antes de estallar
+			m.fuse -= delta
+			core.visible = true
+			m.node.scale = Vector3.ONE * (1.6 + 0.25 * sin(m.t * 60.0))
+			for z in g.enemies:
+				if not z.dead and not z.boss and z.pos.distance_to(m.pos) < 5.0:
+					z.pos = z.pos.move_toward(m.pos, 7.0 * delta)
+			boom = m.fuse <= 0.0
+		elif armed:
 			for z in g.enemies:
 				if not z.dead and z.pos.distance_to(m.pos) < z.r + 1.0:
-					boom = true
+					if evo:
+						m["fuse"] = 0.35
+						g.fx.ring(m.pos, 5.0, Color(1.0, 0.8, 0.3), 0.35, 0.06, 0.15)
+					else:
+						boom = true
 					break
 		if not boom:
 			keep.append(m)
 			continue
 		g.fx.blast(m.pos, rad, Color(1.0, 0.8, 0.35), Color(0.9, 0.25, 0.05))
 		g.fx.debris(Vector3(m.pos.x, 0.3, m.pos.y), Color(0.35, 0.28, 0.22), 10, 8.0)
-		g.fx.scorch(m.pos, rad * 0.7)
+		if not evo or randf() < 0.3:
+			g.fx.scorch(m.pos, rad * 0.7)
+		if evo:
+			g._pickup("coin", m.pos, 1)
+			for o in mines:
+				if o != m and not o.has("fuse") and o.pos.distance_to(m.pos) < 5.0:
+					o["fuse"] = 0.3
 		for z in g.enemies:
 			if not z.dead and z.pos.distance_to(m.pos) < rad + z.r:
 				g._hit(z, dmg, Vector2.ZERO, true)
@@ -262,14 +316,14 @@ func _part(root: Node3D, mesh: Mesh, mat: Material, pos: Vector3) -> MeshInstanc
 	return mi
 
 
-func _drop_mine(p: Vector2) -> void:
+func _drop_mine(p: Vector2, gold := false) -> void:
 	var root := Node3D.new()
 	var body := CylinderMesh.new()
 	body.top_radius = 0.42
 	body.bottom_radius = 0.6
 	body.height = 0.3
 	body.radial_segments = 12
-	_part(root, body, _flat(Color(0.24, 0.24, 0.28)), Vector3(0, 0.16, 0))
+	_part(root, body, _flat(Color(1.0, 0.72, 0.18), 0.35) if gold else _flat(Color(0.24, 0.24, 0.28)), Vector3(0, 0.16, 0))
 	var rim := TorusMesh.new()
 	rim.inner_radius = 0.42
 	rim.outer_radius = 0.54

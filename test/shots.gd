@@ -20,7 +20,7 @@ func _ready() -> void:
 	Save.hdata().xp = 300
 	Save.hdata().pts = {"hp": 6, "atk": 4, "def": 2, "crit": 3, "spd": 1, "cdr": 0}
 	Save.best_wave = 14
-	Save.diff_unlocked = 1
+	Save.cleared = [1, 0, 0]
 	Save.items = [{"type": "espada", "r": 3, "lvl": 32}, {"type": "casco", "r": 2, "lvl": 22}, {"type": "armadura", "r": 3, "lvl": 31},
 		{"type": "guantes", "r": 1, "lvl": 11}, {"type": "botas", "r": 2, "lvl": 21}, {"type": "anillo", "r": 2, "lvl": 12},
 		{"type": "martillo", "r": 3, "lvl": 5}, {"type": "lanza", "r": 1, "lvl": 9}, {"type": "casco", "r": 0, "lvl": 4},

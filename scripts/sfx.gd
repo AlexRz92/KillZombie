@@ -5,6 +5,7 @@ const NAMES := ["slash", "hit", "kunai", "bolt", "frost", "boom", "gem", "coin",
 	"click", "upgrade", "chest", "gameover", "spit", "whoosh", "rumble", "fire", "tab", "open", "epic", "legend"]
 
 var streams := {}
+var muted := false
 var players: Array = []
 var last_play := {}
 var music: AudioStreamPlayer
@@ -32,7 +33,7 @@ func _ready() -> void:
 
 
 func play(n: String, vol_db := 0.0, pitch_var := 0.08) -> void:
-	if not Save.sfx_on or not streams.has(n):
+	if muted or not Save.sfx_on or not streams.has(n):
 		return
 	var now := Time.get_ticks_msec()
 	if now - int(last_play.get(n, 0)) < 45:

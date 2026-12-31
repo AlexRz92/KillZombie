@@ -2,6 +2,7 @@ extends Control
 ## Pantalla de carga: barra de progreso y precarga de modelos e iconos.
 
 const UI = preload("res://scripts/ui.gd")
+const Warmup = preload("res://scripts/warmup.gd")
 
 signal finished
 const TIPS := [
@@ -133,8 +134,19 @@ func _run() -> void:
 	await get_tree().process_frame
 	Icons.build_all()
 	while not Icons.done:
-		target = 0.68 + 0.3 * Icons.progress
+		target = 0.68 + 0.14 * Icons.progress
 		await get_tree().process_frame
+	status.text = "Preparando poderes..."
+	var w := Warmup.new()
+	add_child(w)
+	var busy := [true]
+	(func():
+		await w.run()
+		busy[0] = false).call()
+	while busy[0]:
+		target = 0.82 + 0.17 * w.progress
+		await get_tree().process_frame
+	w.queue_free()
 	target = 1.0
 	status.text = "¡Listo!"
 	while shown < 0.999 or Time.get_ticks_msec() - t0 < 1700:

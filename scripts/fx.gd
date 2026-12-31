@@ -198,6 +198,7 @@ const SH_POOL := """
 shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec4 color : source_color = vec4(0.35, 0.85, 0.15, 1.0);
+uniform vec4 hi : source_color = vec4(0.8, 1.0, 0.35, 1.0);
 uniform float fade = 1.0;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 void fragment() {
@@ -209,7 +210,7 @@ void fragment() {
 	float rim = smoothstep(0.62, 0.86, d) * edge;
 	float bubbles = smoothstep(0.74, 0.84, n2) * edge;
 	vec3 c = mix(color.rgb * 0.5, color.rgb, n);
-	c = mix(c, vec3(0.8, 1.0, 0.35), clamp(rim * 0.75 + bubbles * 0.7, 0.0, 1.0));
+	c = mix(c, hi.rgb, clamp(rim * 0.75 + bubbles * 0.7, 0.0, 1.0));
 	ALBEDO = c * 1.15;
 	ALPHA = edge * (0.6 + 0.25 * n) * fade;
 }
@@ -245,10 +246,11 @@ var lights: Array = []
 var labels: Array = []
 var _tex := {}
 var _quad: QuadMesh
-var _shaders := {}
+# compartidos entre partidas: crearlos de nuevo obligaba a prepararlos otra vez y daba un tiron
+static var _shaders := {}
 var _sectors := {}
 var _sphere: SphereMesh
-var noise_tex: NoiseTexture2D
+static var noise_tex: NoiseTexture2D
 var font: Font
 
 
@@ -261,6 +263,8 @@ func _ready() -> void:
 	_sphere.radial_segments = 20
 	_sphere.rings = 10
 	font = load("res://assets/fonts/LilitaOne-Regular.ttf")
+	if not _shaders.is_empty():
+		return
 	noise_tex = NoiseTexture2D.new()
 	noise_tex.width = 128
 	noise_tex.height = 128
@@ -1019,11 +1023,11 @@ func number(pos: Vector3, text: String, color: Color, size := 1.0) -> void:
 
 # ------------------------------------------------------------------ PODERES NUEVOS
 
-func poison_pool(pos: Vector2, r: float, life: float) -> void:
+func poison_pool(pos: Vector2, r: float, life: float, col := Color(0.35, 0.85, 0.15), hi := Color(0.8, 1.0, 0.35)) -> void:
 	var root := Node3D.new()
 	root.position = Vector3(pos.x, 0.05, pos.y)
 	add_child(root)
-	var m := smat("pool", {"color": Color(0.35, 0.85, 0.15)})
+	var m := smat("pool", {"color": col, "hi": hi})
 	var mi := MeshInstance3D.new()
 	mi.mesh = _quad
 	mi.material_override = m
@@ -1031,7 +1035,7 @@ func poison_pool(pos: Vector2, r: float, life: float) -> void:
 	mi.basis = Basis(Vector3.RIGHT, -PI / 2.0)
 	mi.scale = Vector3.ONE * r * 2.3
 	root.add_child(mi)
-	var em := emitter(Color(0.55, 1.0, 0.2), 12, 0.9, 0.5, 1.4)
+	var em := emitter(col.lerp(hi, 0.4), 12, 0.9, 0.5, 1.4)
 	em.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
 	em.emission_ring_axis = Vector3.UP
 	em.emission_ring_radius = r * 0.8
@@ -1040,7 +1044,7 @@ func poison_pool(pos: Vector2, r: float, life: float) -> void:
 	em.position.y = 0.1
 	root.add_child(em)
 	var li := OmniLight3D.new()
-	li.light_color = Color(0.4, 1.0, 0.2)
+	li.light_color = col.lightened(0.2)
 	li.light_energy = 1.2
 	li.omni_range = r * 2.2
 	li.position.y = 0.8
@@ -1094,7 +1098,7 @@ func black_hole(pull: float) -> Node3D:
 	var fm := StandardMaterial3D.new()
 	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	fm.albedo_color = Color(0.2, 0.0, 0.35, 0.35)
+	fm.albedo_color = Color(0.2, 0.0, 0.35, 0.35 if pull < 7.5 else 0.2)
 	floor_mi.material_override = fm
 	floor_mi.position.y = 0.06
 	floor_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1118,9 +1122,9 @@ func black_hole(pull: float) -> Node3D:
 	return root
 
 
-func black_hole_step(node: Node3D, t: float, dur: float, delta: float) -> void:
+func black_hole_step(node: Node3D, t: float, dur: float, delta: float, big := 1.0) -> void:
 	var grow := minf(1.0, t / 0.25)
-	var shrink := clampf((dur - t) / 0.2, 0.3, 1.0)
+	var shrink := clampf((dur - t) / 0.2, 0.3, 1.0) * big
 	node.get_node("core").scale = Vector3.ONE * 1.7 * grow * shrink * (1.0 + 0.08 * sin(t * 18.0))
 	for k in range(3):
 		var r: Node3D = node.get_node("ring%d" % k)
@@ -1164,18 +1168,39 @@ func _flame_jet(length: float, half: float, amount: int, size: float, life: floa
 	return p
 
 
-func flame_cone(length: float, half: float) -> Node3D:
+func flame_cone(length: float, half: float, blue := false) -> Node3D:
 	var root := Node3D.new()
-	root.add_child(_flame_jet(length, half, 130, 1.45, 0.45, [Color(1.0, 0.95, 0.6), Color(1.0, 0.62, 0.08), Color(0.92, 0.25, 0.02), Color(0.45, 0.08, 0.02, 0.0)], 1.5))
+	var body := [Color(1.0, 0.95, 0.6), Color(1.0, 0.62, 0.08), Color(0.92, 0.25, 0.02), Color(0.45, 0.08, 0.02, 0.0)]
+	var core := [Color(1.0, 1.0, 0.85), Color(1.0, 0.8, 0.2), Color(1.0, 0.45, 0.02, 0.0)]
+	if blue:
+		body = [Color(0.85, 0.97, 1.0), Color(0.25, 0.72, 1.0), Color(0.12, 0.3, 0.95), Color(0.12, 0.05, 0.45, 0.0)]
+		core = [Color(1.0, 1.0, 1.0), Color(0.6, 0.92, 1.0), Color(0.2, 0.55, 1.0, 0.0)]
+	root.add_child(_flame_jet(length, half, 170 if blue else 130, 1.45, 0.45, body, 1.5))
 	root.add_child(_flame_jet(length * 1.1, half, 18, 1.7, 0.8, [Color(0.2, 0.16, 0.14, 0.0), Color(0.2, 0.17, 0.16, 0.45), Color(0.15, 0.14, 0.14, 0.0)], 3.0))
-	root.add_child(_flame_jet(length * 0.5, half * 0.5, 30, 0.6, 0.25, [Color(1.0, 1.0, 0.85), Color(1.0, 0.8, 0.2), Color(1.0, 0.45, 0.02, 0.0)], 0.0))
+	root.add_child(_flame_jet(length * 0.5, half * 0.5, 30, 0.6, 0.25, core, 0.0))
+	if blue:
+		# gira con el heroe: el chorro tiene que moverse entero, si no parecen nubes sueltas
+		for j in root.get_children():
+			j.local_coords = true
 	var li := OmniLight3D.new()
-	li.light_color = Color(1.0, 0.55, 0.2)
+	li.light_color = Color(0.35, 0.65, 1.0) if blue else Color(1.0, 0.55, 0.2)
 	li.light_energy = 1.3
 	li.omni_range = length * 1.1
 	li.position = Vector3(0, 0.3, length * 0.4)
 	root.add_child(li)
 	return root
+
+
+var _light_mat: StandardMaterial3D
+
+## Capa dorada para objetos hechos de luz.
+func light_mat() -> StandardMaterial3D:
+	if _light_mat == null:
+		_light_mat = StandardMaterial3D.new()
+		_light_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_light_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_light_mat.albedo_color = Color(1.0, 0.86, 0.4, 0.85)
+	return _light_mat
 
 
 func flame_stop(node: Node3D) -> void:

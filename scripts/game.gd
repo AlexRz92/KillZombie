@@ -80,7 +80,13 @@ var boss_reinf_t := 0.0
 var regen := 0.0
 var gold_mult := 1.0
 var sim_mode := false
+var warm := false            # ensayo escondido durante la carga (warmup.gd)
+var frames_run := 0
+static var _sh := {}         # efectos de pantalla compartidos entre partidas
 var diff: Dictionary
+var chapter: Dictionary
+var hazards := preload("res://scripts/hazards.gd").new()
+var prewarm: Array = []        # modelos de enemigos que se crean de a poco, para que no tironeen al salir
 var vortices: Array = []
 var pools: Array = []
 var dragon_t := 0.0
@@ -140,7 +146,9 @@ var hurt_vig: ColorRect
 func _ready() -> void:
 	bosses.setup(self)
 	randomize()
+	chapter = Data.CHAPTERS[0 if Save.trial != "" else Save.chapter]
 	world = WorldScript.new()
+	world.theme = chapter.id
 	add_child(world)
 	fx = FxScript.new()
 	add_child(fx)
@@ -186,16 +194,21 @@ func _ready() -> void:
 	_refresh_skills()
 	world.update(pos)
 	# precarga de enemigos para evitar tirones
-	for i in range(14):
-		for m in ["zA", "zB", "zC", "zD"]:
-			if i < 4:
-				_release(_new_enemy_model(m), m)
+	for m in chapter.normal:
+		for i in range(4):
+			_release(_new_enemy_model(m), m)
+	for k in chapter.special:
+		for i in range(2):
+			prewarm.append(Data.ENEMIES[k].models[0])
+	hazards.setup(self)
+	if warm:
+		return
 	Sfx.start_music()
 	var opening := "¡SOBREVIVE!"
 	if trial != "":
 		opening = "PRUEBA DE ASCENSO"
-	elif Data.RANKS.has(hero_id):
-		opening = Data.title(hero_id, Save.rank_of(hero_id)).to_upper()
+	else:
+		opening = chapter.name.to_upper()
 	_banner(opening, Color("#ffcf3a"))
 
 
@@ -311,6 +324,7 @@ func _release_joy() -> void:
 
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
+	frames_run += 1
 	if state == "play":
 		time += delta
 		_update_player(delta)
@@ -330,6 +344,10 @@ func _process(delta: float) -> void:
 		ability.update(delta)
 		powers.update(delta)
 		gadgets.update(delta)
+		hazards.update(delta)
+		if not prewarm.is_empty() and frames_run % 12 == 0:
+			var pm: String = prewarm.pop_front()
+			_release(_new_enemy_model(pm), pm)
 		_update_atmosphere(delta)
 		enemies = enemies.filter(func(z): return not z.dead)
 		_check_level()
@@ -426,7 +444,7 @@ func _start_wave(w: int) -> void:
 	wave_t = 0.0
 	spawn_acc = 0.0
 	wave_total = int(round(Data.wave_count(w) * diff.count))
-	wave_mix = Data.wave_mix(w, wave_mix.map(func(k): return k[0]))
+	wave_mix = Data.wave_mix(w, wave_mix.map(func(k): return k[0]), chapter.special)
 	var bi: int = Data.BOSS_WAVES.get(w, -1)
 	if bi >= 0:
 		wave_total = int(wave_total * 0.5)
@@ -490,13 +508,13 @@ func _release(c: Dictionary, m: String) -> void:
 
 func _spawn(kind: String, p: Vector2) -> Dictionary:
 	var e: Dictionary = Data.ENEMIES[kind]
-	var models: Array = e.models
+	var models: Array = chapter.normal if kind == "normal" else e.models
 	var m: String = models[randi() % models.size()]
 	var c := _get_model(m)
 	var w := maxi(wave, 1)
-	var hpv: float = e.hp * Data.wave_hp(w) * diff.hp
+	var hpv: float = e.hp * Data.wave_hp(w) * diff.hp * chapter.hp
 	var z := {"id": next_id, "kind": kind, "m": m, "c": c, "pos": p, "hp": hpv, "maxhp": hpv, "wave": wave,
-		"speed": e.speed * Data.wave_speed(w) * diff.spd * randf_range(0.9, 1.1), "r": e.r, "dmg": e.dmg * Data.wave_dmg(w) * diff.dmg,
+		"speed": e.speed * Data.wave_speed(w) * diff.spd * randf_range(0.9, 1.1), "r": e.r, "dmg": e.dmg * Data.wave_dmg(w) * diff.dmg * chapter.dmg,
 		"xp": maxi(1, int(round(e.xp * (1.0 + 0.04 * (w - 1))))),
 		"flash": 0.0, "kb": Vector2.ZERO, "slow": 0.0, "hitcd": {}, "dead": false, "boss": false,
 		"atk": randf_range(1.0, 2.5), "act": 0.0, "walk": e.walk, "attack": e.attack, "face": 0.0}
@@ -513,20 +531,22 @@ func _spawn(kind: String, p: Vector2) -> Dictionary:
 
 func _spawn_boss(bi: int, forced := -1) -> void:
 	if boss_order.is_empty():
-		boss_order = range(Data.BOSSES.size())
+		boss_order = chapter.bosses.duplicate()
 		boss_order.shuffle()
 		if boss_order[0] == last_first_boss:
 			boss_order.push_back(boss_order.pop_front())
 		last_first_boss = boss_order[0]
+		# la ultima oleada es siempre el señor del mapa
+		boss_order = boss_order.slice(0, 4) + [chapter.final]
 	var idx: int = forced if forced >= 0 else boss_order[bi % boss_order.size()]
 	var b: Dictionary = Data.BOSSES[idx]
 	var slot := bi % Data.BOSS_SLOT_HP.size()
 	var p := pos + Vector2.RIGHT.rotated(randf() * TAU) * 11.0
 	var c := _new_enemy_model(b.model)
 	c.shadow.scale = Vector3.ONE * b.r * 2.6
-	var hpv: float = Data.BOSS_SLOT_HP[slot] * float(b.hp) * Data.wave_hp(wave) * diff.hp
+	var hpv: float = Data.BOSS_SLOT_HP[slot] * float(b.hp) * Data.wave_hp(wave) * diff.hp * chapter.hp
 	var z := {"id": next_id, "kind": b.id, "def": idx, "m": b.model, "c": c, "pos": p, "hp": hpv, "wave": wave,
-		"speed": b.speed, "r": b.r, "dmg": Data.BOSS_SLOT_DMG[slot] * float(b.dmg) * Data.wave_dmg(wave) * diff.dmg, "xp": 40, "flash": 0.0, "kb": Vector2.ZERO, "slow": 0.0,
+		"speed": b.speed, "r": b.r, "dmg": Data.BOSS_SLOT_DMG[slot] * float(b.dmg) * Data.wave_dmg(wave) * diff.dmg * chapter.dmg, "xp": 40, "flash": 0.0, "kb": Vector2.ZERO, "slow": 0.0,
 		"hitcd": {}, "dead": false, "boss": true, "name": b.name, "atk": 1.8, "act": 0.0, "busy": 0.0, "drive": 0.0, "last": [],
 		"dir": Vector2.ZERO, "walk": b.walk, "attack": b.attack, "face": 0.0}
 	z["maxhp"] = z.hp
@@ -639,6 +659,23 @@ func _update_enemies(delta: float) -> void:
 				z.act = 0.9
 				c.anim.play(z.attack, 0.1)
 				_shaman_heal(z)
+		elif z.kind == "cactling":
+			# se planta, avisa y suelta espinas en todas direcciones
+			z.atk -= delta
+			if z.atk <= 0.0 and dist < 8.0:
+				z.atk = 4.2
+				z["spike"] = 0.7
+				z.act = 0.9
+				c.anim.play(z.attack, 0.1)
+				fx.telegraph(z.pos, 1.6, 0.7, Color(1.0, 0.55, 0.15, 0.9))
+			var sk: float = z.get("spike", 0.0)
+			if sk > 0.0:
+				vel = Vector2.ZERO
+				z["spike"] = sk - delta
+				if sk - delta <= 0.0:
+					for q in range(6):
+						_enemy_shot(z.pos, Vector2.RIGHT.rotated(TAU * q / 6.0), z.dmg, "spike", 7.5)
+					Sfx.play("kunai", -6.0)
 		elif z.kind == "bat":
 			vel = (dir + dir.orthogonal() * sin(time * 4.0 + z.id) * 0.9).normalized() * sp
 		elif z.kind == "spider" or z.kind == "frog":
@@ -708,11 +745,23 @@ func _enemy_shot(from: Vector2, dir: Vector2, dmg: float, kind: String, spd := 7
 			n.scale = Vector3.ONE * 1.5
 		"boss":
 			n = _enemy_orb(col, 0.42)
+		"spike":
+			n = Node3D.new()
+			var sm := CylinderMesh.new()
+			sm.top_radius = 0.0
+			sm.bottom_radius = 0.13
+			sm.height = 0.75
+			sm.radial_segments = 6
+			var sp := MeshInstance3D.new()
+			sp.mesh = sm
+			sp.material_override = fx._flat_mat(Color(1.0, 0.93, 0.62))
+			sp.rotation.x = PI / 2.0
+			n.add_child(sp)
 		_:
 			n = _enemy_orb(Color(0.65, 0.25, 0.95), 0.38)
 	add_child(n)
 	n.position = Vector3(from.x, 1.2, from.y)
-	if kind == "arrow":
+	if kind == "arrow" or kind == "spike":
 		n.rotation.y = atan2(dir.x, dir.y)
 		fx.trail(n, Vector3.ZERO, 8, 0.14, Color(1.0, 0.9, 0.8), Color(1.0, 0.25, 0.15), 2.0, 0.0)
 	eshots.append({"node": n, "pos": from, "vel": dir * spd, "dmg": dmg, "life": 4.0})
@@ -935,7 +984,7 @@ func _update_sweeps(delta: float) -> void:
 
 
 func _hitstop(dur: float) -> void:
-	if hitstop_cd > 0.0 or state != "play" or sim_mode:
+	if hitstop_cd > 0.0 or state != "play" or sim_mode or warm:
 		return
 	hitstop_cd = 0.22
 	Engine.time_scale = 0.06
@@ -948,21 +997,26 @@ func _do_kunai(lv: int) -> bool:
 		return false
 	var n := 1 + int(lv >= 2) + int(lv >= 4) + (2 if lv >= 5 else 0)
 	var base: float = (t.pos - pos).angle()
+	var evo := lv >= Data.EVOLVED
+	if evo:
+		n = 10
+		fx.ring(pos, 2.2, Color(0.75, 0.88, 1.0), 0.25, 0.08, 0.1)
 	for i in range(n):
-		var a := base + (i - (n - 1) / 2.0) * 0.16
+		var a := base + ((i - (n - 1) / 2.0) * 0.16 if not evo else TAU * i / n)
 		var v := Vector2.RIGHT.rotated(a)
 		var node := Models.prop("weapons/dagger_A.gltf", false)
 		node.scale = Vector3.ONE * 1.8
 		add_child(node)
 		fx.trail(node, Vector3.ZERO, 7, 0.16, Color(0.85, 0.93, 1.0), Color(0.25, 0.4, 0.75), 1.2, 0.0)
 		shots.append({"k": "kunai", "node": node, "pos": pos + v * 0.5, "vel": v * 16.0, "dmg": _dmg(8.0) * (1.3 if lv >= 4 else 1.0),
-			"life": 0.9, "pierce": 1 + int(lv >= 3), "hit": {}, "y": 1.3})
+			"life": 0.9, "pierce": 5 if evo else 1 + int(lv >= 3), "hit": {}, "y": 1.3})
 	Sfx.play("kunai", -4.0)
 	return true
 
 
 func _orbit(lv: int) -> void:
-	var n := 2 + int(lv >= 2) + int(lv >= 4) + (2 if lv >= 5 else 0)
+	var evo := lv >= Data.EVOLVED
+	var n := 9 if evo else 2 + int(lv >= 2) + int(lv >= 4) + (2 if lv >= 5 else 0)
 	while orbit_nodes.size() < n:
 		var s: Node3D = fx.sword(Color(1.0, 0.42, 0.05), 0.9)
 		add_child(s)
@@ -982,11 +1036,19 @@ func _orbit(lv: int) -> void:
 	var dmg := _dmg(9.0) * (1.4 if lv >= 4 else 1.0)
 	for i in range(n):
 		var a := orbit_ang * spd + TAU * i / n
-		var p := pos + Vector2.RIGHT.rotated(a) * rad
+		var r_i := rad
+		var turn := 1.0
+		if evo:
+			# 4 dentro, 5 fuera y al reves
+			var inner := i < 4
+			turn = 1.0 if inner else -1.0
+			a = orbit_ang * spd * turn * (1.0 if inner else 0.8) + TAU * (i if inner else i - 4) / (4.0 if inner else 5.0)
+			r_i = 2.5 if inner else 4.7
+		var p := pos + Vector2.RIGHT.rotated(a) * r_i
 		var node: Node3D = orbit_nodes[i]
 		node.position = Vector3(p.x, 1.1, p.y)
 		# espada tumbada, la punta apunta en la direccion del giro
-		var fwd := Vector3(-sin(a), 0, cos(a))
+		var fwd := Vector3(-sin(a), 0, cos(a)) * turn
 		node.basis = Basis.looking_at(fwd, Vector3.UP) * Basis(Vector3.RIGHT, -PI / 2.0) * Basis(Vector3.UP, PI / 2.0)
 		node.basis = node.basis.scaled(Vector3.ONE * 2.1)
 		for z in enemies:
@@ -1002,7 +1064,8 @@ func _do_bolt(lv: int) -> bool:
 	var t = _nearest(pos, 12.0)
 	if t == null:
 		return false
-	var times := 2 if lv >= 5 else 1
+	var evo := lv >= Data.EVOLVED
+	var times := 3 if evo else (2 if lv >= 5 else 1)
 	var hit := {}
 	for k in range(times):
 		var chain := 3 + (2 if lv >= 2 else 0)
@@ -1018,6 +1081,13 @@ func _do_bolt(lv: int) -> bool:
 				fx.bolt(to + Vector3(1.5, 14, -1.5), to)
 				fx.ring(cur.pos, 1.6, Color(0.55, 0.8, 1.0), 0.3, 0.1, 0.4)
 				fx.flash_light(to + Vector3(0, 1.5, 0), Color(0.5, 0.75, 1.0), 5.0, 6.0, 0.2)
+				if evo:
+					fx.bolt(to + Vector3(-2.0, 14, 1.0), to)
+					fx.blast(cur.pos, 2.8, Color(0.8, 0.93, 1.0), Color(0.2, 0.45, 1.0))
+					fx.scorch(cur.pos, 1.8)
+					for z in enemies:
+						if not z.dead and z != cur and z.pos.distance_to(cur.pos) < 2.8 + z.r:
+							_hit(z, dmg * 0.7, (z.pos - cur.pos).normalized() * 6.0, false)
 			else:
 				fx.bolt(from, to)
 			fx.spark(to, 2.6, Color(0.65, 0.85, 1.0), 0.2, 4.0)
@@ -1036,6 +1106,10 @@ func _do_frost(lv: int) -> bool:
 	var rad := 4.2 + 1.0 * (int(lv >= 2) + int(lv >= 5) * 2)
 	var dmg := _dmg(14.0) * (1.4 if lv >= 3 else 1.0)
 	var freeze := 2.0 + (1.5 if lv >= 4 else 0.0)
+	var evo := lv >= Data.EVOLVED
+	if evo:
+		rad = 8.6
+		dmg *= 1.5
 	for z in enemies:
 		if z.dead:
 			continue
@@ -1043,9 +1117,14 @@ func _do_frost(lv: int) -> bool:
 		if d.length() < rad + z.r:
 			_hit(z, dmg, d.normalized() * 7.0, false)
 			z.slow = freeze
+			if evo and not z.boss:
+				z["stun"] = 1.5
 			z["tint"] = Models.freeze_mat
 			Models.set_overlay(z.c.meshes, Models.freeze_mat)
 	fx.frost_nova(pos, rad)
+	if evo:
+		fx.frost_nova(pos, rad * 0.5)
+		fx.ring(pos, rad, Color(0.8, 0.95, 1.0), 0.7, 0.05, 0.3)
 	shake = maxf(shake, 0.3)
 	Sfx.play("frost")
 	return true
@@ -1054,7 +1133,7 @@ func _do_frost(lv: int) -> bool:
 func _do_meteor(lv: int) -> bool:
 	if _nearest(pos, 13.0) == null:
 		return false
-	var n := 1 + int(lv >= 2) + int(lv >= 4) + (3 if lv >= 5 else 0)
+	var n := 1 + int(lv >= 2) + int(lv >= 4) + (3 if lv >= 5 else 0) + (2 if lv >= Data.EVOLVED else 0)
 	var rad := 2.4 + (1.0 if lv >= 3 else 0.0)
 	for i in range(n):
 		var t = _nearest(pos + Vector2(randf_range(-5, 5), randf_range(-5, 5)), 13.0)
@@ -1073,7 +1152,7 @@ func _do_meteor(lv: int) -> bool:
 		fx.trail(ball, Vector3.ZERO, 7, 0.5, Color(1.0, 0.8, 0.4), Color(1.0, 0.25, 0.02), 1.6)
 		var dur := 0.75 + 0.18 * i
 		fx.telegraph(target, rad, dur, Color(1.0, 0.45, 0.1, 0.85))
-		timed.append({"t": dur, "dur": dur, "k": "meteor", "pos": target, "r": rad, "node": ball,
+		timed.append({"t": dur, "dur": dur, "k": "meteor", "pos": target, "r": rad, "node": ball, "burn": lv >= Data.EVOLVED,
 			"dmg": _dmg(40.0) * (1.4 if lv >= 4 else 1.0)})
 	return true
 
@@ -1084,7 +1163,7 @@ func _do_poison(lv: int) -> bool:
 	var t = _nearest(pos, 11.0)
 	if t == null:
 		return false
-	var n := 1 + int(lv >= 2) + int(lv >= 5)
+	var n := 1 + int(lv >= 2) + int(lv >= 5) - int(lv >= Data.EVOLVED)
 	for i in range(n):
 		var tg = _nearest(pos + Vector2(randf_range(-4, 4), randf_range(-4, 4)), 11.0)
 		if tg == null:
@@ -1101,9 +1180,21 @@ func _do_poison(lv: int) -> bool:
 func _make_pool(p: Vector2, lv: int) -> void:
 	var r := 2.3 + (0.7 if lv >= 3 else 0.0)
 	var life := 4.0 * (2.0 if lv >= 5 else 1.0)
-	fx.poison_pool(p, r, life)
+	var evo := lv >= Data.EVOLVED
+	if evo:
+		r = 4.4
+		life = 7.0
+		fx.poison_pool(p, r, life, Color(0.42, 0.01, 0.06), Color(0.95, 0.12, 0.18))
+	else:
+		fx.poison_pool(p, r, life)
 	pools.append({"pos": p, "r": r, "life": life, "t": 0.0, "tick": 0.0,
-		"dmg": _dmg(5.0) * (1.4 if lv >= 4 else 1.0), "slow": 0.9 if lv >= 4 else 0.6})
+		"dmg": _dmg(5.0) * (1.4 if lv >= 4 else 1.0) * (1.4 if evo else 1.0), "slow": 0.9 if lv >= 4 else 0.6, "drain": evo})
+
+
+## Suelo en llamas que dejan los meteoros evolucionados.
+func _burn_pool(p: Vector2, r: float, dmg: float) -> void:
+	fx.poison_pool(p, r, 2.6, Color(1.0, 0.33, 0.03), Color(1.0, 0.85, 0.35))
+	pools.append({"pos": p, "r": r, "life": 2.6, "t": 0.0, "tick": 0.3, "dmg": dmg, "slow": 0.0})
 
 
 func _update_pools(delta: float) -> void:
@@ -1113,16 +1204,23 @@ func _update_pools(delta: float) -> void:
 		var now: bool = pl.tick <= 0.0
 		if now:
 			pl.tick = 0.5
+		var fed := 0
 		for z in enemies:
 			if z.dead:
 				continue
 			if z.pos.distance_to(pl.pos) < pl.r + z.r * 0.6:
-				if z.slow <= 0.0:
-					z["tint"] = Models.poison_mat
-					Models.set_overlay(z.c.meshes, Models.poison_mat)
-				z.slow = maxf(z.slow, pl.slow)
+				if pl.slow > 0.0:
+					if z.slow <= 0.0:
+						z["tint"] = Models.poison_mat
+						Models.set_overlay(z.c.meshes, Models.poison_mat)
+					z.slow = maxf(z.slow, pl.slow)
 				if now:
+					fed += 1
 					_hit(z, pl.dmg, Vector2.ZERO, false)
+		if fed > 0 and pl.get("drain", false) and hp < max_hp:
+			var heal := max_hp * minf(0.004 * fed, 0.016)
+			hp = minf(max_hp, hp + heal)
+			fx.burst(Vector3(pos.x, 1.0, pos.y), Color(1.0, 0.3, 0.35), 4, 1.4, 0.35, 0.6, 2.0, "fx_spark", true)
 	pools = pools.filter(func(pl): return pl.t < pl.life)
 
 
@@ -1140,19 +1238,24 @@ func _do_vortex(lv: int) -> bool:
 
 
 func _add_vortex(p: Vector2, lv: int) -> void:
-	var pull := 5.0 + (1.6 if lv >= 2 else 0.0)
+	var evo := lv >= Data.EVOLVED
+	var pull := 5.0 + (1.6 if lv >= 2 else 0.0) + (2.2 if evo else 0.0)
 	var node: Node3D = fx.black_hole(pull)
 	node.position = Vector3(p.x, 0.0, p.y)
+	if evo:
+		node.scale = Vector3(1.0, 1.0, 1.0)
+		for k in ["core", "ring0", "ring1", "ring2"]:
+			node.get_node(k).position.y = 2.1
 	add_child(node)
 	vortices.append({"node": node, "pos": p, "t": 0.0, "tick": 0.0, "pull": pull, "lv": lv,
-		"dur": 2.0 + (0.7 if lv >= 4 else 0.0), "dmg": _dmg(5.0) * (1.4 if lv >= 3 else 1.0)})
+		"dur": 2.0 + (0.7 if lv >= 4 else 0.0), "dmg": _dmg(5.0) * (1.4 if lv >= 3 else 1.0) * (1.4 if evo else 1.0)})
 
 
 func _update_vortices(delta: float) -> void:
 	for v in vortices:
 		v.t += delta
 		v.tick -= delta
-		fx.black_hole_step(v.node, v.t, v.dur, delta)
+		fx.black_hole_step(v.node, v.t, v.dur, delta, 1.35 if v.lv >= Data.EVOLVED else 1.0)
 		var tick: bool = v.tick <= 0.0
 		if tick:
 			v.tick = 0.3
@@ -1167,7 +1270,7 @@ func _update_vortices(delta: float) -> void:
 			if tick:
 				_hit(z, v.dmg, Vector2.ZERO, false)
 		if v.t >= v.dur:
-			var rad := 3.6 + (1.2 if v.lv >= 4 else 0.0)
+			var rad := 3.6 + (1.2 if v.lv >= 4 else 0.0) + (2.0 if v.lv >= Data.EVOLVED else 0.0)
 			for z in enemies:
 				if not z.dead and z.pos.distance_to(v.pos) < rad + z.r:
 					_hit(z, v.dmg * 6.0, (z.pos - v.pos).normalized() * 9.0, true)
@@ -1183,9 +1286,10 @@ func _do_arrows(lv: int) -> bool:
 	var t = _nearest(pos, 11.0)
 	if t == null:
 		return false
-	var zones := 1 + int(lv >= 2) + int(lv >= 5)
+	var evo := lv >= Data.EVOLVED
+	var zones := 4 if evo else 1 + int(lv >= 2) + int(lv >= 5)
 	var count := 9 + (4 if lv >= 3 else 0) + (10 if lv >= 5 else 0)
-	var dmg := _dmg(6.0) * (1.4 if lv >= 4 else 1.0)
+	var dmg := _dmg(6.0) * (1.4 if lv >= 4 else 1.0) * (1.3 if evo else 1.0)
 	for i in range(zones):
 		var tg = _nearest(pos + Vector2(randf_range(-5, 5), randf_range(-5, 5)), 11.0)
 		if tg == null:
@@ -1200,6 +1304,9 @@ func _do_arrows(lv: int) -> bool:
 			node.rotation = Vector3(PI / 2.0, 0, 0)
 			node.visible = false
 			add_child(node)
+			if evo:
+				node.scale = Vector3.ONE * 2.0
+				Models.set_overlay(Models.meshes(node), fx.light_mat())
 			timed.append({"t": 0.75 + j * 0.04, "k": "arrow", "pos": center + off, "dmg": dmg, "node": node, "dur": 0.38})
 	Sfx.play("kunai", -2.0)
 	return true
@@ -1215,9 +1322,15 @@ func _do_dragon(lv: int) -> bool:
 	dragon_len = 6.0 + (1.8 if lv >= 2 else 0.0)
 	dragon_half = deg_to_rad(26.0 * (1.6 if lv >= 5 else 1.0))
 	dragon_dmg = _dmg(4.0) * (1.4 if lv >= 3 else 1.0)
+	var evo := lv >= Data.EVOLVED
+	if evo:
+		dragon_t = 2.2
+		dragon_len = 8.6
+		dragon_half = deg_to_rad(38.0)
+		dragon_dmg *= 1.5
 	if dragon_node != null:
 		dragon_node.queue_free()
-	dragon_node = fx.flame_cone(dragon_len, dragon_half)
+	dragon_node = fx.flame_cone(dragon_len, dragon_half, evo)
 	add_child(dragon_node)
 	_aim(dragon_dir)
 	Sfx.play("fire", -2.0)
@@ -1232,8 +1345,11 @@ func _update_dragon(delta: float) -> void:
 		dragon_node = null
 		return
 	dragon_t -= delta
+	var evo := dragon_lv >= Data.EVOLVED
 	var tg = _nearest(pos, 9.0)
-	if tg != null:
+	if evo:
+		dragon_dir = dragon_dir.rotated(delta * 5.8)
+	elif tg != null:
 		var want: Vector2 = (tg.pos - pos).normalized()
 		dragon_dir = Vector2.from_angle(lerp_angle(dragon_dir.angle(), want.angle(), minf(1.0, delta * 5.0)))
 	facing = atan2(dragon_dir.x, dragon_dir.y)
@@ -1568,6 +1684,8 @@ func _update_timed(delta: float) -> void:
 						if d.length() < t.r + z.r:
 							_hit(z, t.dmg, d.normalized() * 9.0, true)
 					fx.explosion(t.pos, t.r)
+					if t.get("burn", false):
+						_burn_pool(t.pos, 2.3, t.dmg * 0.12)
 					Sfx.play("boom", -4.0)
 					shake = maxf(shake, 0.8)
 	timed = timed.filter(func(t): return t.t > 0.0)
@@ -1627,6 +1745,10 @@ func _build_choices() -> void:
 			pool_ids.append(id)
 	pool_ids.shuffle()
 	choices = []
+	# una evolucion lista sale siempre, la primera
+	for id in skills.keys():
+		if Data.can_evolve(id, skills) and choices.size() < 2:
+			choices.append(id)
 	for id in pool_ids:
 		if not choices.has(id):
 			choices.append(id)
@@ -1634,6 +1756,20 @@ func _build_choices() -> void:
 			break
 	if choices.is_empty():
 		choices = ["_heal", "_gold"]
+
+
+func _on_evolve(id: String) -> void:
+	var col: Color = Data.SKILLS[id].color
+	_banner("¡%s!" % Data.EVOLVE[id].name.to_upper(), Color("#ffd35a"))
+	fx.pillar(pos, 1.6, col, 12.0, 0.9)
+	fx.ring(pos, 6.0, Color(1.0, 0.85, 0.4), 0.7, 0.1, 0.3)
+	fx.runes_burst(pos, 4.0, col)
+	shake = 1.0
+	Sfx.play("legend")
+	if id == "fire":
+		for n in orbit_nodes:
+			n.queue_free()
+		orbit_nodes = []
 
 
 func _pick(id: String) -> void:
@@ -1645,6 +1781,8 @@ func _pick(id: String) -> void:
 	else:
 		skills[id] = skills.get(id, 0) + 1
 		timers[id] = 0.2
+		if skills[id] == Data.EVOLVED:
+			_on_evolve(id)
 		match id:
 			"heart":
 				max_hp *= 1.2
@@ -1704,7 +1842,7 @@ func _build_atmosphere() -> void:
 	sh.reparent(hero.root, false)
 	sh.position = Vector3(0, 0.025, 0)
 	# motas de luz flotando alrededor
-	motes = fx.emitter(Color(1.0, 0.85, 0.45), 22, 4.0, 0.14, 0.35)
+	motes = fx.emitter(WorldScript.LOOK[chapter.id].mote, 22, 4.0, 0.14, 0.35)
 	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	motes.emission_box_extents = Vector3(11, 2.0, 13)
 	motes.local_coords = false
@@ -1713,8 +1851,10 @@ func _build_atmosphere() -> void:
 	hurt_vig = ColorRect.new()
 	hurt_vig.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hurt_vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var code := Shader.new()
-	code.code = "shader_type canvas_item;\nuniform float amount = 0.0;\nvoid fragment() {\n\tfloat v = smoothstep(0.25, 0.75, length((UV - 0.5) * vec2(1.0, 0.8)));\n\tCOLOR = vec4(0.75, 0.02, 0.02, v * amount);\n}\n"
+	var code: Shader = _sh.get("hurt", Shader.new())
+	_sh["hurt"] = code
+	if code.code == "":
+		code.code = "shader_type canvas_item;\nuniform float amount = 0.0;\nvoid fragment() {\n\tfloat v = smoothstep(0.25, 0.75, length((UV - 0.5) * vec2(1.0, 0.8)));\n\tCOLOR = vec4(0.75, 0.02, 0.02, v * amount);\n}\n"
 	var m := ShaderMaterial.new()
 	m.shader = code
 	hurt_vig.material = m
@@ -1727,7 +1867,7 @@ func _update_atmosphere(delta: float) -> void:
 	dust_t -= delta
 	if moving and dust_t <= 0.0:
 		dust_t = 0.16
-		fx.burst(Vector3(pos.x - sin(facing) * 0.5, 0.15, pos.y - cos(facing) * 0.5), Color(0.72, 0.62, 0.45, 0.55), 3, 0.9, 0.45, 0.5, -0.5)
+		fx.burst(Vector3(pos.x - sin(facing) * 0.5, 0.15, pos.y - cos(facing) * 0.5), {"pradera": Color(0.72, 0.62, 0.45, 0.55), "cementerio": Color(0.5, 0.52, 0.62, 0.5), "desierto": Color(0.95, 0.78, 0.5, 0.7)}[chapter.id], 3, 0.9, 0.45, 0.5, -0.5)
 	var amount := clampf(hurt_cd / 0.55, 0.0, 1.0) * 0.6 if hurt_cd <= 0.55 else 0.0
 	if hp < max_hp * 0.3:
 		amount = maxf(amount, 0.35 + 0.2 * sin(time * 6.0))
@@ -1748,10 +1888,11 @@ func _end(win: bool) -> void:
 		else:
 			hero.anim.play("Cheering" if hero.anim.has_animation("Cheering") else "Idle_A", 0.2)
 	var reached := wave if win else maxi(0, wave - (1 if wave_state == "active" and wave_alive > 0 else 0))
-	var gold := int((run_gold + kills / 5 + reached * 10 + (250 if win else 0)) * diff.gold)
+	var gold := int((run_gold + kills / 5 + reached * 10 + (250 if win else 0)) * diff.gold * chapter.gold)
 	var hxp := int((kills * 0.5 + reached * 18 + (250 if win else 0)) * diff.xp)
+	var opened := ""
 	if win:
-		Save.diff_unlocked = maxi(Save.diff_unlocked, mini(Save.difficulty + 1, 2))
+		opened = Save.clear_map(Save.chapter, Save.difficulty)
 	var lv := Save.add_hero_xp(hero_id, hxp)
 	Save.gold += gold
 	Save.games += 1
@@ -1761,7 +1902,7 @@ func _end(win: bool) -> void:
 	for it in run_loot:
 		Save.add_item(it)
 	Save.last_run = {"win": win, "wave": reached, "kills": kills, "time": time, "gold": gold, "xp": hxp, "lv_from": lv.from,
-		"lv_to": lv.to, "points": lv.points, "level": level, "loot": run_loot.duplicate()}
+		"lv_to": lv.to, "points": lv.points, "level": level, "loot": run_loot.duplicate(), "opened": opened}
 	Save.save_game()
 	if sim_mode:
 		return
@@ -1779,6 +1920,8 @@ var _wave_shown := -1
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
+	if warm:
+		layer.layer = -5
 	add_child(layer)
 	hud = Control.new()
 	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1787,8 +1930,10 @@ func _build_hud() -> void:
 	var vig := ColorRect.new()
 	vig.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var vs := Shader.new()
-	vs.code = "shader_type canvas_item;\nvoid fragment() {\n\tvec2 p = UV - 0.5;\n\tfloat v = smoothstep(0.35, 0.85, length(p * vec2(1.0, 0.75)));\n\tCOLOR = vec4(0.05, 0.02, 0.1, v * 0.55);\n}\n"
+	var vs: Shader = _sh.get("vig", Shader.new())
+	_sh["vig"] = vs
+	if vs.code == "":
+		vs.code = "shader_type canvas_item;\nvoid fragment() {\n\tvec2 p = UV - 0.5;\n\tfloat v = smoothstep(0.35, 0.85, length(p * vec2(1.0, 0.75)));\n\tCOLOR = vec4(0.05, 0.02, 0.1, v * 0.55);\n}\n"
 	var vm := ShaderMaterial.new()
 	vm.shader = vs
 	vig.material = vm
@@ -1948,7 +2093,7 @@ func _portrait() -> Texture2D:
 
 
 func _skill_frame(lv: int) -> int:
-	return [0, 0, 1, 2, 3, 3][clampi(lv, 0, 5)]
+	return [0, 0, 1, 2, 3, 3, 3][clampi(lv, 0, 6)]
 
 
 func _skill_slot(id: String, lv: int, size: float, show_pips := true) -> Control:
@@ -1968,7 +2113,12 @@ func _skill_slot(id: String, lv: int, size: float, show_pips := true) -> Control
 	ic.offset_top = pad * 0.6
 	ic.offset_bottom = -pad * (1.6 if show_pips else 0.8)
 	root.add_child(ic)
-	if show_pips:
+	if lv >= Data.EVOLVED:
+		UI.shine(root, "ui_slot_3", 0.8, 0.7)
+		var st := UI.star_row(1, 1, size * 0.34)
+		st.position = Vector2(size * 0.33, size * 0.7)
+		root.add_child(st)
+	elif show_pips:
 		var top := Data.skill_max(id)
 		var pp := UI.pips(lv, top, Color("#ffd84a"), maxi(5, int(size * 0.1)))
 		pp.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -2102,7 +2252,8 @@ func _show_levelup() -> void:
 ## icono a la izquierda; nombre y nivel, tipo, descripcion y barra de niveles a la derecha.
 func _skill_card(id: String) -> Button:
 	var b := UI.tap_area()
-	b.custom_minimum_size = Vector2(490, 156)
+	b.custom_minimum_size = Vector2(490, 172)
+	var evo := not id.begins_with("_") and Data.can_evolve(id, skills)
 	var name := ""
 	var desc := ""
 	var lv := 0
@@ -2124,17 +2275,38 @@ func _skill_card(id: String) -> Button:
 		desc = ds[mini(lv, ds.size() - 1)]
 		if id == "slash" and Data.ATTACK_DESC.has(hero_id):
 			desc = Data.ATTACK_DESC[hero_id][mini(lv, 4)]
+		if evo:
+			name = Data.EVOLVE[id].name
+			desc = Data.EVOLVE[id].desc
 		kind = "ATAQUE" if s.type == "weapon" else "PASIVA"
 		kcol = Color("#ffa066") if s.type == "weapon" else Color("#7ac8ff")
 		icon_name = s.icon
 		frame = _skill_frame(lv + 1)
+	if evo:
+		kind = "¡EVOLUCIÓN!"
+		kcol = Color("#ffd35a")
 	var pn := UI.panel("dark")
 	pn.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(pn)
+	if evo:
+		# carta dorada, para que no pase desapercibida
+		var gp := Panel.new()
+		var gs := StyleBoxFlat.new()
+		gs.bg_color = Color(0.55, 0.32, 0.04, 0.55)
+		gs.set_corner_radius_all(18)
+		gs.set_border_width_all(4)
+		gs.border_color = Color("#ffd35a")
+		gs.shadow_color = Color(1.0, 0.7, 0.2, 0.45)
+		gs.shadow_size = 14
+		gp.add_theme_stylebox_override("panel", gs)
+		gp.set_anchors_preset(Control.PRESET_FULL_RECT)
+		gp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(gp)
+		UI.shine(gp, "ui_slot_3", 0.35, 0.4)
 	# icono centrado en su marco
 	var box := Control.new()
-	box.position = Vector2(20, 28)
+	box.position = Vector2(20, 36)
 	box.size = Vector2(100, 100)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var fr := UI.ui_image("ui_slot_%d" % frame, Vector2.ZERO)
@@ -2154,7 +2326,7 @@ func _skill_card(id: String) -> Button:
 	nl.clip_text = true
 	b.add_child(nl)
 	# etiqueta de nivel a la derecha
-	var tag := "" if kind == "PREMIO" else ("NUEVO" if lv == 0 else "Nv %d" % (lv + 1))
+	var tag := "" if kind == "PREMIO" or evo else ("NUEVO" if lv == 0 else "Nv %d" % (lv + 1))
 	if tag != "":
 		var tl := UI.label(tag, 16, Color("#ffe27a") if lv == 0 else Color("#8dff8d"), 5)
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -2169,8 +2341,13 @@ func _skill_card(id: String) -> Button:
 	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dl.label_settings.line_spacing = 0
 	dl.position = Vector2(x, 66)
-	dl.size = Vector2(w, 52)
+	dl.size = Vector2(w, 46)
 	b.add_child(dl)
+	if kind != "PREMIO" and not evo:
+		var hint := _evolve_hint(id)
+		if hint != null:
+			hint.position = Vector2(x, 113)
+			b.add_child(hint)
 	if kind != "PREMIO":
 		# cinco tramos: los que tienes, el que ganas ahora y los que faltan
 		var top := Data.skill_max(id)
@@ -2179,9 +2356,9 @@ func _skill_card(id: String) -> Button:
 			var seg := Panel.new()
 			var sb := StyleBoxFlat.new()
 			sb.set_corner_radius_all(4)
-			sb.bg_color = Color("#e9c46a") if k < lv else (Color("#8dff8d") if k == lv else Color("#0c0d1c"))
+			sb.bg_color = Color("#ffd35a") if evo else Color("#e9c46a") if k < lv else (Color("#8dff8d") if k == lv else Color("#0c0d1c"))
 			seg.add_theme_stylebox_override("panel", sb)
-			seg.position = Vector2(x + k * (sw + 5.0), 128)
+			seg.position = Vector2(x + k * (sw + 5.0), 144)
 			seg.size = Vector2(sw, 9)
 			seg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			b.add_child(seg)
@@ -2189,6 +2366,29 @@ func _skill_card(id: String) -> Button:
 		Sfx.play("click")
 		_pick(id))
 	return b
+
+
+## Linea con la receta: en un ataque, la pasiva que lo evoluciona; en una pasiva, los ataques que evoluciona.
+func _evolve_hint(id: String) -> Control:
+	var h := UI.hbox(4)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if Data.EVOLVE.has(id):
+		var w: String = Data.EVOLVE[id].with
+		h.add_child(UI.label("Evoluciona con", 14, Color("#ffd35a"), 3))
+		h.add_child(UI.icon(Data.SKILLS[w].icon, 24))
+		h.add_child(UI.label(Data.SKILLS[w].name, 14, Color("#8dff8d") if skills.has(w) else Color("#d8daf0"), 3))
+		return h
+	var of: Array = []
+	for k in Data.EVOLVE:
+		if Data.EVOLVE[k].with == id and skills.has(k):
+			of.append(k)
+	if of.is_empty():
+		h.free()
+		return null
+	h.add_child(UI.label("Evoluciona tu poder", 14, Color("#ffd35a"), 3))
+	for k in of:
+		h.add_child(UI.icon(Data.SKILLS[k].icon, 24))
+	return h
 
 
 func _show_pause() -> void:
@@ -2266,6 +2466,11 @@ func _show_results(win: bool, gold: int) -> void:
 		var ul := UI.label("¡Subiste a nivel %d! +%d punto%s" % [r.lv_to, r.points, "" if r.points == 1 else "s"], 20, Color("#ffe27a"), 6)
 		ul.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		pv.add_child(ul)
+	if r.get("opened", "") != "":
+		var ol := UI.label(r.opened, 20, Color("#8dff8d"), 6)
+		ol.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ol.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pv.add_child(ol)
 	if run_loot.size() > 0:
 		pv.add_child(UI.label("Botín:", 20, Color("#e8dcff"), 5))
 		var lh := UI.hbox(8)

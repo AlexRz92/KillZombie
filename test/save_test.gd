@@ -32,12 +32,18 @@ func _ready() -> void:
 		got[inf.hero] = inf.rank
 		ok(inf.lvl == 31, "mismo nivel en la rama extra")
 	ok(got == {"knight": 1, "mage": 2}, "rangos de las ramas extra: %s" % str(got))
+	ok(Save.cleared == [2, 0, 0] and Save.chapter == 0 and Save.map_open(1) and not Save.map_open(2), "lo ganado abre el segundo mapa")
+	ok(Save.clear_map(0, 0) == "", "repetir una victoria no desbloquea nada")
+	ok(Save.clear_map(1, 0).contains("Dunas") and Save.map_open(2) and Save.top_diff(1) == 1 and Save.top_diff(2) == 0, "ganar el cementerio abre el desierto")
+	Save.chapter = 2
+	Save.difficulty = 0
+	Save.save_game()
 	# releer del disco
 	Save.load_game()
-	ok(Save.gold == 7777 and Save.slots_used() == 3 and Save.hdata().pts.atk == 7, "se relee igual")
+	ok(Save.gold == 7777 and Save.slots_used() == 3 and Save.hdata().pts.atk == 7 and Save.chapter == 2 and Save.cleared == [2, 1, 0], "se relee igual")
 	# personaje nuevo desde cero
 	Save.use_slot(4)
-	ok(Save.hero == Data.NOVICE and Save.gold == 250 and Save.hdata().lvl == 1 and Save.diff_unlocked == 0, "personaje nuevo desde 0")
+	ok(Save.hero == Data.NOVICE and Save.gold == 250 and Save.hdata().lvl == 1 and Save.top_diff(0) == 0 and not Save.map_open(1), "personaje nuevo desde 0")
 	ok(Save.trial_rank("mage") == 1 and Save.trial_rank("rogue") == 1, "novato puede elegir cualquiera")
 	Save.gold = 5000
 	Save.complete_trial("rogue")

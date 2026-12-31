@@ -25,7 +25,8 @@ var progress := {}           # {lvl, xp, free, pts{stat: puntos}} del heroe
 const OLD_HERO_COSTS := {"barbarian": 500, "rogue": 800, "mage": 1100, "ranger": 1400}
 var pity := {}               # id de cofre -> aperturas sin premio mayor
 var difficulty := 0
-var diff_unlocked := 0
+var chapter := 0             # mapa elegido
+var cleared: Array = [0, 0, 0]   # por mapa, cuantas dificultades seguidas se han ganado (0..3)
 var music_on := true
 var sfx_on := true
 
@@ -56,7 +57,8 @@ func reset_defaults() -> void:
 	hero = Data.NOVICE
 	ranks = {}
 	difficulty = 0
-	diff_unlocked = 0
+	chapter = 0
+	cleared = [0, 0, 0]
 	progress = _new_hero_entry()
 	pity = {}
 	best_time = 0.0
@@ -128,7 +130,7 @@ func _split_branches() -> void:
 	if others.is_empty():
 		return
 	var prog: Dictionary = progress.duplicate(true)
-	var unlocked := diff_unlocked
+	var done: Array = cleared.duplicate()
 	for i in range(others.size()):
 		if i + 1 >= SLOTS:
 			break
@@ -136,7 +138,7 @@ func _split_branches() -> void:
 		hero = others[i][0]
 		ranks = {hero: others[i][1]}
 		progress = prog.duplicate(true)
-		diff_unlocked = unlocked
+		cleared = done.duplicate()
 		ensure_weapon()
 		slots[i + 1] = _dump()
 	_read_slot(slots[0])
@@ -168,8 +170,17 @@ func _read_slot(d: Dictionary) -> void:
 	best_wave = int(d.get("best_wave", 0))
 	games = int(d.get("games", 0))
 	difficulty = clampi(int(d.get("difficulty", 0)), 0, 2)
-	diff_unlocked = clampi(int(d.get("diff_unlocked", 0)), 0, 2)
-	difficulty = mini(difficulty, diff_unlocked)
+	var cl = d.get("cleared", null)
+	if typeof(cl) == TYPE_ARRAY:
+		for i in range(mini(cleared.size(), cl.size())):
+			cleared[i] = clampi(int(cl[i]), 0, 3)
+	else:
+		# partida anterior a los mapas: lo ganado cuenta para la pradera
+		cleared[0] = clampi(int(d.get("diff_unlocked", 0)), 0, 2)
+	chapter = clampi(int(d.get("chapter", 0)), 0, Data.CHAPTERS.size() - 1)
+	if not map_open(chapter):
+		chapter = 0
+	difficulty = mini(difficulty, top_diff(chapter))
 	var pt = d.get("pity", {})
 	if typeof(pt) == TYPE_DICTIONARY:
 		for k in pt.keys():
@@ -215,7 +226,7 @@ func _dump() -> Dictionary:
 	return {"gold": gold, "items": items.duplicate(true), "equipped": equipped.duplicate(), "best_time": best_time,
 		"best_kills": best_kills, "best_wave": best_wave, "games": games, "hero": hero, "ranks": ranks.duplicate(),
 		"progress": progress.duplicate(true), "pity": pity.duplicate(), "difficulty": difficulty,
-		"diff_unlocked": diff_unlocked, "power": power()}
+		"chapter": chapter, "cleared": cleared.duplicate(), "power": power()}
 
 
 func save_game() -> void:
@@ -232,6 +243,32 @@ func save_game() -> void:
 func reset_progress() -> void:
 	reset_defaults()
 	save_game()
+
+
+# ------------------------------------------------------------------ MAPAS
+
+## Un mapa se abre al ganar el anterior en cualquier dificultad.
+func map_open(i: int) -> bool:
+	return i <= 0 or int(cleared[i - 1]) >= 1
+
+
+## Dificultad mas alta que se puede jugar en ese mapa.
+func top_diff(i: int) -> int:
+	return mini(int(cleared[i]), 2)
+
+
+## Anota una victoria. Devuelve el texto de lo que se desbloqueo ("" si nada).
+func clear_map(i: int, d: int) -> String:
+	if d + 1 <= int(cleared[i]):
+		return ""
+	var first := int(cleared[i]) == 0
+	cleared[i] = d + 1
+	var out: Array = []
+	if first and i + 1 < Data.CHAPTERS.size():
+		out.append("¡Nuevo mapa: %s!" % Data.CHAPTERS[i + 1].name)
+	if d < 2:
+		out.append("¡Desbloqueaste %s en %s!" % [Data.DIFFICULTY[d + 1].name, Data.CHAPTERS[i].name])
+	return "\n".join(out)
 
 
 # ------------------------------------------------------------------ ESPACIOS DE PERSONAJE

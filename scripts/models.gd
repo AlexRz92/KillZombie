@@ -165,10 +165,91 @@ func character(def: Dictionary, shadow := true) -> Dictionary:
 					smi.set_surface_override_material(0, Outfit.new().shield_material(def.outfit.cls, def.outfit.gear.guantes))
 			weapons.append(wp)
 			ms.append_array(meshes(wp))
+	if def.has("crown") and skel:
+		var hb := BoneAttachment3D.new()
+		hb.bone_name = "head"
+		skel.add_child(hb)
+		var cr := _nemes()
+		hb.add_child(cr)
+		ms.append_array(meshes(cr))
 	var ap := AnimationPlayer.new()
 	model.add_child(ap)
 	ap.add_animation_library("", library(def.get("rig", "M")))
 	return {"root": root, "model": model, "anim": ap, "meshes": ms, "skel": skel, "weapons": weapons, "body": body_ms, "gear": []}
+
+
+## Tocado de faraon a rayas, con cobra y barba postiza. Va sobre el hueso de la cabeza.
+func _nemes() -> Node3D:
+	var n := Node3D.new()
+	n.rotation.x = -0.3
+	n.scale = Vector3.ONE * 0.92
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(0.93, 0.62, 0.12)
+	gold.roughness = 0.45
+	gold.metallic_specular = 0.7
+	gold.rim_enabled = true
+	gold.rim = 0.3
+	var blue := gold.duplicate()
+	blue.albedo_color = Color(0.07, 0.2, 0.52)
+	var add := func(mesh: Mesh, mat: Material, p: Vector3, rot := Vector3.ZERO, sc := Vector3.ONE) -> void:
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = mat
+		mi.position = p
+		mi.rotation = rot
+		mi.scale = sc
+		n.add_child(mi)
+	# casquete: anillos apilados que se cierran hacia arriba, alternando color
+	for i in range(8):
+		var a0 := PI * 0.5 * i / 8.0
+		var a1 := PI * 0.5 * (i + 1) / 8.0
+		var ring := CylinderMesh.new()
+		ring.bottom_radius = 0.66 * cos(a0)
+		ring.top_radius = 0.66 * cos(a1)
+		ring.height = 0.56 * (sin(a1) - sin(a0))
+		ring.radial_segments = 20
+		ring.rings = 1
+		add.call(ring, gold if i % 2 == 0 else blue, Vector3(0, 0.52 + 0.28 * (sin(a0) + sin(a1)), -0.03))
+	# caidas a los lados y detras, tambien a rayas
+	for i in range(9):
+		var y := 0.52 - 0.105 * i
+		var w := 0.2 + 0.018 * i
+		var bx := BoxMesh.new()
+		bx.size = Vector3(w, 0.106, 0.34)
+		var m = gold if i % 2 == 1 else blue
+		for s in [-1.0, 1.0]:
+			add.call(bx, m, Vector3((0.6 + 0.016 * i) * s, y, 0.06 + 0.02 * i), Vector3(0, 0, 0.05 * s))
+		var bk := BoxMesh.new()
+		bk.size = Vector3(1.16, 0.106, 0.2)
+		add.call(bk, m, Vector3(0, y, -0.5))
+	# diadema, cobra y barba
+	var band := CylinderMesh.new()
+	band.bottom_radius = 0.69
+	band.top_radius = 0.68
+	band.height = 0.1
+	band.radial_segments = 20
+	add.call(band, gold, Vector3(0, 0.56, -0.03))
+	var neck := CylinderMesh.new()
+	neck.bottom_radius = 0.07
+	neck.top_radius = 0.1
+	neck.height = 0.34
+	neck.radial_segments = 8
+	add.call(neck, gold, Vector3(0, 0.76, 0.66), Vector3(0.18, 0, 0), Vector3(1.3, 1, 0.6))
+	var hd := SphereMesh.new()
+	hd.radius = 0.1
+	hd.height = 0.18
+	hd.radial_segments = 8
+	hd.rings = 4
+	var red := gold.duplicate()
+	red.albedo_color = Color(0.85, 0.1, 0.08)
+	add.call(hd, red, Vector3(0, 0.95, 0.73))
+	var beard := CylinderMesh.new()
+	beard.bottom_radius = 0.1
+	beard.top_radius = 0.06
+	beard.height = 0.34
+	beard.radial_segments = 8
+	add.call(beard, blue, Vector3(0, -0.12, 0.5), Vector3(-0.15, 0, 0))
+	return n
 
 
 var _sizes := {}

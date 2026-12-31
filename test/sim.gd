@@ -3,6 +3,7 @@ extends "res://scripts/game.gd"
 ## Variables: SIM_HERO, SIM_GEAR (0 basico, 1 medio, 2 alto, 3 maximo), SIM_LVL (nivel del personaje), SIM_SEED
 
 var steps := 0
+var evolved := 0
 var max_steps := 36000
 var last_wave := 0
 var boss_t0 := 0.0
@@ -21,6 +22,7 @@ func _ready() -> void:
 			Save.ranks = {h: maxi(1, int(OS.get_environment("SIM_RANK")))}
 	if OS.get_environment("SIM_DIFF") != "":
 		Save.difficulty = int(OS.get_environment("SIM_DIFF"))
+	Save.chapter = int(OS.get_environment("SIM_MAP"))
 	var g := int(OS.get_environment("SIM_GEAR"))
 	if g > 0:
 		var cfg: Dictionary = [{}, {"r": 1, "lvl": 8}, {"r": 2, "lvl": 18}, {"r": 3, "lvl": 32}, {"r": 0, "lvl": 10}][g]
@@ -118,7 +120,16 @@ func _process(_d: float) -> void:
 		super._process(0.05)
 		steps += 1
 		if state == "levelup":
-			_pick(choices[randi() % choices.size()])
+			# como un jugador que busca evoluciones: la toma si sale y prefiere las recetas a medias
+			var want: String = choices[randi() % choices.size()]
+			for c in choices:
+				if Data.can_evolve(c, skills):
+					want = c
+					evolved += 1
+					break
+				if randf() < 0.6 and (Data.EVOLVE.has(c) and skills.has(c)):
+					want = c
+			_pick(want)
 		if wave != last_wave:
 			if verbose and last_wave > 0:
 				print("  wave %2d done t=%4.0f lv=%2d hp=%3d%% alive=%2d kills=%3d gold=%3d skills=%s" % [last_wave, time, level, int(hp / max_hp * 100.0), enemies.size(), kills, run_gold, _skills_str()])
@@ -163,7 +174,7 @@ func _finish() -> void:
 			int(boss.hp / boss.maxhp * 100.0) if boss != null else 0])
 		get_tree().quit()
 		return
-	print("RESULT hero=%s gear=%s lvl=%s win=%s wave=%d time=%.0f kills=%d level=%d gold=%d runxp=%d skills=%s" % [
-		hero_id, OS.get_environment("SIM_GEAR"), OS.get_environment("SIM_LVL"), str(Save.last_run.get("win", false)), Save.last_run.get("wave", wave),
+	print("RESULT evo=%d map=%d hero=%s gear=%s lvl=%s win=%s wave=%d time=%.0f kills=%d level=%d gold=%d runxp=%d skills=%s" % [
+		evolved, Save.chapter, hero_id, OS.get_environment("SIM_GEAR"), OS.get_environment("SIM_LVL"), str(Save.last_run.get("win", false)), Save.last_run.get("wave", wave),
 		time, kills, level, Save.last_run.get("gold", 0), Save.last_run.get("xp", 0), _skills_str()])
 	get_tree().quit()

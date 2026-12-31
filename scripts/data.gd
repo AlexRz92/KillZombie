@@ -101,11 +101,37 @@ static func affinity_text(hero_id: String) -> String:
 const STAT_NAMES := {"atk": "Ataque", "hp": "Vida", "def": "Defensa", "crit": "Crítico", "spd": "Velocidad", "cdr": "Enfriamiento", "atkp": "Ataque %"}
 
 const MAX_SKILL := 5
+const EVOLVED := 6       # nivel de un poder evolucionado
 const PICKUP_RANGE := 5.0   # alcance base para recoger gemas y oro
 
 
 static func skill_max(id: String) -> int:
 	return int(SKILLS[id].get("max", MAX_SKILL))
+
+## Evoluciones: el poder al nivel 5 + tener la pasiva indicada = una carta dorada al subir de nivel.
+const EVOLVE := {
+	"kunai": {"with": "clock", "name": "Tormenta de acero", "desc": "Diez kunais en todas direcciones que lo atraviesan todo"},
+	"fire": {"with": "boots", "name": "Carrusel solar", "desc": "Dos anillos de espadas ardientes giran en sentidos contrarios"},
+	"bolt": {"with": "clover", "name": "Juicio del trueno", "desc": "Tres rayos encadenados que estallan al caer"},
+	"frost": {"with": "clock", "name": "Cero absoluto", "desc": "Una nova enorme que congela por completo a los enemigos"},
+	"meteor": {"with": "fury", "name": "Lluvia apocalíptica", "desc": "Ocho meteoros que dejan el suelo en llamas"},
+	"guardian": {"with": "heart", "name": "Legión ancestral", "desc": "Tres guardianes dorados con golpes más fuertes"},
+	"barrier": {"with": "shield", "name": "Égida divina", "desc": "Bloquea 4 golpes y cada bloqueo estalla en luz"},
+	"mines": {"with": "greed", "name": "Campo minado dorado", "desc": "Las minas atraen, estallan en cadena y sueltan oro"},
+	"poison": {"with": "regen", "name": "Pantano vampírico", "desc": "Charcos gigantes que te devuelven vida"},
+	"vortex": {"with": "magnet", "name": "Singularidad", "desc": "Agujeros negros inmensos con un colapso devastador"},
+	"arrows": {"with": "clover", "name": "Diluvio celestial", "desc": "Flechas de luz sobre cuatro zonas a la vez"},
+	"dragon": {"with": "fury", "name": "Aliento ancestral", "desc": "Fuego azul que gira y barre todo a tu alrededor"},
+}
+
+
+static func can_evolve(id: String, skills: Dictionary) -> bool:
+	return EVOLVE.has(id) and skills.get(id, 0) == MAX_SKILL and skills.has(EVOLVE[id].with)
+
+
+static func skill_name(id: String, lv: int) -> String:
+	return EVOLVE[id].name if lv >= EVOLVED and EVOLVE.has(id) else SKILLS[id].name
+
 
 const SKILLS := {
 	"slash": {"name": "Golpe del arma", "icon": "s_slash", "type": "weapon", "color": Color("#ffffff"),
@@ -338,6 +364,15 @@ const MODELS := {
 	"demon": {"file": "Demon.gltf", "scale": 1.25},
 	"mushroom": {"file": "MushroomKing.gltf", "scale": 1.2},
 	"dino": {"file": "Dino.gltf", "scale": 1.3},
+	# cementerio
+	"gA": {"model": "Barbarian", "tex": "zombie_barbarian", "tint": Color(0.68, 0.82, 0.95), "hide": ["BearHat"]},
+	"gB": {"model": "Druid", "tex": "zombie_druid", "tint": Color(0.68, 0.82, 0.95), "hide": ["Backpack"]},
+	"lich": {"model": "Necromancer", "tint": Color(0.5, 1.0, 0.8), "scale": 2.45, "weapon_r": "weapons/staff_B.gltf"},
+	# desierto
+	"mA": {"model": "Engineer", "tex": "zombie_engineer", "tint": Color(1.0, 0.8, 0.5), "hide": ["Backpack"]},
+	"mB": {"model": "Knight", "tex": "zombie_knight", "tint": Color(1.0, 0.78, 0.48), "hide": ["HelmetVisor", "Cape"]},
+	"cactito": {"file": "Cactoro.gltf", "scale": 0.5},
+	"pharaoh": {"model": "Skeleton_Mage", "tint": Color(1.0, 0.76, 0.28), "scale": 2.5, "hide": ["_Hat"], "crown": "nemes", "weapon_r": "items/staff.gltf"},
 	"cactus": {"file": "Cactoro.gltf", "scale": 1.05},
 }
 
@@ -370,6 +405,8 @@ const ENEMIES := {
 		"walk": "walk", "wspeed": 1.0, "attack": "attack"},
 	"archer": {"models": ["archer"], "hp": 24.0, "speed": 1.7, "r": 0.65, "dmg": 8.0, "xp": 3,
 		"walk": "Walking_A", "wspeed": 1.0, "attack": "Ranged_Bow_Release"},
+	"cactling": {"models": ["cactito"], "hp": 40.0, "speed": 1.7, "r": 0.75, "dmg": 9.0, "xp": 3,
+		"walk": "walk", "wspeed": 1.1, "attack": "attack"},
 	"ghost": {"models": ["ghost"], "hp": 34.0, "speed": 2.0, "r": 0.7, "dmg": 11.0, "xp": 3,
 		"walk": "walk", "wspeed": 1.0, "attack": "attack"},
 	"shaman": {"models": ["shaman"], "hp": 55.0, "speed": 1.4, "r": 0.75, "dmg": 8.0, "xp": 5,
@@ -409,12 +446,37 @@ const BOSSES := [
 	{"id": "cactus", "name": "Cactus Colosal", "model": "cactus", "hp": 1.2, "speed": 1.4, "r": 1.8, "dmg": 1.0,
 		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "color": Color(0.5, 0.9, 0.25),
 		"moves": ["volley_ring", "cross", "spiral", "double_slam", "hook"], "rage": ["rain"], "minion": "frog"},
+	{"id": "lich", "name": "Rey Lich", "model": "lich", "hp": 1.25, "speed": 1.7, "r": 1.7, "dmg": 1.1,
+		"walk": "Walking_B", "run": "Running_A", "attack": "Ranged_Magic_Summon", "cast": "Ranged_Magic_Shoot", "summon": "Ranged_Magic_Summon",
+		"color": Color(0.25, 1.0, 0.65), "kite": true,
+		"moves": ["summon", "cross", "teleport", "pools", "sweep"], "rage": ["spiral"], "minion": "ghost"},
+	{"id": "pharaoh", "name": "Faraón Maldito", "model": "pharaoh", "hp": 1.25, "speed": 1.8, "r": 1.7, "dmg": 1.1,
+		"walk": "Walking_B", "run": "Running_A", "attack": "Ranged_Magic_Summon", "cast": "Ranged_Magic_Shoot", "summon": "Ranged_Magic_Summon",
+		"color": Color(1.0, 0.8, 0.25),
+		"moves": ["fan", "rain", "triple_charge", "summon", "volley_ring"], "rage": ["double_slam"], "minion": "snake"},
 ]
 # vida y daño base segun que jefe de la partida es (1.º a 5.º)
 const BOSS_SLOT_HP := [600.0, 800.0, 1100.0, 1050.0, 1350.0]
 const BOSS_SLOT_DMG := [20.0, 21.0, 26.0, 28.0, 30.0]
 
 # ------------------------------------------------------------------ OLEADAS
+## Mapas. special: enemigos que pueden salir; bosses: jefes sorteados; final: el de la oleada 20.
+## hp/dmg/gold se multiplican con los de la dificultad.
+const CHAPTERS := [
+	{"id": "pradera", "name": "Pradera Maldita", "color": Color("#7ad85a"), "hp": 1.0, "dmg": 1.0, "gold": 1.0,
+		"desc": "Donde empezó todo. Hordas de zombis entre árboles y flores.", "danger": "Sin peligros del terreno",
+		"normal": ["zA", "zB", "zC", "zD"], "special": ["runner", "rat", "bat", "frog", "slime", "spider", "snake", "skeleton", "archer", "brute", "bomber", "shaman"],
+		"bosses": [3, 4, 7, 8, 9], "final": 0},
+	{"id": "cementerio", "name": "Cementerio Olvidado", "color": Color("#6ad8d0"), "hp": 1.3, "dmg": 1.12, "gold": 1.2,
+		"desc": "De noche los muertos no descansan. Esqueletos, fantasmas y brujos.", "danger": "Manos de hueso salen de la tierra",
+		"normal": ["gA", "gB", "skel", "zD"], "special": ["runner", "bat", "skeleton", "ghost", "spitter", "spider", "archer", "brute", "bomber", "shaman", "rat"],
+		"bosses": [1, 2, 5, 6, 4], "final": 10},
+	{"id": "desierto", "name": "Dunas Ardientes", "color": Color("#ffb648"), "hp": 1.6, "dmg": 1.25, "gold": 1.4,
+		"desc": "Momias, serpientes y cactus vivos bajo un sol que quema.", "danger": "Arenas movedizas y tormentas de arena",
+		"normal": ["mA", "mB"], "special": ["cactling", "snake", "rat", "bat", "runner", "spider", "spitter", "skeleton", "bomber", "brute", "archer"],
+		"bosses": [9, 8, 6, 2, 3], "final": 11},
+]
+
 const FINAL_WAVE := 20
 const MAX_ALIVE := 52
 const BOSS_WAVES := {4: 0, 8: 1, 12: 2, 16: 3, 20: 4}
@@ -455,7 +517,7 @@ static func wave_speed(w: int) -> float:
 
 ## Enemigos especiales: [desde que oleada puede salir, peso]. Cada oleada sortea unos cuantos.
 const SPECIALS := {
-	"runner": [1, 3.0], "rat": [1, 2.4], "bat": [1, 2.2], "frog": [1, 1.6],
+	"cactling": [1, 2.2], "runner": [1, 3.0], "rat": [1, 2.4], "bat": [1, 2.2], "frog": [1, 1.6],
 	"skeleton": [2, 3.0], "slime": [2, 1.6], "spider": [2, 2.0], "snake": [3, 1.3],
 	"spitter": [3, 1.6], "archer": [4, 1.4], "ghost": [4, 1.8], "brute": [5, 1.4],
 	"bomber": [5, 1.4], "shaman": [7, 0.7],
@@ -464,11 +526,11 @@ const SPECIALS := {
 
 ## Mezcla de una oleada: enemigos normales mas algunos especiales elegidos al azar.
 ## prev = especiales de la oleada anterior, que entran solo si no alcanzan los otros.
-static func wave_mix(w: int, prev: Array = []) -> Array:
+static func wave_mix(w: int, prev: Array = [], allowed: Array = []) -> Array:
 	var fresh: Array = []
 	var used: Array = []
 	for k in SPECIALS:
-		if w >= SPECIALS[k][0]:
+		if w >= SPECIALS[k][0] and (allowed.is_empty() or allowed.has(k)):
 			(used if prev.has(k) else fresh).append(k)
 	fresh.shuffle()
 	used.shuffle()
