@@ -281,6 +281,22 @@ func _start(z: Dictionary, move: String) -> float:
 							rock.queue_free()
 							return false})))
 			return 2.4
+		"erupt":
+			# el suelo revienta en anillos que se alejan; entre explosion y explosion queda hueco
+			_anim(z, "attack", 0.6)
+			g.fx.runes_burst(z.pos, 4.0, col)
+			var p: Vector2 = z.pos
+			var off := randf() * TAU
+			for w in range(3):
+				_later(z, 0.55 * w + 0.01, func():
+					var n := 6 + 3 * w
+					for i in range(n):
+						var q := p + Vector2.RIGHT.rotated(off * (w + 1) + TAU * i / n) * (3.2 + 3.1 * w)
+						_blast(z, q, 1.7, 0.95, 1.0, Color(1.0, 0.95, 0.6), Color(1.0, 0.35, 0.05))
+						_later(z, 0.95, func(): g.fx.pillar(q, 0.7, Color(1.0, 0.45, 0.08), 6.0, 0.45)))
+			for w in range(3):
+				_later(z, 0.95 + 0.55 * w, func(): Sfx.play("boom", -5.0))
+			return 2.6
 		"cross":
 			_anim(z, "attack", 0.6)
 			var p: Vector2 = z.pos

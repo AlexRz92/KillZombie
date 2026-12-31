@@ -168,6 +168,44 @@ I['e_vortex'] = ('#8a3aff', lambda: rays(10, 60, 128, 10, '#e0a8ff', .5) + out(h
 I['e_arrows'] = ('#ffe07a', lambda: rays(12, 40, 126, 12, '#fff3b0', .6) + out(T(T(wing('#ffffff', '#ffe08a'), 0, 0, 0, .86), 146, 104) + T(T(wing('#ffffff', '#ffe08a'), 0, 0, 0, -.86, .86), 110, 104) + T(arrow(GOLD(), ('#fff6c0', '#ffb01f')), 48, 158, 0, .72) + T(arrow(GOLD(), ('#fff6c0', '#ffb01f')), 208, 158, 0, .72) + T(arrow(GOLD(), ('#fff6c0', '#ffb01f')), 128, 130, 0, 1.16)))
 I['e_dragon'] = ('#2a9aff', lambda: out(''.join(T(flame(BLUEF), 128 + m * 74 - 70, 84 if m else 0, 0, .55) for m in (1, -1)) + T(dragon(g('#8fdcff', '#2a7ae0', '#122a8c'), g('#1f4ac0', '#0c1c64'), g('#d8f8ff', '#58b8ff'), '#ffffff', None), 6, 0, 0, .95)) + ''.join(out(T(flame(BLUEF), 128 + m * 96 - 34, 172, 0, .27)) for m in (1, -1)))
 
+# --- menus: misiones, premios, mascotas y conjuntos
+CROWN = 'M34 186 L22 74 L76 118 L128 40 L180 118 L234 74 L222 186 Z'
+def trophy():
+    s = '<path d="M62 62 C10 54 18 130 84 134 M194 62 C246 54 238 130 172 134" fill="none" stroke="#e89a14" stroke-width="17" filter="url(#s)"/>'
+    s += P('M58 34 H198 C200 110 184 156 142 166 V190 H114 V166 C72 156 56 110 58 34 Z', GOLD())
+    return s + thin(P('M84 186 H172 L184 226 H72 Z', g('#a9683a', '#5b2f17'))) + P(star(128, 94, 34, 15), '#fff6c0', 's')
+PAW = ''.join(['<ellipse cx="%s" cy="%s" rx="%s" ry="%s" transform="rotate(%s %s %s)" fill="FILL" filter="url(#v)"/>' % (x, y, 24, 32, r, x, y) for x, y, r in [(50, 110, -24), (98, 62, -8), (158, 62, 8), (206, 110, 24)]]) + '<path d="M128 112 C170 112 202 160 196 192 C190 222 158 214 128 214 C98 214 66 222 60 192 C54 160 86 112 128 112 Z" fill="FILL" filter="url(#v)"/>'
+def egg(a, b, c, sp):
+    s = P('M128 18 C186 18 222 104 218 154 C214 208 176 238 128 238 C80 238 42 208 38 154 C34 104 70 18 128 18 Z', g(a, b, c))
+    s += ''.join(C(x, y, r, sp, 's', r * 1.15) for x, y, r in [(80, 92, 17), (176, 118, 21), (98, 190, 20), (158, 62, 11), (196, 178, 12), (58, 146, 11)])
+    return s
+I['u_quest'] = ('#ffc93a', lambda: out(P('M56 40 H200 V200 C200 220 188 230 172 230 H56 Z', g('#fff6dc', '#f0d49a', '#c89a56')) + P('M40 24 H186 C208 24 208 58 186 58 H40 C20 58 20 24 40 24 Z', g('#e8b468', '#9a5c26')) + P('M36 206 H166 C186 206 186 240 166 240 H36 C16 240 16 206 36 206 Z', g('#e8b468', '#9a5c26')) + L('M112 92 H176 M112 132 H176 M112 172 H164', '#a8713a', 11) + ''.join(L('M%s %s l9 10 l16 -20' % (68, y), '#2fae4a', 11) for y in (90, 130, 170))))
+I['u_gift'] = ('#ff5a7a', lambda: out(P('M40 112 H216 V214 C216 226 210 232 198 232 H58 C46 232 40 226 40 214 Z', g('#ff7a8a', '#e02848', '#9a0e34')) + thin(P('M26 76 H230 C238 76 240 82 240 88 V118 H16 V88 C16 82 18 76 26 76 Z', g('#ff98a4', '#e83a56'))) + P('M106 76 H150 V232 H106 Z', GOLD(), 's') + thin(P('M128 76 C94 80 48 70 54 38 C62 10 112 26 128 76 Z M128 76 C162 80 208 70 202 38 C194 10 144 26 128 76 Z', GOLD())) + C(128, 74, 15, g('#fff3a6', '#ffb52a'), 's')))
+I['u_trophy'] = ('#ffc93a', lambda: out(trophy()) + shine(84, 66, 13))
+I['u_crown'] = ('#ffc93a', lambda: out(P(CROWN, GOLD()) + thin(P('M34 176 H222 V218 H34 Z', g('#ffe27a', '#e8930e'))) + ''.join(C(x, y, 13, c, 's') for x, y, c in [(22, 72, '#ff5a6a'), (128, 38, '#58d8ff'), (234, 72, '#ff5a6a')]) + C(128, 197, 12, '#ff4a5a', 's') + C(78, 197, 9, '#58d8ff', 's') + C(178, 197, 9, '#58d8ff', 's')))
+I['u_star'] = ('#ffd35a', lambda: out(P(star(128, 134, 112, 54), g('#fff8c0', '#ffd02a', '#f08a0a'), 'v', 'stroke="#ffc42a" stroke-width="14" stroke-linejoin="round"')) + shine(100, 94, 14))
+I['u_egg'] = ('#8fe0ff', lambda: out(egg('#ffffff', '#c8f0ff', '#6ab0e8', g('#7ad0ff', '#3a86e0'))) + shine(92, 58, 18, -40))
+I['u_paw'] = ('#ffb45a', lambda: out(PAW.replace('FILL', g('#ffd9a0', '#f0913a', '#b0521a'))))
+I['u_endless'] = ('#b46aff', lambda: out(G('<rect width="256" height="256" fill="none"/><path d="M128 128 C98 78 34 78 34 128 C34 178 98 178 128 128 C158 78 222 78 222 128 C222 178 158 178 128 128 Z" fill="none" stroke="%s" stroke-width="38" stroke-linejoin="round"/>' % g('#ffa0ff', '#a04aff', '#4a5aff', d=(0, 0, 1, 0)), filter='url(#v)')) + spark(200, 48, 18) + spark(54, 208, 14))
+I['u_fuse'] = ('#ff9a3a', lambda: out(P('M40 150 H196 C196 176 166 184 156 190 V206 H176 V230 H80 V206 H100 V190 C70 184 44 176 40 150 Z', g('#aab4cc', '#5c6684', '#2c3248')) + P('M196 150 H236 C230 172 212 178 194 178 Z', g('#8a94b0', '#444c68')) + T(P('M-52 -26 H52 V26 H-52 Z', STEEL()) + thin(P('M-9 26 H9 V104 H-9 Z', WOOD(), 's')), 142, 74, 38)) + spark(74, 118, 26, '#ffe27a') + spark(112, 134, 13, '#fff') + spark(44, 84, 12, '#ffb03a'))
+def chest(a, trim, lock):
+    s = P('M30 128 H226 V204 C226 218 218 226 204 226 H52 C38 226 30 218 30 204 Z', g(*a)) + P('M30 128 C28 74 52 42 92 42 H164 C204 42 228 74 226 128 Z', g(a[0], a[1]))
+    s += L('M62 74 V120 M128 48 V84 M194 74 V120 M30 178 H226', '#1c0a14', 5, 'opacity=".28"')
+    s += thin(P('M22 112 H234 V142 H22 Z', g(*trim))) + thin(P('M52 48 C62 42 72 42 82 42 V226 H52 Z M174 42 C184 42 194 42 204 48 V226 H174 Z', g(*trim)))
+    s += ''.join(C(x, y, 5, '#fff', '', None, 'opacity=".7"') for x in (67, 189) for y in (66, 98, 160, 208))
+    return s + thin(P('M100 100 H156 V146 C156 164 144 172 128 172 C112 172 100 164 100 146 Z', g(*lock))) + C(128, 128, 9, '#2a1020', '') + P('M123 130 H133 L136 154 H120 Z', '#2a1020', '')
+I['chest_1'] = ('#c2873a', lambda: out(chest(('#d99a5a', '#9a5c2c', '#5a3016'), ('#b8bccc', '#6c7288', '#3c4156'), ('#d8dcea', '#8a90a8'))))
+I['chest_2'] = ('#8fc4ff', lambda: out(chest(('#8fb8f0', '#4a76c4', '#24407e'), ('#ffffff', '#c8d4ea', '#7c8cb0'), ('#ffffff', '#a8b8d8'))) + spark(206, 46, 15))
+I['chest_3'] = ('#ffc93a', lambda: rays(12, 70, 126, 9, '#ffe27a', .5) + out(chest(('#ff6a7a', '#c41e48', '#6c0a2c'), ('#fff3a6', '#ffc02a', '#c87408'), ('#fff3a6', '#ffb01f')) + C(128, 62, 13, g('#d8ffff', '#2ab8ff'), 's')) + spark(212, 40, 19) + spark(40, 58, 13))
+SETBG = {'fenix': ('#ffb03a', '#e8401a', '#7a1010'), 'tormenta': ('#8fe4ff', '#2a7ae8', '#182a8c'), 'coloso': ('#e8c894', '#a0703a', '#4a2c14'), 'viento': ('#c0ffd8', '#2ac88a', '#0a6a5a'), 'vampiro': ('#ff8aa0', '#d01a48', '#5a0628')}
+HEX = 'M128 14 L226 70 V186 L128 242 L30 186 V70 Z'
+def badge(k, art): return out(P(HEX, GOLD()) + T(thin(P(HEX, g(*SETBG[k]))), 128 * .16, 128 * .16, 0, .84) + art)
+I['set_fenix'] = ('#ff7a3a', lambda: badge('fenix', T(P('M128 218 C96 196 104 168 118 152 C70 160 44 128 40 84 C62 104 84 106 98 100 C78 84 74 62 80 40 C96 74 116 84 128 92 C140 84 160 74 176 40 C182 62 178 84 158 100 C172 106 194 104 216 84 C212 128 186 160 138 152 C152 168 160 196 128 218 Z', g('#fffbd0', '#ffd43a', '#ff8a1a')) + C(128, 74, 17, '#fff3a6', 's'), 26, 28, 0, .8)))
+I['set_tormenta'] = ('#6ac8ff', lambda: badge('tormenta', T(bolt('#ffffff', '#fff27a', '#ffb01a'), 40, 40, 0, .69)))
+I['set_coloso'] = ('#c8a06a', lambda: badge('coloso', T(P('M58 96 C58 78 82 78 84 94 V76 C84 56 112 56 114 76 V70 C114 50 144 50 144 72 V80 C146 62 172 64 172 84 V96 C176 82 198 86 198 104 V150 C198 196 170 220 128 220 C86 220 58 192 58 150 Z', g('#fff0d0', '#d8a86a', '#8a5426')) + L('M86 98 V124 M114 92 V122 M144 94 V122 M172 100 V126 M58 142 C90 130 128 136 140 158', '#5a3414', 8), 30, 26, 0, .77)))
+I['set_viento'] = ('#7ae8b0', lambda: badge('viento', L('M56 106 H148 C186 106 184 62 154 64 C140 66 136 80 144 88 M50 138 H186 C216 138 212 182 184 178 C172 176 170 162 178 156 M64 168 H128 C154 168 152 206 128 202', '#ffffff', 17, 'filter="url(#s)"')))
+I['set_vampiro'] = ('#e8406a', lambda: badge('vampiro', T(P('M128 120 C140 96 150 88 158 76 L166 94 C194 84 224 96 240 124 C222 120 210 128 206 142 C190 132 178 138 174 152 C160 146 142 160 128 186 C114 160 96 146 82 152 C78 138 66 132 50 142 C46 128 34 120 16 124 C32 96 62 84 90 94 L98 76 C106 88 116 96 128 120 Z', g('#5a3a6a', '#1c0a2c')) + ''.join(C(x, 116, 6, '#ff4a5a', 'hot') for x in (116, 140)), 24, 22, 0, .81)))
+
 FILT = '''
 <filter id="v" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
  <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/>

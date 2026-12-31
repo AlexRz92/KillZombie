@@ -376,7 +376,20 @@ const MODELS := {
 	# desierto
 	"mA": {"model": "Engineer", "tex": "zombie_engineer", "tint": Color(1.0, 0.8, 0.5), "hide": ["Backpack"]},
 	"mB": {"model": "Knight", "tex": "zombie_knight", "tint": Color(1.0, 0.78, 0.48), "hide": ["HelmetVisor", "Cape"]},
+	# volcan
+	"vA": {"model": "Barbarian", "tex": "zombie_barbarian", "tint": Color(1.0, 0.5, 0.42), "hide": ["BearHat"]},
+	"vB": {"model": "Engineer", "tex": "zombie_engineer", "tint": Color(0.62, 0.42, 0.42), "hide": ["Backpack"]},
+	"vC": {"model": "Knight", "tex": "zombie_knight", "tint": Color(1.0, 0.42, 0.3), "hide": ["HelmetVisor", "Cape"]},
+	"imp": {"file": "Demon.gltf", "scale": 0.5},
+	"magmito": {"file": "Mushnub.gltf", "scale": 0.62, "tint": Color(1.0, 0.42, 0.22)},
+	"magma": {"model": "Barbarian_Large", "rig": "L", "tint": Color(0.62, 0.36, 0.34), "scale": 1.2, "lava": true, "crown": "magma", "weapon_r": "skel/Skeleton_Mace_Large.gltf", "hide": ["BearHat"]},
 	"cactito": {"file": "Cactoro.gltf", "scale": 0.5},
+	"pet_huesitos": {"model": "Skeleton_Minion", "scale": 0.5},
+	"pet_pinchin": {"file": "Cactoro.gltf", "scale": 0.33},
+	"pet_hongo": {"file": "Mushnub.gltf", "scale": 0.4, "tint": Color(0.75, 0.95, 1.0)},
+	"pet_fantasma": {"file": "Ghost.gltf", "scale": 0.36, "lift": 0.6, "tint": Color(2.4, 3.6, 3.4)},
+	"pet_dino": {"file": "Dino.gltf", "scale": 0.4},
+	"pet_diablillo": {"file": "Demon.gltf", "scale": 0.38},
 	"pharaoh": {"model": "Skeleton_Mage", "tint": Color(1.0, 0.76, 0.28), "scale": 2.5, "hide": ["_Hat"], "crown": "nemes", "weapon_r": "items/staff.gltf"},
 	"cactus": {"file": "Cactoro.gltf", "scale": 1.05},
 }
@@ -412,6 +425,10 @@ const ENEMIES := {
 		"walk": "Walking_A", "wspeed": 1.0, "attack": "Ranged_Bow_Release"},
 	"cactling": {"models": ["cactito"], "hp": 40.0, "speed": 1.7, "r": 0.75, "dmg": 9.0, "xp": 3,
 		"walk": "walk", "wspeed": 1.1, "attack": "attack"},
+	"imp": {"models": ["imp"], "hp": 38.0, "speed": 2.0, "r": 0.7, "dmg": 9.0, "xp": 3,
+		"walk": "walk", "wspeed": 1.2, "attack": "attack"},
+	"magmito": {"models": ["magmito"], "hp": 50.0, "speed": 1.6, "r": 0.8, "dmg": 10.0, "xp": 3,
+		"walk": "walk", "wspeed": 1.0, "attack": "attack"},
 	"ghost": {"models": ["ghost"], "hp": 34.0, "speed": 2.0, "r": 0.7, "dmg": 11.0, "xp": 3,
 		"walk": "walk", "wspeed": 1.0, "attack": "attack"},
 	"shaman": {"models": ["shaman"], "hp": 55.0, "speed": 1.4, "r": 0.75, "dmg": 8.0, "xp": 5,
@@ -459,6 +476,9 @@ const BOSSES := [
 		"walk": "Walking_B", "run": "Running_A", "attack": "Ranged_Magic_Summon", "cast": "Ranged_Magic_Shoot", "summon": "Ranged_Magic_Summon",
 		"color": Color(1.0, 0.8, 0.25),
 		"moves": ["fan", "rain", "triple_charge", "summon", "volley_ring"], "rage": ["double_slam"], "minion": "snake"},
+	{"id": "magma", "name": "Señor del Magma", "model": "magma", "hp": 1.3, "speed": 1.8, "r": 1.8, "dmg": 1.12,
+		"walk": "Walking_A", "run": "Running_A", "attack": "Melee_2H_Slam", "color": Color(1.0, 0.4, 0.08),
+		"moves": ["erupt", "rain", "triple_charge", "slam", "leap"], "rage": ["cross"], "minion": "imp"},
 ]
 # vida y daño base segun que jefe de la partida es (1.º a 5.º)
 const BOSS_SLOT_HP := [600.0, 800.0, 1100.0, 1050.0, 1350.0]
@@ -480,6 +500,10 @@ const CHAPTERS := [
 		"desc": "Momias, serpientes y cactus vivos bajo un sol que quema.", "short": "Tormentas",
 		"normal": ["mA", "mB"], "special": ["cactling", "snake", "rat", "bat", "runner", "spider", "spitter", "skeleton", "bomber", "brute", "archer"],
 		"bosses": [9, 8, 6, 2, 3], "final": 11},
+	{"id": "volcan", "name": "Corazón del Volcán", "color": Color("#ff6a3a"), "hp": 2.2, "dmg": 1.5, "gold": 1.7,
+		"desc": "Tierra partida por la lava. Todo aquí arde y quiere quemarte.", "short": "Erupciones",
+		"normal": ["vA", "vB", "vC"], "special": ["imp", "magmito", "runner", "bat", "skeleton", "bomber", "brute", "spitter", "spider", "archer", "shaman"],
+		"bosses": [6, 2, 3, 8, 5], "final": 12},
 ]
 
 const FINAL_WAVE := 20
@@ -509,11 +533,11 @@ static func wave_count(w: int) -> int:
 
 ## Multiplicador de vida de los enemigos en la oleada w.
 static func wave_hp(w: int) -> float:
-	return 1.0 + 0.30 * (w - 1) + 0.04 * pow(w - 1, 2)
+	return (1.0 + 0.30 * (w - 1) + 0.04 * pow(w - 1, 2)) * pow(1.16, maxi(0, w - FINAL_WAVE))
 
 
 static func wave_dmg(w: int) -> float:
-	return 1.0 + 0.09 * (w - 1)
+	return (1.0 + 0.09 * (w - 1)) * pow(1.18, maxi(0, w - FINAL_WAVE))
 
 
 static func wave_speed(w: int) -> float:
@@ -522,7 +546,7 @@ static func wave_speed(w: int) -> float:
 
 ## Enemigos especiales: [desde que oleada puede salir, peso]. Cada oleada sortea unos cuantos.
 const SPECIALS := {
-	"cactling": [1, 2.2], "runner": [1, 3.0], "rat": [1, 2.4], "bat": [1, 2.2], "frog": [1, 1.6],
+	"cactling": [1, 2.2], "imp": [1, 1.8], "magmito": [2, 1.8], "runner": [1, 3.0], "rat": [1, 2.4], "bat": [1, 2.2], "frog": [1, 1.6],
 	"skeleton": [2, 3.0], "slime": [2, 1.6], "spider": [2, 2.0], "snake": [3, 1.3],
 	"spitter": [3, 1.6], "archer": [4, 1.4], "ghost": [4, 1.8], "brute": [5, 1.4],
 	"bomber": [5, 1.4], "shaman": [7, 0.7],
@@ -618,7 +642,66 @@ static func random_item(odds: Array, min_rarity := 0, hero_id := NOVICE) -> Dict
 	# las armas salen 3 de cada 8 veces
 	for i in range(3):
 		types.append(mine[i % mine.size()])
-	return {"type": types[randi() % types.size()], "r": roll_odds(odds, min_rarity), "lvl": 1}
+	return give_set({"type": types[randi() % types.size()], "r": roll_odds(odds, min_rarity), "lvl": 1})
+
+
+# ------------------------------------------------------------------ CONJUNTOS
+## Las piezas raras o mejores pertenecen a un conjunto. Llevar 2, 4 o 6 del mismo da bonos.
+const SETS := {
+	"fenix": {"name": "Fénix", "color": Color("#ff7a3a"), "icon": "set_fenix", "b2": {"hpp": 0.10}, "b4": {"atkp": 0.10},
+		"t": ["+10% de vida", "+10% de ataque", "Revives una vez por partida con la mitad de la vida"]},
+	"tormenta": {"name": "Tormenta", "color": Color("#6ac8ff"), "icon": "set_tormenta", "b2": {"crit": 0.06}, "b4": {"atkp": 0.12},
+		"t": ["+6% de crítico", "+12% de ataque", "Tus críticos lanzan rayos a los enemigos cercanos"]},
+	"coloso": {"name": "Coloso", "color": Color("#c8a06a"), "icon": "set_coloso", "b2": {"def": 5.0}, "b4": {"hpp": 0.18},
+		"t": ["+5 de defensa", "+18% de vida", "Al recibir un golpe sueltas una onda que aplasta"]},
+	"viento": {"name": "Viento", "color": Color("#7ae8b0"), "icon": "set_viento", "b2": {"spd": 0.07}, "b4": {"cdr": 0.08},
+		"t": ["+7% de velocidad", "-8% de enfriamiento", "Esquivas 1 de cada 5 golpes"]},
+	"vampiro": {"name": "Vampiro", "color": Color("#e8406a"), "icon": "set_vampiro", "b2": {"atkp": 0.07}, "b4": {"crit": 0.08},
+		"t": ["+7% de ataque", "+8% de crítico", "Cada enemigo eliminado te devuelve vida"]},
+}
+
+
+static func give_set(it: Dictionary) -> Dictionary:
+	if it.r >= 1 and not it.has("set"):
+		it["set"] = SETS.keys()[randi() % SETS.size()]
+	return it
+
+
+# ------------------------------------------------------------------ MASCOTAS
+## perk = bono fijo para el heroe a nivel 1 (crece 6 % por nivel). dmg = golpe base; ver pets.gd
+const PETS := {
+	"huesitos": {"name": "Huesitos", "r": 0, "model": "pet_huesitos", "color": Color("#ffe9b0"), "perk": {"spd": 0.03}, "dmg": 6.0,
+		"desc": "Corre a buscar gemas y monedas por ti", "perk_name": "velocidad"},
+	"pinchin": {"name": "Pinchín", "r": 0, "model": "pet_pinchin", "color": Color("#8ae04a"), "perk": {"crit": 0.03}, "dmg": 10.0,
+		"desc": "Dispara espinas que atraviesan a los enemigos", "perk_name": "crítico"},
+	"hongo": {"name": "Setín", "r": 1, "model": "pet_hongo", "color": Color("#6ac0ff"), "perk": {"hpp": 0.06}, "dmg": 10.0,
+		"desc": "Te cura cada pocos segundos", "perk_name": "vida"},
+	"fantasma": {"name": "Bu", "r": 1, "model": "pet_fantasma", "color": Color("#a8e8ff"), "perk": {"cdr": 0.03}, "dmg": 8.0,
+		"desc": "Congela a grupos enteros de un susto", "perk_name": "enfriamiento"},
+	"dino": {"name": "Rexito", "r": 2, "model": "pet_dino", "color": Color("#ff9a3a"), "perk": {"atkp": 0.07}, "dmg": 17.0,
+		"desc": "Embiste y muerde muy fuerte", "perk_name": "ataque"},
+	"diablillo": {"name": "Brasas", "r": 3, "model": "pet_diablillo", "color": Color("#ff4a3a"), "perk": {"atkp": 0.12}, "dmg": 17.0,
+		"desc": "Lanza bolas de fuego que explotan", "perk_name": "ataque"},
+}
+const EGG_COST := 1500
+const EGG_ODDS := [0.50, 0.33, 0.14, 0.03]
+const EGG_PITY := 8           # epica o mejor asegurada
+const PET_MAX_DUP := 5        # repetidas que suben el tope de nivel (5 -> 30)
+
+
+static func pet_cost(id: String, lvl: int) -> int:
+	return int((90 + 45 * PETS[id].r) * pow(lvl, 1.2))
+
+
+static func pet_mult(lvl: int) -> float:
+	return 1.0 + 0.06 * (lvl - 1)
+
+
+static func pet_perk(id: String, lvl: int) -> Dictionary:
+	var out := {}
+	for k in PETS[id].perk:
+		out[k] = PETS[id].perk[k] * pet_mult(lvl)
+	return out
 
 
 # ------------------------------------------------------------------ PROGRESION DEL PERSONAJE

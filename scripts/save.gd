@@ -4,6 +4,7 @@ extends Node
 ## Se guarda en user://save.json
 
 const Data = preload("res://scripts/data.gd")
+const Goals = preload("res://scripts/goals.gd")
 const PATH := "user://save.json"
 const SLOTS := 6
 
@@ -26,9 +27,18 @@ const OLD_HERO_COSTS := {"barbarian": 500, "rogue": 800, "mage": 1100, "ranger":
 var pity := {}               # id de cofre -> aperturas sin premio mayor
 var difficulty := 0
 var chapter := 0             # mapa elegido
-var cleared: Array = [0, 0, 0]   # por mapa, cuantas dificultades seguidas se han ganado (0..3)
+var cleared: Array = [0, 0, 0, 0]   # por mapa, cuantas dificultades seguidas se han ganado (0..3)
+var endless: Array = [0, 0, 0, 0]   # por mapa, mejor oleada en Sin Fin
+var endless_run := false     # la proxima partida es Sin Fin (no se guarda)
+var goals := {}              # misiones, logros y premio diario (ver goals.gd)
+var goal: Goals              # la logica de lo anterior
+var eggs := 0                # huevos de mascota sin abrir
+var pets := {}               # {id: {lvl, dup}}
+var pet := ""                # mascota que acompaña al heroe
+var egg_pity := 0
 var music_on := true
 var sfx_on := true
+var vib_on := true
 
 # Resultado de la ultima partida (para mostrar en el menu)
 var last_loot: Array = []
@@ -38,6 +48,7 @@ var new_map := -1            # isla recien abierta, para celebrarla en el mapa
 
 
 func _ready() -> void:
+	goal = Goals.new(self)
 	load_game()
 
 
@@ -60,7 +71,13 @@ func reset_defaults() -> void:
 	ranks = {}
 	difficulty = 0
 	chapter = 0
-	cleared = [0, 0, 0]
+	cleared = [0, 0, 0, 0]
+	endless = [0, 0, 0, 0]
+	goals = Goals.blank()
+	eggs = 0
+	pets = {}
+	pet = ""
+	egg_pity = 0
 	progress = _new_hero_entry()
 	pity = {}
 	best_time = 0.0
@@ -100,6 +117,7 @@ func load_game() -> void:
 		return
 	music_on = bool(d.get("music_on", true))
 	sfx_on = bool(d.get("sfx_on", true))
+	vib_on = bool(d.get("vib_on", true))
 	tips = d.tips if typeof(d.get("tips")) == TYPE_DICTIONARY else {}
 	var sl = d.get("slots", null)
 	if typeof(sl) == TYPE_ARRAY:
@@ -184,6 +202,22 @@ func _read_slot(d: Dictionary) -> void:
 	if not map_open(chapter):
 		chapter = 0
 	difficulty = mini(difficulty, top_diff(chapter))
+	var en = d.get("endless", [])
+	if typeof(en) == TYPE_ARRAY:
+		for i in range(mini(endless.size(), en.size())):
+			endless[i] = maxi(0, int(en[i]))
+	goals = Goals.read(d.get("goals"))
+	eggs = maxi(0, int(d.get("eggs", 0)))
+	egg_pity = maxi(0, int(d.get("egg_pity", 0)))
+	var ps = d.get("pets", {})
+	if typeof(ps) == TYPE_DICTIONARY:
+		for k in ps:
+			if Data.PETS.has(str(k)) and typeof(ps[k]) == TYPE_DICTIONARY:
+				pets[str(k)] = {"dup": clampi(int(ps[k].get("dup", 0)), 0, Data.PET_MAX_DUP), "lvl": 1}
+				pets[str(k)].lvl = clampi(int(ps[k].get("lvl", 1)), 1, pet_cap(str(k)))
+	pet = str(d.get("pet", ""))
+	if not pets.has(pet):
+		pet = ""
 	var pt = d.get("pity", {})
 	if typeof(pt) == TYPE_DICTIONARY:
 		for k in pt.keys():
@@ -209,6 +243,11 @@ func _read_slot(d: Dictionary) -> void:
 				items.append({"type": str(it.type), "r": clampi(int(it.get("r", 0)), 0, 3), "lvl": maxi(1, int(it.get("lvl", 1)))})
 				if items[-1].r == 3 and int(it.get("s", 0)) > 0:
 					items[-1]["s"] = mini(int(it.s), Data.MAX_STARS)
+				if Data.SETS.has(str(it.get("set", ""))):
+					items[-1]["set"] = str(it.set)
+				elif items[-1].r >= 1:
+					# pieza anterior a los conjuntos: se le asigna uno fijo
+					items[-1]["set"] = Data.SETS.keys()[(items.size() * 7 + str(it.type).length()) % Data.SETS.size()]
 	var eq = d.get("equipped", {})
 	if typeof(eq) == TYPE_DICTIONARY:
 		for s in Data.SLOTS:
@@ -229,7 +268,8 @@ func _dump() -> Dictionary:
 	return {"gold": gold, "items": items.duplicate(true), "equipped": equipped.duplicate(), "best_time": best_time,
 		"best_kills": best_kills, "best_wave": best_wave, "games": games, "hero": hero, "ranks": ranks.duplicate(),
 		"progress": progress.duplicate(true), "pity": pity.duplicate(), "difficulty": difficulty,
-		"chapter": chapter, "cleared": cleared.duplicate(), "power": power()}
+		"chapter": chapter, "cleared": cleared.duplicate(), "endless": endless.duplicate(),
+		"goals": goals.duplicate(true), "eggs": eggs, "egg_pity": egg_pity, "pets": pets.duplicate(true), "pet": pet, "power": power()}
 
 
 func save_game() -> void:
@@ -239,7 +279,7 @@ func save_game() -> void:
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string(JSON.stringify({"v": 2, "slot": slot, "slots": slots, "music_on": music_on, "sfx_on": sfx_on, "tips": tips}))
+	f.store_string(JSON.stringify({"v": 2, "slot": slot, "slots": slots, "music_on": music_on, "sfx_on": sfx_on, "vib_on": vib_on, "tips": tips}))
 
 
 ## Vuelve a empezar SOLO el espacio activo.
@@ -441,6 +481,7 @@ func upgrade(index: int) -> bool:
 		return false
 	gold -= cost
 	it.lvl += 1
+	goal.track("upgrade")
 	save_game()
 	return true
 
@@ -481,6 +522,8 @@ func fuse(index: int) -> Dictionary:
 		gold -= Data.FUSE_COST[it.r]
 		spend = spend.slice(0, Data.FUSE_N - 1)
 		it.r += 1
+		Data.give_set(it)
+	goal.track("fuse")
 	var dead := {}
 	for i in spend:
 		it.lvl = maxi(it.lvl, items[i].lvl)
@@ -503,6 +546,9 @@ func fuse_all() -> Array:
 	var res := _fuse_pool(items, gold)
 	gold -= res.cost
 	var out: Array = res.made.map(func(i): return items[i])
+	for it in out:
+		Data.give_set(it)
+	goal.track("fuse", out.size())
 	_drop_items(res.dead)
 	save_game()
 	return out
@@ -596,7 +642,85 @@ func _open_chest(ch: Dictionary, odds: Array) -> Dictionary:
 	if ch.pity > 0:
 		pity[ch.id] = 0 if it.r >= ch.pity_min else cnt
 	add_item(it)
+	goal.track("chest")
 	return {"item": it, "forced": forced and it.r == ch.pity_min}
+
+
+## Cofre de regalo (premio diario, logros). Devuelve la pieza.
+func open_free_chest(id: String) -> Dictionary:
+	var ch := chest_def(id)
+	var it := Data.random_item(ch.odds, 0, hero)
+	add_item(it)
+	goal.track("chest")
+	return it
+
+
+# ------------------------------------------------------------------ MASCOTAS
+
+## Nivel maximo: 5 y 5 mas por cada repetida.
+func pet_cap(id: String) -> int:
+	return 5 + 5 * int(pets[id].dup)
+
+
+func pet_cost(id: String) -> int:
+	return Data.pet_cost(id, pets[id].lvl)
+
+
+func buy_egg() -> bool:
+	if gold < Data.EGG_COST:
+		return false
+	gold -= Data.EGG_COST
+	eggs += 1
+	save_game()
+	return true
+
+
+## Abre un huevo. Devuelve {id, new, gold} o {} si no hay.
+func hatch() -> Dictionary:
+	if eggs <= 0:
+		return {}
+	eggs -= 1
+	egg_pity += 1
+	var r := Data.roll_odds(Data.EGG_ODDS, 2 if egg_pity >= Data.EGG_PITY else 0)
+	if r >= 2:
+		egg_pity = 0
+	var ids: Array = Data.PETS.keys().filter(func(k): return Data.PETS[k].r == r)
+	var id: String = ids[randi() % ids.size()]
+	var out := {"id": id, "new": not pets.has(id), "gold": 0}
+	if out.new:
+		pets[id] = {"lvl": 1, "dup": 0}
+		if pet == "":
+			pet = id
+	elif pets[id].dup < Data.PET_MAX_DUP:
+		pets[id].dup += 1
+	else:
+		out.gold = Data.EGG_COST / 2
+		gold += out.gold
+	save_game()
+	return out
+
+
+func pet_up(id: String) -> bool:
+	if not pets.has(id) or pets[id].lvl >= pet_cap(id) or gold < pet_cost(id):
+		return false
+	gold -= pet_cost(id)
+	pets[id].lvl += 1
+	save_game()
+	return true
+
+
+# ------------------------------------------------------------------ CONJUNTOS
+
+## Piezas puestas de cada conjunto: {id: cuantas}. swap = pieza que se prueba sin equiparla.
+func set_counts(swap = null) -> Dictionary:
+	var out := {}
+	for s in Data.SLOTS:
+		var it = equipped_item(s)
+		if swap != null and Data.ITEMS[swap.type].slot == s:
+			it = swap
+		if it != null and it.has("set"):
+			out[it.set] = int(out.get(it.set, 0)) + 1
+	return out
 
 
 # ------------------------------------------------------------------ PERSONAJE
@@ -714,6 +838,24 @@ func hero_stats(id := "", rank := 0) -> Dictionary:
 		for k in ist.keys():
 			# el arma de otra rama no cuenta al comparar ramas: se usaria la propia equivalente
 			st[k] += ist[k] * Data.affinity(id, k)
+	# conjuntos y mascota
+	var hpp := 0.0
+	var extra: Array = []
+	var sets := set_counts()
+	for k in sets:
+		if sets[k] >= 2:
+			extra.append(Data.SETS[k].b2)
+		if sets[k] >= 4:
+			extra.append(Data.SETS[k].b4)
+	if pets.has(pet):
+		extra.append(Data.pet_perk(pet, pets[pet].lvl))
+	for b in extra:
+		for k in b:
+			if k == "hpp":
+				hpp += b[k]
+			elif st.has(k):
+				st[k] += b[k]
+	st["hp"] *= 1.0 + hpp
 	st["atk"] *= 1.0 + st["atkp"]
 	st["cdr"] = minf(st["cdr"], 0.5)
 	return st

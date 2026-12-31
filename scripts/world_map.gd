@@ -44,7 +44,7 @@ func _build() -> void:
 	path_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	path_layer.draw.connect(_draw_path)
 	layer.add_child(path_layer)
-	var n := Data.CHAPTERS.size() + 1
+	var n := Data.CHAPTERS.size()
 	var top := 92.0 + UI.safe_top(self)
 	var bottom := size.y - PANEL_H + 6.0
 	isle_w = clampf((bottom - top) * 0.42, 215.0, 282.0)
@@ -399,11 +399,43 @@ func _fill_panel() -> void:
 	v.add_child(row)
 	for d in range(3):
 		row.add_child(_diff_chip(d))
-	var go := UI.button("¡A LA BATALLA!", "orange", 32, Vector2(0, 76))
+	var gr := UI.hbox(8)
+	v.add_child(gr)
+	var go := UI.button("¡A LA BATALLA!", "orange", 30, Vector2(0, 76))
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	go.pressed.connect(func():
 		Sfx.play("levelup", -6.0)
+		Save.endless_run = false
 		play.emit())
-	v.add_child(go)
+	gr.add_child(go)
+	gr.add_child(_endless_button())
+
+
+## Sin Fin: se abre al ganar la isla una vez. Muestra el record.
+func _endless_button() -> Control:
+	var open := int(Save.cleared[sel]) > 0
+	var b := UI.button("", "purple" if open else "gray", 18, Vector2(158, 76))
+	var h := UI.hbox(5)
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.offset_bottom = -7
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(h)
+	h.add_child(UI.icon("u_endless", 48) if open else UI.ui_image("ui_lock", Vector2(34, 34)))
+	var v := UI.vbox(-3)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(UI.label("SIN FIN", 18, Color.WHITE, 5))
+	var best: int = Save.endless[sel]
+	v.add_child(UI.label("Récord %d" % best if best > 0 else "Sin récord", 13, Color("#ffe27a"), 4))
+	h.add_child(v)
+	b.pressed.connect(func():
+		if not open:
+			_hint("Gana esta isla para abrir Sin Fin")
+			return
+		Sfx.play("levelup", -6.0)
+		Save.endless_run = true
+		play.emit())
+	return b
 
 
 func _fact(icon: String, head: String, text: String, col := Color.WHITE) -> Control:

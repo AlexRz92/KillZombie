@@ -141,6 +141,10 @@ func character(def: Dictionary, shadow := true) -> Dictionary:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for i in range(mi.mesh.get_surface_count()):
 			mi.set_surface_override_material(i, toon(mi.mesh.surface_get_material(i), tex, tint))
+			if def.get("lava", false):
+				var lm: StandardMaterial3D = mi.get_surface_override_material(i).duplicate()
+				lm.next_pass = lava_mat()
+				mi.set_surface_override_material(i, lm)
 		ms.append(mi)
 		body_ms.append(mi)
 	var skel: Skeleton3D = model.find_child("Skeleton3D", true, false)
@@ -169,13 +173,62 @@ func character(def: Dictionary, shadow := true) -> Dictionary:
 		var hb := BoneAttachment3D.new()
 		hb.bone_name = "head"
 		skel.add_child(hb)
-		var cr := _nemes()
+		var cr := _magma_crown() if def.crown == "magma" else _nemes()
 		hb.add_child(cr)
 		ms.append_array(meshes(cr))
 	var ap := AnimationPlayer.new()
 	model.add_child(ap)
 	ap.add_animation_library("", library(def.get("rig", "M")))
 	return {"root": root, "model": model, "anim": ap, "meshes": ms, "skel": skel, "weapons": weapons, "body": body_ms, "gear": []}
+
+
+var _lava: StandardMaterial3D
+
+## Grietas de lava que brillan encima de otro material.
+func lava_mat() -> StandardMaterial3D:
+	if _lava == null:
+		_lava = StandardMaterial3D.new()
+		_lava.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_lava.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_lava.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_lava.albedo_texture = load("res://assets/sprites/fx_lava.png")
+		_lava.uv1_triplanar = true
+		_lava.uv1_scale = Vector3.ONE * 0.42
+		_lava.albedo_color = Color(0.85, 0.62, 0.5)
+	return _lava
+
+
+## Cuernos de roca y llamas del Señor del Magma.
+func _magma_crown() -> Node3D:
+	var n := Node3D.new()
+	var rock := StandardMaterial3D.new()
+	rock.albedo_color = Color(0.17, 0.12, 0.14)
+	rock.roughness = 0.8
+	rock.next_pass = lava_mat()
+	var fire := StandardMaterial3D.new()
+	fire.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fire.albedo_color = Color(1.0, 0.55, 0.1)
+	var add := func(r0: float, r1: float, h: float, mat: Material, p: Vector3, rot: Vector3) -> void:
+		var m := CylinderMesh.new()
+		m.bottom_radius = r0
+		m.top_radius = r1
+		m.height = h
+		m.radial_segments = 7
+		m.rings = 1
+		var mi := MeshInstance3D.new()
+		mi.mesh = m
+		mi.material_override = mat
+		mi.position = p
+		mi.rotation = rot
+		n.add_child(mi)
+	for s in [-1.0, 1.0]:
+		add.call(0.24, 0.17, 0.5, rock, Vector3(0.62 * s, 0.86, 0.0), Vector3(0, 0, -1.05 * s))
+		add.call(0.17, 0.1, 0.46, rock, Vector3(0.95 * s, 1.16, 0.05), Vector3(0.1, 0, -0.35 * s))
+		add.call(0.1, 0.0, 0.42, fire, Vector3(1.0 * s, 1.56, 0.08), Vector3(0.1, 0, 0.18 * s))
+	for i in range(5):
+		var a := (i - 2) * 0.42
+		add.call(0.15, 0.0, 0.62 - absf(i - 2) * 0.12, fire if i % 2 == 0 else rock, Vector3(sin(a) * 0.5, 1.08 + cos(a) * 0.12, -0.12), Vector3(-0.35, 0, -a * 0.8))
+	return n
 
 
 ## Tocado de faraon a rayas, con cobra y barba postiza. Va sobre el hueso de la cabeza.

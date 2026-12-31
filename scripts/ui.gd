@@ -369,6 +369,11 @@ static func item_slot(item: Variant, size := 84.0, show_level := true, selected 
 			l.offset_top = -size * 0.3
 			l.offset_bottom = -size * 0.04
 			root.add_child(l)
+		if item.has("set") and size >= 60.0:
+			var si := icon(Data.SETS[item.set].icon, 0)
+			si.position = Vector2(size * 0.66, size * 0.06)
+			si.size = Vector2.ONE * size * 0.28
+			root.add_child(si)
 		var tier: int = Data.gear_tier(item)
 		if tier > 0:
 			var pp := pips(tier, 4, Color("#ffd84a"), int(size * 0.11))

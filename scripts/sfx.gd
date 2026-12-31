@@ -8,7 +8,10 @@ var streams := {}
 var muted := false
 var players: Array = []
 var last_play := {}
-var music: AudioStreamPlayer
+var music: AudioStreamPlayer      # la que suena; la otra se usa para cruzar una pista con la siguiente
+var music_b: AudioStreamPlayer
+var track := "menu"
+const MUSIC_DB := -8.0
 
 
 func _ready() -> void:
@@ -22,14 +25,9 @@ func _ready() -> void:
 		add_child(p)
 		players.append(p)
 	music = AudioStreamPlayer.new()
-	music.volume_db = -9.0
-	var m = load("res://assets/sfx/music.wav")
-	if m is AudioStreamWAV:
-		m.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		m.loop_begin = 0
-		m.loop_end = m.data.size() / 2
-		music.stream = m
 	add_child(music)
+	music_b = AudioStreamPlayer.new()
+	add_child(music_b)
 
 
 func play(n: String, vol_db := 0.0, pitch_var := 0.08) -> void:
@@ -48,10 +46,42 @@ func play(n: String, vol_db := 0.0, pitch_var := 0.08) -> void:
 			return
 
 
-func start_music() -> void:
-	if Save.music_on and music.stream and not music.playing:
-		music.play()
+## Vibracion corta del telefono (en milisegundos).
+func buzz(ms: int) -> void:
+	if Save.vib_on and not muted and OS.has_feature("mobile"):
+		Input.vibrate_handheld(ms)
+
+
+## Pone la musica de un sitio: "menu", el id de un mapa o "jefe". Cambia con un fundido.
+func start_music(name := "") -> void:
+	if name != "":
+		if name == track and music.playing:
+			return
+		track = name
+	elif music.playing:
+		return
+	if not Save.music_on:
+		return
+	var path := "res://assets/sfx/mus_%s.ogg" % track
+	if not ResourceLoader.exists(path):
+		return
+	var st: AudioStreamOggVorbis = load(path)
+	st.loop = true
+	var old := music
+	music = music_b
+	music_b = old
+	music.stream = st
+	music.volume_db = -40.0
+	music.play()
+	var tw := create_tween().set_parallel()
+	tw.tween_property(music, "volume_db", MUSIC_DB, 0.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	if old.playing:
+		tw.tween_property(old, "volume_db", -45.0, 0.7)
+		tw.chain().tween_callback(func():
+			if old != music:
+				old.stop())
 
 
 func stop_music() -> void:
 	music.stop()
+	music_b.stop()

@@ -139,6 +139,16 @@ var tap_at := Vector2.ZERO
 var tap_ms := 0
 var powers := preload("res://scripts/powers.gd").new()
 var gadgets := preload("res://scripts/gadgets.gd").new()
+var pet := preload("res://scripts/pets.gd").new()
+var endless := false          # modo Sin Fin: las oleadas no se acaban
+var sets := {}                # piezas puestas de cada conjunto
+var revived := false          # el Fenix solo revive una vez
+var storm_cd := 0.0
+var stomp_cd := 0.0
+var leech := 0.0              # vida que el Vampiro puede devolver este segundo
+var boss_kills := 0
+var evolved_n := 0
+var intro := {}               # presentacion del jefe en curso
 var xp_mult := 1.0
 var xp_frac := 0.0
 var magnet_t := 0.0
@@ -170,6 +180,9 @@ func _ready() -> void:
 	hero_id = Save.hero
 	trial = Save.trial
 	Save.trial = ""
+	endless = Save.endless_run and trial == ""
+	Save.endless_run = false
+	sets = Save.set_counts()
 	if trial != "":
 		trial_rank = maxi(1, Save.trial_rank(trial))
 	diff = Data.DIFFICULTY[0 if trial != "" else Save.difficulty]
@@ -196,6 +209,7 @@ func _ready() -> void:
 	ability.setup(self)
 	powers.setup(self)
 	gadgets.setup(self)
+	pet.setup(self)
 	_build_atmosphere()
 	_refresh_skills()
 	world.update(pos)
@@ -209,10 +223,12 @@ func _ready() -> void:
 	hazards.setup(self)
 	if warm:
 		return
-	Sfx.start_music()
+	Sfx.start_music(chapter.id)
 	var opening := "¡SOBREVIVE!"
 	if trial != "":
 		opening = "PRUEBA DE ASCENSO"
+	elif endless:
+		opening = "SIN FIN"
 	else:
 		opening = chapter.name.to_upper()
 	_banner(opening, Color("#ffcf3a"))
@@ -385,6 +401,9 @@ func _process(delta: float) -> void:
 	frames_run += 1
 	if state == "play":
 		time += delta
+		storm_cd = maxf(0.0, storm_cd - delta)
+		stomp_cd = maxf(0.0, stomp_cd - delta)
+		leech = minf(0.05, leech + 0.05 * delta)
 		_update_player(delta)
 		_update_waves(delta)
 		_update_enemies(delta)
@@ -402,6 +421,7 @@ func _process(delta: float) -> void:
 		ability.update(delta)
 		powers.update(delta)
 		gadgets.update(delta)
+		pet.update(delta)
 		hazards.update(delta)
 		if not prewarm.is_empty() and frames_run % 12 == 0:
 			var pm: String = prewarm.pop_front()
@@ -410,13 +430,108 @@ func _process(delta: float) -> void:
 		enemies = enemies.filter(func(z): return not z.dead)
 		_check_level()
 		_update_hud()
+	elif state == "intro":
+		_update_intro(delta)
 	_update_dying(delta)
 	world.update(pos, delta)
 	shake = maxf(0.0, shake - delta * 2.2)
 	var target := Vector3(pos.x, 0, pos.y) + CAM_OFFSET
-	cam.position = cam.position.lerp(target, minf(1.0, delta * 8.0))
+	if state == "intro":
+		target = intro.cam
+	cam.position = cam.position.lerp(target, minf(1.0, delta * (5.0 if state == "intro" or intro_back > 0.0 else 8.0)))
+	intro_back = maxf(0.0, intro_back - delta)
 	cam.position += Vector3(randf_range(-1, 1), randf_range(-1, 1) * 0.5, randf_range(-1, 1)) * shake * 0.12
 	joy_draw.queue_redraw()
+
+
+var intro_back := 0.0
+
+
+## Presentacion del jefe: la accion se detiene, la camara va hacia el, ruge y vuelve. Un toque la salta.
+func _start_intro(z: Dictionary, b: Dictionary) -> void:
+	if sim_mode or warm or state != "play":
+		return
+	state = "intro"
+	_release_joy()
+	var ui := Control.new()
+	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui.mouse_filter = Control.MOUSE_FILTER_STOP
+	ui.gui_input.connect(func(e):
+		if (e is InputEventScreenTouch or e is InputEventMouseButton) and e.pressed and intro.get("t", 0.0) > 0.35:
+			intro.t = maxf(intro.t, 2.35))
+	hud.add_child(ui)
+	var bars: Array = []
+	for top in [true, false]:
+		var r := ColorRect.new()
+		r.color = Color(0.02, 0.0, 0.05)
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.set_anchors_preset(Control.PRESET_TOP_WIDE if top else Control.PRESET_BOTTOM_WIDE)
+		ui.add_child(r)
+		bars.append(r)
+	# placa: franja inclinada del color del jefe, titulo y nombre
+	var plate := Control.new()
+	plate.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	plate.offset_top = -330
+	plate.offset_bottom = -170
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var col: Color = b.color
+	plate.draw.connect(func():
+		var w := plate.size.x
+		plate.draw_colored_polygon(PackedVector2Array([Vector2(-20, 34), Vector2(w + 20, 6), Vector2(w + 20, 122), Vector2(-20, 150)]), Color(0.03, 0.01, 0.07, 0.82))
+		plate.draw_colored_polygon(PackedVector2Array([Vector2(-20, 28), Vector2(w + 20, 0), Vector2(w + 20, 7), Vector2(-20, 35)]), col)
+		plate.draw_colored_polygon(PackedVector2Array([Vector2(-20, 149), Vector2(w + 20, 121), Vector2(w + 20, 128), Vector2(-20, 156)]), col))
+	ui.add_child(plate)
+	var last: bool = trial == "" and z.def == chapter.final
+	var a := UI.label("GUARDIÁN DEL ASCENSO" if trial != "" else ("SEÑOR DE LA ISLA" if last else "¡JEFE A LA VISTA!"), 19, col.lightened(0.45), 5)
+	var n := UI.label(String(z.name).to_upper(), 46, Color.WHITE, 12)
+	for q in [[a, 36.0, 28.0], [n, 60.0, 64.0]]:
+		q[0].horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		q[0].set_anchors_preset(Control.PRESET_TOP_WIDE)
+		q[0].offset_top = q[1]
+		q[0].offset_bottom = q[1] + q[2]
+		q[0].rotation = -0.05
+		q[0].pivot_offset = Vector2(270, q[2] / 2.0)
+		plate.add_child(q[0])
+	plate.visible = false
+	intro = {"t": 0.0, "z": z, "b": b, "ui": ui, "bars": bars, "plate": plate, "roar": false,
+		"cam": Vector3(z.pos.x, 0, z.pos.y) + CAM_OFFSET * (0.62 if z.r < 1.6 else 0.7) + Vector3(0, 0.6, 0)}
+
+
+func _update_intro(delta: float) -> void:
+	intro.t += delta
+	var t: float = intro.t
+	var z: Dictionary = intro.z
+	var k := smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(2.35, 2.6, t))
+	for i in range(2):
+		var r: ColorRect = intro.bars[i]
+		if i == 0:
+			r.offset_bottom = 110.0 * k
+		else:
+			r.offset_top = -110.0 * k
+	var to: Vector2 = pos - z.pos
+	z.face = lerp_angle(z.face, atan2(to.x, to.y), minf(1.0, delta * 10.0))
+	_place_enemy(z)
+	if not intro.roar and t > 0.55:
+		intro.roar = true
+		bosses._anim(z, "attack", 0.75)
+		Sfx.play("roar", 2.0)
+		Sfx.buzz(260)
+		shake = 1.8
+		fx.ring(z.pos, 5.5, intro.b.color, 0.7, 0.1, 0.35)
+		fx.pillar(z.pos, 1.3, intro.b.color, 11.0, 1.0)
+		var pl: Control = intro.plate
+		pl.visible = true
+		pl.position.x = 620.0
+		pl.create_tween().tween_property(pl, "position:x", 0.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if t > 2.35 and intro.plate.visible and not intro.has("out"):
+		intro["out"] = true
+		intro.plate.create_tween().tween_property(intro.plate, "position:x", -640.0, 0.22).set_ease(Tween.EASE_IN)
+	if t >= 2.6:
+		intro.ui.queue_free()
+		intro_back = 0.7
+		z.atk = 1.6
+		hurt_cd = maxf(hurt_cd, 0.6)
+		state = "play"
 
 
 func _update_player(delta: float) -> void:
@@ -492,7 +607,7 @@ func _update_waves(delta: float) -> void:
 		if boss_reinf_t <= 0.0 and wave_left == 0:
 			boss_reinf_t = 14.0
 			wave_left = 6
-	if wave_left == 0 and boss == null and wave_t >= Data.wave_min_time(wave) and (alive <= maxi(2, int(wave_total * 0.15)) or wave_t > Data.WAVE_MAX_TIME):
+	if wave_left == 0 and boss == null and wave_t >= Data.wave_min_time(wave) * (0.6 if endless else 1.0) and (alive <= maxi(2, int(wave_total * 0.15)) or wave_t > Data.WAVE_MAX_TIME):
 		_finish_wave()
 
 
@@ -503,7 +618,7 @@ func _start_wave(w: int) -> void:
 	spawn_acc = 0.0
 	wave_total = int(round(Data.wave_count(w) * diff.count))
 	wave_mix = Data.wave_mix(w, wave_mix.map(func(k): return k[0]), chapter.special)
-	var bi: int = Data.BOSS_WAVES.get(w, -1)
+	var bi: int = (w / 4 - 1 if w % 4 == 0 else -1) if endless else Data.BOSS_WAVES.get(w, -1)
 	if bi >= 0:
 		wave_total = int(wave_total * 0.5)
 		boss_reinf_t = 12.0
@@ -517,7 +632,7 @@ func _start_wave(w: int) -> void:
 
 
 func _finish_wave() -> void:
-	if wave >= Data.FINAL_WAVE:
+	if wave >= Data.FINAL_WAVE and not endless:
 		_end(true)
 		return
 	var bonus := int(round((8 + wave * 2) * gold_mult))
@@ -598,7 +713,7 @@ func _spawn_boss(bi: int, forced := -1) -> void:
 		boss_order = boss_order.slice(0, 4) + [chapter.final]
 	var idx: int = forced if forced >= 0 else boss_order[bi % boss_order.size()]
 	var b: Dictionary = Data.BOSSES[idx]
-	var slot := bi % Data.BOSS_SLOT_HP.size()
+	var slot := mini(bi, Data.BOSS_SLOT_HP.size() - 1)
 	var p := pos + Vector2.RIGHT.rotated(randf() * TAU) * 11.0
 	var c := _new_enemy_model(b.model)
 	c.shadow.scale = Vector3.ONE * b.r * 2.6
@@ -620,7 +735,11 @@ func _spawn_boss(bi: int, forced := -1) -> void:
 	fx.ring(p, 4.5, Color(1, 0.35, 0.25), 0.6)
 	fx.pillar(p, 1.3, b.color, 10.0, 0.9)
 	fx.flash_light(Vector3(p.x, 2, p.y), Color(1, 0.3, 0.2), 6.0, 9.0, 0.5)
-	_banner("¡JEFE: %s!" % b.name.to_upper(), Color("#ff4a5a"))
+	if sim_mode or warm:
+		return
+	Sfx.start_music("jefe")
+	if trial == "":
+		_start_intro(z, b)
 
 
 func _spawn_trial_boss() -> void:
@@ -637,6 +756,7 @@ func _spawn_trial_boss() -> void:
 	boss.speed *= 1.15
 	boss["rest"] = 1.2
 	boss_name.text = t.name
+	_start_intro(boss, Data.BOSSES[t.boss])
 
 
 func _place_enemy(z: Dictionary) -> void:
@@ -695,7 +815,7 @@ func _update_enemies(delta: float) -> void:
 					c.anim.play(z.attack, 0.1)
 					_enemy_shot(z.pos, dir, z.dmg, "acid")
 					Sfx.play("spit", -8.0)
-		elif z.kind == "archer":
+		elif z.kind == "archer" or z.kind == "imp":
 			z.atk -= delta
 			if dist < 11.0:
 				vel = Vector2.ZERO if dist > 7.0 else -dir * sp * 0.7
@@ -704,8 +824,12 @@ func _update_enemies(delta: float) -> void:
 					z.atk = 3.0
 					z.act = 0.7
 					c.anim.play(z.attack, 0.1)
-					_enemy_shot(z.pos, dir, z.dmg, "arrow", 10.0)
-					Sfx.play("kunai", -9.0)
+					if z.kind == "imp":
+						_enemy_shot(z.pos, dir, z.dmg, "ember", 7.5)
+						Sfx.play("fire", -12.0)
+					else:
+						_enemy_shot(z.pos, dir, z.dmg, "arrow", 10.0)
+						Sfx.play("kunai", -9.0)
 		elif z.kind == "shaman":
 			z.atk -= delta
 			if dist < 7.0:
@@ -803,6 +927,8 @@ func _enemy_shot(from: Vector2, dir: Vector2, dmg: float, kind: String, spd := 7
 			n.scale = Vector3.ONE * 1.5
 		"boss":
 			n = _enemy_orb(col, 0.42)
+		"ember":
+			n = _enemy_orb(Color(1.0, 0.42, 0.06), 0.36)
 		"spike":
 			n = Node3D.new()
 			var sm := CylinderMesh.new()
@@ -867,17 +993,59 @@ func _hurt(dmg: float) -> void:
 		return
 	if gadgets.absorb():
 		return
+	if sets.get("viento", 0) >= 6 and randf() < 0.2:
+		hurt_cd = 0.4
+		fx.number(Vector3(pos.x, 3.0, pos.y), "¡ESQUIVA!", Color("#8dffc8"), 1.1)
+		fx.ring(pos, 1.6, Color(0.5, 1.0, 0.75), 0.25, 0.08, 0.15)
+		return
 	var d := dmg * 30.0 / (30.0 + defense)
 	hp -= d
 	hurt_cd = 0.55
 	shake = maxf(shake, 0.6)
 	Sfx.play("hurt")
+	Sfx.buzz(35)
+	if sets.get("coloso", 0) >= 6 and stomp_cd <= 0.0:
+		stomp_cd = 3.0
+		_stomp()
 	Models.set_overlay(hero.meshes, Models.hurt_mat)
 	htree.set("parameters/hshot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 	fx.number(Vector3(pos.x, 3.0, pos.y), str(int(ceil(d))), Color("#ff4a4a"), 1.2)
 	if hp <= 0.0:
+		if sets.get("fenix", 0) >= 6 and not revived:
+			_rebirth()
+			return
 		hp = 0.0
 		_end(false)
+
+
+## Coloso (6 piezas): onda que aplasta a los que rodean al heroe.
+func _stomp() -> void:
+	fx.ring(pos, 4.6, Color(1.0, 0.8, 0.5), 0.4, 0.12, 0.35)
+	fx.debris(Vector3(pos.x, 0.3, pos.y), Color(0.5, 0.4, 0.3), 12, 8.0)
+	fx.scorch(pos, 2.4)
+	Sfx.play("rumble", -4.0)
+	for z in enemies:
+		if not z.dead and z.pos.distance_to(pos) < 4.6 + z.r:
+			if not z.boss:
+				z["stun"] = maxf(z.get("stun", 0.0), 0.7)
+			_hit(z, _dmg(38.0), (z.pos - pos).normalized() * 14.0, false)
+
+
+## Fenix (6 piezas): una vez por partida, el heroe renace entre llamas.
+func _rebirth() -> void:
+	revived = true
+	hp = max_hp * 0.5
+	hurt_cd = 2.5
+	_banner("¡EL FÉNIX RENACE!", Color("#ff9a3a"))
+	fx.explosion(pos, 5.0)
+	fx.pillar(pos, 1.8, Color(1.0, 0.5, 0.1), 13.0, 1.2)
+	fx.runes_burst(pos, 5.0, Color(1.0, 0.6, 0.2))
+	Sfx.play("legend")
+	Sfx.buzz(200)
+	shake = 1.6
+	for z in enemies:
+		if not z.dead and z.pos.distance_to(pos) < 5.0 + z.r:
+			_hit(z, _dmg(80.0), (z.pos - pos).normalized() * 16.0, false)
 
 
 # ================================================================== HABILIDADES
@@ -1451,6 +1619,9 @@ func _hit(z: Dictionary, dmg: float, knock: Vector2, can_crit := true) -> void:
 	if is_crit:
 		dmg *= 2.0
 	z.hp -= dmg
+	if is_crit and storm_cd <= 0.0 and sets.get("tormenta", 0) >= 6:
+		storm_cd = 0.7
+		_storm_chain.call_deferred(z.pos, dmg * 0.5, z.id)
 	if ability.buff_t > 0.0:
 		hp = minf(max_hp, hp + minf(dmg * 0.03, max_hp * 0.01))
 	z.kb += knock * (0.12 if z.boss else 1.0)
@@ -1479,9 +1650,28 @@ func _hit(z: Dictionary, dmg: float, knock: Vector2, can_crit := true) -> void:
 			_boss_dead(z)
 
 
+## Tormenta (6 piezas): el critico salta a tres enemigos cercanos.
+func _storm_chain(from: Vector2, dmg: float, first: int) -> void:
+	var used := {first: true}
+	var at := from
+	for i in range(3):
+		var z = _nearest(at, 5.5, used)
+		if z == null:
+			return
+		used[z.id] = true
+		fx.bolt(Vector3(at.x, 1.5, at.y), Vector3(z.pos.x, 1.2, z.pos.y))
+		at = z.pos
+		_hit(z, dmg, Vector2.ZERO, false)
+	Sfx.play("bolt", -10.0)
+
+
 func _kill(z: Dictionary) -> void:
 	z.dead = true
 	kills += 1
+	if leech > 0.004 and hp > 0.0 and hp < max_hp and sets.get("vampiro", 0) >= 6:
+		leech -= 0.004
+		hp = minf(max_hp, hp + max_hp * 0.004)
+		fx.burst(Vector3(pos.x, 1.2, pos.y), Color(1.0, 0.2, 0.35), 2, 1.2, 0.35, 0.5, 2.0, "fx_spark", true)
 	var c: Dictionary = z.c
 	Models.set_overlay(c.meshes, null)
 	c.anim.play("Death_A" if z.kind not in ["skeleton", "brute", "spitter"] else "Skeletons_Death", 0.08, 1.3)
@@ -1492,6 +1682,8 @@ func _kill(z: Dictionary) -> void:
 		for k in [-1.0, 1.0]:
 			var baby := _spawn("slimelet", z.pos + Vector2(0.7 * k, 0.2))
 			baby.wave = z.wave
+	if z.kind == "magmito" and state == "play":
+		hazards.burn(z.pos, 1.5, 2.6)
 	fx.death(z.pos, Color(0.85, 0.85, 0.75) if z.kind in ["skeleton", "brute", "spitter"] else Color(0.6, 0.85, 0.5))
 	dying.append({"c": c, "m": z.m, "t": 0.0, "boss": z.boss})
 	_drop(z)
@@ -1595,6 +1787,8 @@ func _pickup(k: String, p: Vector2, val: int) -> void:
 
 func _boss_dead(z: Dictionary) -> void:
 	boss = null
+	boss_kills += 1
+	Sfx.buzz(180)
 	boss_panel.visible = false
 	if trial != "":
 		fx.explosion(z.pos, 5.0)
@@ -1607,6 +1801,8 @@ func _boss_dead(z: Dictionary) -> void:
 	for i in range(12):
 		_pickup("coin", z.pos + Vector2.RIGHT.rotated(TAU * i / 12.0) * 2.0, 4)
 	_banner("¡JEFE DERROTADO!", Color("#4ade6a"))
+	if not sim_mode:
+		Sfx.start_music(chapter.id)
 
 
 # ================================================================== PROYECTILES
@@ -1773,6 +1969,7 @@ func _check_level() -> void:
 		level += 1
 		xp_next = _xp_need(level)
 		Sfx.play("levelup")
+		Sfx.buzz(25)
 		fx.level_up(pos)
 		_build_choices()
 		_show_levelup()
@@ -1813,10 +2010,12 @@ func _build_choices() -> void:
 		if choices.size() == 3:
 			break
 	if choices.is_empty():
-		choices = ["_heal", "_gold"]
+		choices = ["_power", "_vital", "_gold"] if endless else ["_heal", "_gold"]
 
 
 func _on_evolve(id: String) -> void:
+	evolved_n += 1
+	Sfx.buzz(90)
 	var col: Color = Data.SKILLS[id].color
 	_banner("¡%s!" % Data.EVOLVE[id].name.to_upper(), Color("#ffd35a"))
 	fx.pillar(pos, 1.6, col, 12.0, 0.9)
@@ -1836,6 +2035,11 @@ func _pick(id: String) -> void:
 		hp = max_hp
 	elif id == "_gold":
 		run_gold += 25
+	elif id == "_power":
+		dmg_mult *= 1.08
+	elif id == "_vital":
+		max_hp *= 1.08
+		hp = minf(max_hp, hp + max_hp * 0.2)
 	else:
 		skills[id] = skills.get(id, 0) + 1
 		timers[id] = 0.2
@@ -1885,6 +2089,8 @@ func _end_trial(win: bool) -> void:
 	joy_on = false
 	if win:
 		Save.complete_trial(trial)
+	Save.goal.track("bosses", boss_kills)
+	Save.save_game()
 	if sim_mode:
 		Save.last_run = {"win": win, "wave": 0, "gold": 0, "xp": 0}
 		return
@@ -1944,7 +2150,7 @@ func _update_atmosphere(delta: float) -> void:
 	dust_t -= delta
 	if moving and dust_t <= 0.0:
 		dust_t = 0.16
-		fx.burst(Vector3(pos.x - sin(facing) * 0.5, 0.15, pos.y - cos(facing) * 0.5), {"pradera": Color(0.72, 0.62, 0.45, 0.55), "cementerio": Color(0.5, 0.52, 0.62, 0.5), "desierto": Color(0.95, 0.78, 0.5, 0.7)}[chapter.id], 3, 0.9, 0.45, 0.5, -0.5)
+		fx.burst(Vector3(pos.x - sin(facing) * 0.5, 0.15, pos.y - cos(facing) * 0.5), {"pradera": Color(0.72, 0.62, 0.45, 0.55), "cementerio": Color(0.5, 0.52, 0.62, 0.5), "desierto": Color(0.95, 0.78, 0.5, 0.7), "volcan": Color(0.45, 0.36, 0.38, 0.6)}[chapter.id], 3, 0.9, 0.45, 0.5, -0.5)
 	var amount := clampf(hurt_cd / 0.55, 0.0, 1.0) * 0.6 if hurt_cd <= 0.55 else 0.0
 	if hp < max_hp * 0.3:
 		amount = maxf(amount, 0.35 + 0.2 * sin(time * 6.0))
@@ -1965,7 +2171,9 @@ func _end(win: bool) -> void:
 		else:
 			hero.anim.play("Cheering" if hero.anim.has_animation("Cheering") else "Idle_A", 0.2)
 	var reached := wave if win else maxi(0, wave - (1 if wave_state == "active" and wave_alive > 0 else 0))
-	var gold := int((run_gold + kills / 5 + reached * 10 + (250 if win else 0)) * diff.gold * chapter.gold)
+	# en Sin Fin cada oleada vale mas que la anterior
+	var deep := reached * maxi(0, reached - 10) if endless else 0
+	var gold := int((run_gold + kills / 5 + reached * 10 + deep + (250 if win else 0)) * diff.gold * chapter.gold)
 	var hxp := int((kills * 0.5 + reached * 18 + (250 if win else 0)) * diff.xp)
 	var opened := ""
 	if win:
@@ -1978,10 +2186,16 @@ func _end(win: bool) -> void:
 	Save.best_time = maxf(Save.best_time, time)
 	Save.best_kills = maxi(Save.best_kills, kills)
 	Save.best_wave = maxi(Save.best_wave, reached)
+	var record := false
+	if endless:
+		record = reached > int(Save.endless[Save.chapter])
+		Save.endless[Save.chapter] = maxi(int(Save.endless[Save.chapter]), reached)
+	for q in [["games", 1], ["kills", kills], ["bosses", boss_kills], ["waves", reached], ["evolve", evolved_n], ["wins", int(win)]]:
+		Save.goal.track(q[0], q[1])
 	for it in run_loot:
 		Save.add_item(it)
 	Save.last_run = {"win": win, "wave": reached, "kills": kills, "time": time, "gold": gold, "xp": hxp, "lv_from": lv.from,
-		"lv_to": lv.to, "points": lv.points, "level": level, "loot": run_loot.duplicate(), "opened": opened}
+		"lv_to": lv.to, "points": lv.points, "level": level, "loot": run_loot.duplicate(), "opened": opened, "endless": endless, "record": record}
 	Save.save_game()
 	if sim_mode:
 		return
@@ -2234,7 +2448,7 @@ func _update_hud() -> void:
 		lbl_wave.text = "PRUEBA"
 		wave_bar.value = 0.0
 	elif wave > 0:
-		lbl_wave.text = "OLEADA %d/%d" % [wave, Data.FINAL_WAVE] if wave_state == "active" else "¡SUPERADA!"
+		lbl_wave.text = ("OLEADA %d" % wave if endless else "OLEADA %d/%d" % [wave, Data.FINAL_WAVE]) if wave_state == "active" else "¡SUPERADA!"
 		var rem := float(wave_alive + wave_left) / maxf(1.0, float(wave_total))
 		wave_bar.max_value = 1.0
 		wave_bar.value = clampf(rem, 0.0, 1.0) if wave_state == "active" else 0.0
@@ -2346,10 +2560,12 @@ func _skill_card(id: String) -> Button:
 	var kcol := Color("#e9c46a")
 	var icon_name := ""
 	var frame := 3
-	if id == "_heal" or id == "_gold":
-		name = "Curación total" if id == "_heal" else "Bolsa de oro"
-		desc = "Recuperas toda la vida" if id == "_heal" else "+25 de oro"
-		icon_name = "meat" if id == "_heal" else "coin"
+	if id.begins_with("_"):
+		var pz: Array = {"_heal": ["Curación total", "Recuperas toda la vida", "meat"], "_gold": ["Bolsa de oro", "+25 de oro", "coin"],
+			"_power": ["Fuerza sin límite", "+8% de daño de todo", "s_fury"], "_vital": ["Corazón de titán", "+8% de vida máxima y curación", "s_heart"]}[id]
+		name = pz[0]
+		desc = pz[1]
+		icon_name = pz[2]
 	else:
 		var s: Dictionary = Data.SKILLS[id]
 		lv = skills.get(id, 0)
@@ -2458,7 +2674,7 @@ func _show_pause() -> void:
 	var t := UI.label("PAUSA", 52, Color.WHITE, 10)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(t)
-	var wl := UI.label("Oleada %d de %d · Nivel %d" % [wave, Data.FINAL_WAVE, level], 20, Color("#ffd84a"), 5)
+	var wl := UI.label("Sin Fin · Oleada %d · Nivel %d" % [wave, level] if endless else "Oleada %d de %d · Nivel %d" % [wave, Data.FINAL_WAVE, level], 20, Color("#ffd84a"), 5)
 	wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(wl)
 	var g := GridContainer.new()
@@ -2490,7 +2706,7 @@ func _show_pause() -> void:
 func _show_results(win: bool, gold: int) -> void:
 	var r: Dictionary = Save.last_run
 	var v := _open_overlay(Color(0.25, 0.02, 0.05, 0.62) if not win else Color(0.02, 0.15, 0.05, 0.62))
-	var t := UI.label("¡VICTORIA!" if win else "¡TE ATRAPARON!", 54, Color("#ffcf3a") if win else Color("#ff6a6a"), 12)
+	var t := UI.label("¡VICTORIA!" if win else ("¡NUEVO RÉCORD!" if r.get("record", false) else ("OLEADA %d" % r.wave if r.get("endless", false) else "¡TE ATRAPARON!")), 54, Color("#ffcf3a") if win or r.get("record", false) else Color("#ff6a6a"), 12)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
 	UI.pop.call_deferred(t)
@@ -2498,7 +2714,7 @@ func _show_results(win: bool, gold: int) -> void:
 	v.add_child(p)
 	var pv := UI.vbox(8)
 	p.add_child(pv)
-	for row in [["u_skull", "Oleada alcanzada", "%d / %d" % [r.wave, Data.FINAL_WAVE]], ["fx_spark", "Tiempo", UI.fmt_time(time)], ["u_skull", "Enemigos", str(kills)], ["coin", "Oro ganado", "+%s" % UI.fmt_num(gold)]]:
+	for row in [["u_trophy", "Oleada alcanzada", str(r.wave) if r.get("endless", false) else "%d / %d" % [r.wave, Data.FINAL_WAVE]], ["s_clock", "Tiempo", UI.fmt_time(time)], ["u_skull", "Enemigos", str(kills)], ["coin", "Oro ganado", "+%s" % UI.fmt_num(gold)]]:
 		var h := UI.hbox(10)
 		h.add_child(UI.icon(row[0], 34))
 		var l := UI.label(row[1], 22, Color("#e8dcff"), 5)

@@ -14,7 +14,7 @@ func _ready() -> void:
 	w = World.new()
 	w.glow_tex = load("res://assets/sprites/fx_glow.png")
 	var only := OS.get_environment("BAKE_ONLY")
-	for d in [["pradera", _meadow], ["cementerio", _graves], ["desierto", _desert], ["pronto", _volcano]]:
+	for d in [["pradera", _meadow], ["cementerio", _graves], ["desierto", _desert], ["volcan", _volcano]]:
 		if only != "" and only != d[0]:
 			continue
 		rng.seed = 7
@@ -150,7 +150,9 @@ func _put(root: Node3D, path: String, x: float, z: float, sc: float, rot := 0.0,
 func _who(root: Node3D, model: String, x: float, z: float, sc: float, rot: float, anim := "Idle_A") -> void:
 	var def: Dictionary = Data.MODELS[model].duplicate()
 	def["scale"] = sc
-	var c := Models.character(def)
+	var c: Dictionary = preload("res://scripts/creatures.gd").build(def) if def.has("file") else Models.character(def)
+	if def.has("file"):
+		anim = "walk"
 	c.root.position = Vector3(x, 0, z)
 	c.root.rotation.y = rot
 	root.add_child(c.root)
@@ -255,7 +257,6 @@ func _desert(root: Node3D) -> void:
 	_who(root, "mB", 3.6, 4.0, 1.05, -0.3)
 
 
-## Isla que todavia no existe: volcan entre nubes.
 func _volcano(root: Node3D) -> void:
 	_land(root, Color(0.23, 0.17, 0.2), Color(0.17, 0.12, 0.16), Color(0.3, 0.12, 0.1), Color(0.2, 0.15, 0.2))
 	for i in range(7):
@@ -284,3 +285,10 @@ func _volcano(root: Node3D) -> void:
 			_mesh(root, s, Color(0.95, 0.26, 0.03).lerp(Color(1.0, 0.55, 0.08), 0.5 + 0.5 * sin(k * 0.45)), 0.55).position = Vector3(cos(a) * rr, 5.95 - u * 5.95, -1.2 + sin(a) * rr)
 	for q in [[-4.6, 2.2, 1.6], [4.4, 2.6, 1.9], [1.8, 4.9, 1.1], [-2.2, 4.7, 1.2]]:
 		_put(root, World.ROCKS[int(q[2] * 10) % 6], q[0], q[1], q[2], 0.0, true, Color(0.4, 0.3, 0.36))
+	var cells := {}
+	for q in [[-5.2, -1.0], [5.3, -0.6], [-3.9, 4.2]]:
+		w._spikes(root, Vector2(q[0], q[1]), rng, cells)
+	_put(root, World.DEAD_TREES[1], -5.0, 1.8, 0.8, 0.4, false, Color(0.3, 0.24, 0.26))
+	_who(root, "magma", 1.5, 2.9, 1.0, -0.1)
+	_who(root, "imp", -1.9, 4.0, 0.62, 0.2)
+	_who(root, "vA", 4.0, 3.6, 1.05, -0.3)

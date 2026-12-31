@@ -24,6 +24,11 @@ func _ready() -> void:
 		Save.difficulty = int(OS.get_environment("SIM_DIFF"))
 	Save.tips = {"intro": true, "evolve": true}
 	Save.chapter = int(OS.get_environment("SIM_MAP"))
+	Save.endless_run = OS.get_environment("SIM_ENDLESS") != ""
+	var sp := OS.get_environment("SIM_PET")
+	if sp != "":
+		Save.pets = {sp: {"lvl": 5, "dup": 0}}
+		Save.pet = sp
 	var g := int(OS.get_environment("SIM_GEAR"))
 	if g > 0:
 		var cfg: Dictionary = [{}, {"r": 1, "lvl": 8}, {"r": 2, "lvl": 18}, {"r": 3, "lvl": 32}, {"r": 0, "lvl": 10}][g]

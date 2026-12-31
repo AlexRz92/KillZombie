@@ -30,6 +30,7 @@ func _ready() -> void:
 		["TUS COMBINACIONES", "Estas son las parejas de tu clase. Puedes volver a verlas en Ajustes.", _art_recipes],
 		["FORJA TU EQUIPO", "Tres piezas iguales se fusionan en una mejor. Los legendarios de los jefes solo caen en Pesadilla.", _art_fuse],
 		["CONQUISTA LAS ISLAS", "Aguanta 20 oleadas y derrota al señor de cada isla para despejar el camino a la siguiente.", _art_isles],
+		["VUELVE CADA DÍA", "Hay misiones y un premio diario. De los huevos salen mascotas que pelean a tu lado.", _art_daily],
 	]
 	if only == "evolve":
 		pages = [["¡TU PODER PUEDE EVOLUCIONAR!", "Ya está al máximo. Consigue su pareja y en tu próximo nivel saldrá la carta dorada.", _art_evolve]]
@@ -327,3 +328,26 @@ func _art_isles() -> void:
 	anim.append(func():
 		for q in isl:
 			q[0].position.y = spots[q[1]].y - 89.0 + sin(t * 1.4 + q[1] * 1.6) * 5.0)
+
+
+func _art_daily() -> void:
+	_glow(Vector2(220, 165), 420, Color(1.0, 0.7, 0.4, 0.4))
+	var tops: Array = []
+	for i in range(3):
+		tops.append(_img(UI.tex(["u_quest", "u_gift", "u_trophy"][i]), Vector2(90 + 130 * i, 82), Vector2(96, 96)))
+	var c0 := Vector2(220, 226)
+	var egg := _img(UI.tex("u_egg"), c0, Vector2(150, 150))
+	egg.pivot_offset = Vector2(75, 140)
+	var pets: Array = []
+	for id in ["dino", "hongo", "fantasma"]:
+		pets.append(_img(UI.ui("pet_" + id), c0, Vector2(166, 166)))
+	anim.append(func():
+		var u := fmod(t, 2.6)
+		var k := int(t / 2.6) % 3
+		for i in range(3):
+			tops[i].position.y = 34.0 + sin(t * 2.0 + i) * 5.0
+			var s := smoothstep(1.1, 1.35, u) if i == k else 0.0
+			pets[i].scale = Vector2.ONE * (s + 0.2 * sin(s * PI))
+			pets[i].visible = s > 0.0
+		egg.visible = u < 1.15
+		egg.rotation = sin(u * 26.0) * 0.12 * smoothstep(0.3, 1.0, u))

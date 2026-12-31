@@ -25,6 +25,8 @@ func update(delta: float) -> void:
 		return
 	if kind == "cementerio":
 		_hands(delta)
+	elif kind == "volcan":
+		_volcano(delta)
 	else:
 		_sand(delta)
 		_storm(delta)
@@ -89,6 +91,80 @@ func _make_hands(p: Vector2) -> Node3D:
 			g.world._shape(arm, g.world._drum(0.036, 0.015, 0.24, 5), bone, Vector3(x * 1.4, 1.68, 0.13), Vector3(0.75, 0, -x * 1.2))
 		g.world._shape(arm, g.world._drum(0.045, 0.02, 0.3, 5), bone, Vector3(0.27, 1.3, 0.06), Vector3(0.3, 0, -0.9))
 	return root
+
+
+# ------------------------------------------------------------------ VOLCAN
+
+var geysers: Array = []       # {pos, r, t}: aviso y, al llegar a cero, fuego
+var fires: Array = []         # {pos, r, t}: suelo en llamas que quema al pisarlo
+var erupt := 0.0
+var erupt_t := 26.0
+var ember_t := 0.0
+
+
+func _volcano(delta: float) -> void:
+	t -= delta
+	if t <= 0.0:
+		t = randf_range(5.0, 7.5)
+		var p: Vector2 = g.pos + g.joy_vec * 2.4 + Vector2(randf_range(-0.8, 0.8), randf_range(-0.8, 0.8))
+		for i in range(1 if g.wave < 8 else (2 if g.wave < 15 else 3)):
+			_geyser(p + (Vector2.ZERO if i == 0 else Vector2(4.6, 0).rotated(randf() * TAU)), 2.0, 1.15, true)
+	erupt_t -= delta
+	if erupt_t <= 0.0:
+		erupt_t = 40.0
+		erupt = 6.5
+		if g.boss == null:
+			g._banner("¡ERUPCIÓN!", Color("#ff7a3a"))
+		Sfx.play("rumble")
+		Sfx.buzz(200)
+		g.shake = maxf(g.shake, 1.4)
+	if erupt > 0.0:
+		erupt -= delta
+		ember_t -= delta
+		if ember_t <= 0.0:
+			ember_t = 0.36
+			_geyser(g.pos + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(0.0, 7.5), 1.9, 1.0, false)
+	for q in geysers:
+		q.t -= delta
+		if q.rock != null:
+			q.rock.position = Vector3(q.pos.x + 3.0 * maxf(0.0, q.t), 0.4 + 15.0 * maxf(0.0, q.t), q.pos.y - 3.0 * maxf(0.0, q.t))
+			q.rock.rotation += Vector3(5, 3, 2) * delta
+		if q.t <= 0.0:
+			if q.rock != null:
+				q.rock.queue_free()
+			g.fx.blast(q.pos, q.r, Color(1.0, 0.95, 0.6), Color(1.0, 0.35, 0.05))
+			g.fx.pillar(q.pos, 0.9, Color(1.0, 0.45, 0.08), 8.0 if q.rock == null else 3.0, 0.5)
+			Sfx.play("boom", -10.0)
+			g.shake = maxf(g.shake, 0.35)
+			if g.pos.distance_to(q.pos) < q.r + 0.2:
+				g._hurt(_dmg())
+			for z in g.enemies:
+				if not z.dead and not z.boss and z.pos.distance_to(q.pos) < q.r + z.r:
+					g._hit(z, z.maxhp * 0.25, (z.pos - q.pos).normalized() * 6.0, false)
+			if q.fire:
+				burn(q.pos, 1.8, 3.0)
+	geysers = geysers.filter(func(q): return q.t > 0.0)
+	for f in fires:
+		f.t -= delta
+		if f.t > 0.3 and g.pos.distance_to(f.pos) < f.r:
+			g._hurt(_dmg() * 0.55)
+	fires = fires.filter(func(f): return f.t > 0.0)
+
+
+func _geyser(p: Vector2, r: float, wait: float, from_ground: bool) -> void:
+	g.fx.telegraph(p, r, wait, Color(1.0, 0.95, 0.45, 1.0))
+	var rock = null
+	if not from_ground:
+		rock = g.fx.meteor_rock(0.55)
+		g.add_child(rock)
+		rock.position = Vector3(p.x + 3.0, 15.0, p.y - 3.0)
+	geysers.append({"pos": p, "r": r, "t": wait, "rock": rock, "fire": from_ground})
+
+
+## Deja el suelo ardiendo. Tambien lo usan los magmitos al morir.
+func burn(p: Vector2, r: float, life: float) -> void:
+	g.fx.poison_pool(p, r, life, Color(1.0, 0.33, 0.03), Color(1.0, 0.85, 0.35))
+	fires.append({"pos": p, "r": r * 0.85, "t": life})
 
 
 # ------------------------------------------------------------------ ARENAS MOVEDIZAS

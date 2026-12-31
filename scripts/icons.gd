@@ -178,7 +178,6 @@ func _defs() -> Dictionary:
 	return {
 		"i_sword": _ic_sword, "i_axe": _ic_axe, "i_daggers": _ic_daggers, "i_staff": _ic_staff, "i_bow": _ic_bow, "i_hammer": _ic_hammer, "i_spear": _ic_spear, "i_helmet": _ic_helmet, "i_armor": _ic_armor,
 		"i_gloves": _ic_gloves, "i_boots": _ic_boots, "i_ring": _ic_ring,
-		"chest_1": _ic_chest1, "chest_2": _ic_chest2, "chest_3": _ic_chest3,
 		"meat": _ic_potion,
 		"h_novato": func(): return _ic_hero("novato"), "h_knight": func(): return _ic_hero("knight"), "h_barbarian": func(): return _ic_hero("barbarian"),
 		"h_rogue": func(): return _ic_hero("rogue"), "h_mage": func(): return _ic_hero("mage"),
@@ -340,26 +339,6 @@ func _ic_hero(id: String) -> Node3D:
 	r.rotation_degrees = Vector3(0, 16, 0)
 	r.set_meta("cam", [Vector3(0, 1.85, 0), 0.95, Vector3(0.12, 0.1, 1.0)])
 	return r
-
-
-func _chest(path: String, glow_col: Color) -> Node3D:
-	var r := Node3D.new()
-	var c := _prop(path, Vector3.ZERO, Vector3(0, -28, 0), 1.0)
-	r.add_child(c)
-	_glow(r, glow_col, 4.0, Vector3(0, 0.3, -0.6))
-	return r
-
-
-func _ic_chest1() -> Node3D:
-	return _chest("dungeon/chest.gltf", Color(1.0, 0.7, 0.3, 0.25))
-
-
-func _ic_chest2() -> Node3D:
-	return _chest("dungeon/chest_large.gltf", Color(0.7, 0.85, 1.0, 0.35))
-
-
-func _ic_chest3() -> Node3D:
-	return _chest("dungeon/chest_large_gold.gltf", Color(1.0, 0.8, 0.3, 0.6))
 
 
 func _ic_potion() -> Node3D:

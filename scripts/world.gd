@@ -14,6 +14,9 @@ const LOOK := {
 	"desierto": {"a": Color(0.6, 0.45, 0.26), "b": Color(0.51, 0.37, 0.21), "c": Color(0.68, 0.53, 0.33), "dirt": Color(0.36, 0.24, 0.15), "ripple": 1.0,
 		"amb": Color("#cfc8ff"), "amb_e": 0.36, "sun": Color("#ffeed2"), "sun_e": 1.2, "rot": Vector3(-58, 30, 0), "sat": 0.98, "sky": Color("#ffd9a0"),
 		"grass": Color(1.0, 0.78, 0.38), "blades": 3, "mote": Color(1.0, 0.86, 0.6)},
+	"volcan": {"a": Color(0.2, 0.15, 0.17), "b": Color(0.14, 0.1, 0.13), "c": Color(0.28, 0.2, 0.2), "dirt": Color(0.23, 0.16, 0.16), "ripple": 0.0, "lava": 1.0,
+		"amb": Color("#c89ab8"), "amb_e": 0.6, "sun": Color("#ffc9a0"), "sun_e": 1.2, "rot": Vector3(-50, 36, 0), "sat": 1.05, "sky": Color("#2a0f14"),
+		"grass": Color(1.0, 0.35, 0.2), "blades": 1, "mote": Color(1.0, 0.5, 0.12)},
 }
 const FENCES := ["halloween/fence.gltf", "halloween/fence.gltf", "halloween/fence_broken.gltf"]
 const BONES := ["halloween/skull.gltf", "halloween/bone_A.gltf", "halloween/ribcage.gltf"]
@@ -109,6 +112,8 @@ uniform vec3 grass_b : source_color = vec3(0.15, 0.32, 0.13);
 uniform vec3 grass_c : source_color = vec3(0.28, 0.48, 0.18);
 uniform vec3 dirt : source_color = vec3(0.55, 0.43, 0.29);
 uniform float ripple = 0.0;
+uniform float lava = 0.0;
+uniform sampler2D cracks : repeat_enable, filter_linear_mipmap;
 varying vec3 wpos;
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -126,13 +131,22 @@ void fragment() {
 	float d = smoothstep(0.66, 0.70 + 0.12 * ripple, n3);
 	vec3 dd = dirt * (0.9 + 0.15 * n2);
 	ALBEDO = mix(g, dd, d);
+	if (lava > 0.0) {
+		// grietas: solo en algunas zonas, con un latido lento
+		vec2 cu = wpos.xz * 0.075 + vec2(n1, n2) * 0.1;
+		vec3 cr = texture(cracks, cu).rgb;
+		float zone = smoothstep(0.5, 0.72, n1);
+		float pulse = 0.8 + 0.2 * sin(TIME * 1.3 + wpos.x * 0.3 + wpos.z * 0.2);
+		ALBEDO *= 1.0 - 0.6 * cr.r * zone;
+		EMISSION = cr * vec3(0.72, 0.5, 0.4) * zone * pulse * lava;
+	}
 	ROUGHNESS = 1.0;
 }
 """
 	var mat := ShaderMaterial.new()
 	mat.shader = _ground_shader
 	var lk: Dictionary = LOOK[theme]
-	for q in [["grass_a", lk.a], ["grass_b", lk.b], ["grass_c", lk.c], ["dirt", lk.dirt], ["ripple", lk.ripple]]:
+	for q in [["grass_a", lk.a], ["grass_b", lk.b], ["grass_c", lk.c], ["dirt", lk.dirt], ["ripple", lk.ripple], ["lava", lk.get("lava", 0.0)], ["cracks", load("res://assets/sprites/fx_lava.png")]]:
 		mat.set_shader_parameter(q[0], q[1])
 	for p in [["noise_big", 0.9, 256], ["noise_small", 3.0, 256]]:
 		if _noises.has(p[0]):
@@ -242,6 +256,7 @@ func _build_chunk(k: Vector2i) -> Dictionary:
 	match theme:
 		"cementerio": _build_graves(k, root, cells, rng)
 		"desierto": _build_desert(k, root, cells, rng)
+		"volcan": _build_volcano(k, root, cells, rng)
 		_: _build_meadow(k, root, cells, rng)
 	# pasto (multimesh: muy barato)
 	for gi in range(grass_meshes.size()):
@@ -369,6 +384,124 @@ func _build_graves(k: Vector2i, root: Node3D, cells: Dictionary, rng: RandomNumb
 				_place(root, "halloween/pumpkin_orange_jackolantern.gltf", p, rng.randf_range(-0.6, 0.6), 0.9, true, true)
 				_glow_at(root, Vector3(p.x, 0.5, p.y), Color(1.0, 0.55, 0.15, 0.6), 2.4)
 			3: _place(root, BUSHES[rng.randi() % BUSHES.size()], p, rng.randf() * TAU, rng.randf_range(0.8, 1.2), true, true, Color(0.85, 0.42, 0.8))
+
+
+## Volcan: charcos de lava, agujas de obsidiana, respiraderos y arboles quemados.
+func _build_volcano(k: Vector2i, root: Node3D, cells: Dictionary, rng: RandomNumberGenerator) -> void:
+	var o := Vector2(k.x * CHUNK, k.y * CHUNK)
+	var near := absi(k.x) <= 1 and absi(k.y) <= 1
+	var zone := rng.randi() % 10
+	if near and zone <= 3:
+		zone = 5
+	if zone <= 1:
+		_lava_pool(root, o + Vector2(8, 8), rng.randf_range(2.2, 3.4), rng, cells)
+	elif zone <= 3:
+		_vent(root, _spot(o, rng, 5.0), cells)
+	elif zone <= 6:
+		for j in range(rng.randi_range(1, 2)):
+			var p := _spot(o, rng, 3.0)
+			if p.length() > 5.0:
+				_spikes(root, p, rng, cells)
+	elif zone <= 8:
+		for j in range(rng.randi_range(1, 2)):
+			var p := _spot(o, rng, 3.0)
+			if p.length() < 4.5:
+				continue
+			var tr := _place(root, DEAD_TREES[rng.randi() % 4], p, rng.randf() * TAU, rng.randf_range(0.85, 1.15), true, false, Color(0.3, 0.24, 0.26))
+			_add_col(p, 0.45, cells)
+			tall.append([p, Models.meshes(tr), 0.0, tr])
+			_glow_at(root, Vector3(p.x, 0.3, p.y), Color(1.0, 0.4, 0.1, 0.45), 3.4)
+	else:
+		var p := _spot(o, rng, 3.0)
+		if p.length() > 5.0:
+			_place(root, "halloween/ribcage.gltf", p, rng.randf() * TAU, 2.4, true, true, Color(0.4, 0.34, 0.33))
+			_add_col(p, 0.8, cells)
+	for i in range(rng.randi_range(2, 4)):
+		var p := _spot(o, rng, 0.5)
+		if p.length() < 4.0:
+			continue
+		if rng.randf() < 0.75:
+			_place(root, ROCKS[rng.randi() % ROCKS.size()], p, rng.randf() * TAU, rng.randf_range(0.4, 1.0), true, true, Color(0.42, 0.32, 0.36))
+		else:
+			_place(root, BONES[rng.randi() % 3], p, rng.randf() * TAU, rng.randf_range(0.6, 0.9), false, true, Color(0.55, 0.46, 0.42))
+
+
+static var _lava_top: ShaderMaterial
+
+## Lava que fluye: dos capas de ruido que se mueven y una costra oscura en el borde.
+func _lava_surface() -> ShaderMaterial:
+	if _lava_top == null:
+		var sh := Shader.new()
+		sh.code = """
+shader_type spatial;
+render_mode unshaded;
+uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float a = texture(noise, wp.xz * 0.10 + vec2(TIME * 0.012, TIME * 0.02)).r;
+	float b = texture(noise, wp.xz * 0.17 - vec2(TIME * 0.02, TIME * 0.008)).r;
+	float n = a * 0.6 + b * 0.4;
+	vec3 c = mix(vec3(0.42, 0.03, 0.0), vec3(0.95, 0.24, 0.02), smoothstep(0.34, 0.5, n));
+	c = mix(c, vec3(1.0, 0.72, 0.2), smoothstep(0.54, 0.68, n));
+	ALBEDO = c;
+}
+"""
+		_lava_top = ShaderMaterial.new()
+		_lava_top.shader = sh
+		_lava_top.set_shader_parameter("noise", _noises["noise_big"])
+	return _lava_top
+
+
+func _lava_pool(root: Node3D, c: Vector2, r: float, rng: RandomNumberGenerator, cells: Dictionary) -> void:
+	# tres discos solapados dan una orilla irregular
+	for i in range(3):
+		var q := c + (Vector2.ZERO if i == 0 else Vector2.RIGHT.rotated(rng.randf() * TAU) * r * 0.6)
+		var rr := r * (1.0 if i == 0 else rng.randf_range(0.55, 0.75))
+		var mi := MeshInstance3D.new()
+		mi.mesh = _drum(rr, rr, 0.04, 18)
+		mi.material_override = _lava_surface()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(q.x, 0.03 + 0.005 * i, q.y)
+		root.add_child(mi)
+		_add_col(q, rr * 0.9, cells)
+		for j in range(9 if i == 0 else 6):
+			var e := q + Vector2.RIGHT.rotated(TAU * j / (9.0 if i == 0 else 6.0) + rng.randf_range(-0.2, 0.2)) * rr
+			# no poner piedras dentro de otro disco
+			if e.distance_to(c) < r * 0.92:
+				continue
+			_place(root, ROCKS[rng.randi() % ROCKS.size()], e, rng.randf() * TAU, rng.randf_range(0.7, 1.3), true, true, Color(0.3, 0.22, 0.25))
+	_glow_at(root, Vector3(c.x, 0.7, c.y), Color(1.0, 0.36, 0.06, 0.55), r * 4.2)
+
+
+func _vent(root: Node3D, p: Vector2, cells: Dictionary) -> void:
+	var n := Node3D.new()
+	n.position = Vector3(p.x, 0, p.y)
+	root.add_child(n)
+	var dark := Color(0.24, 0.17, 0.2)
+	for i in range(4):
+		_shape(n, _drum(1.7 - i * 0.32, 1.42 - i * 0.32, 0.5, 9), dark.lightened(0.035 * (i % 2)), Vector3(0, 0.22 + i * 0.47, 0), Vector3(0, i * 0.4, 0))
+	var top := MeshInstance3D.new()
+	top.mesh = _drum(0.42, 0.42, 0.06, 10)
+	top.material_override = _lava_surface()
+	top.position = Vector3(0, 1.9, 0)
+	n.add_child(top)
+	_glow_at(n, Vector3(0, 2.2, 0), Color(1.0, 0.42, 0.1, 0.75), 4.6)
+	_add_col(p, 1.6, cells)
+
+
+func _spikes(root: Node3D, p: Vector2, rng: RandomNumberGenerator, cells: Dictionary) -> void:
+	var n := Node3D.new()
+	n.position = Vector3(p.x, 0, p.y)
+	root.add_child(n)
+	for i in range(rng.randi_range(4, 6)):
+		var a := rng.randf() * TAU
+		var d := 0.0 if i == 0 else rng.randf_range(0.5, 1.0)
+		var h := rng.randf_range(1.9, 2.9) if i == 0 else rng.randf_range(0.8, 1.7)
+		var lean := Vector3(sin(a) * d * 0.4, rng.randf() * TAU, -cos(a) * d * 0.4)
+		_shape(n, _drum(0.2 + h * 0.13, 0.0, h, 5), Color(0.2, 0.13, 0.24) if i % 2 == 0 else Color(0.29, 0.18, 0.3), Vector3(cos(a) * d, h * 0.46, sin(a) * d), lean)
+	_glow_at(root, Vector3(p.x, 0.25, p.y), Color(1.0, 0.35, 0.1, 0.4), 3.6)
+	_add_col(p, 0.95, cells)
 
 
 ## Desierto: cactus, rocas de arenisca, huesos y ruinas medio enterradas.

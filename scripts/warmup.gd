@@ -89,7 +89,7 @@ func run() -> void:
 	g.fx.crack_line(p, Vector2.RIGHT, 5.0, 0.4)
 	g.fx.beam(Vector3(p.x, 9, p.y), Vector3(p.x, 0, p.y), 0.6, Color.WHITE, 0.3)
 	g._shockwave(p + Vector2(20, 0), 3.0, 0.0)
-	for kind in ["acid", "arrow", "boss", "magic", "spike"]:
+	for kind in ["acid", "arrow", "boss", "magic", "spike", "ember"]:
 		g._enemy_shot(p + Vector2(4, 4), Vector2.RIGHT, 0.0, kind)
 	for k in [["gem", 1], ["gem", 4], ["gem", 12], ["coin", 1], ["meat", 0], ["magnet", 0], ["chest", 0]]:
 		g._pickup(k[0], g.pos + Vector2(8.0, -4.0 + randf()), k[1])
@@ -106,7 +106,7 @@ func run() -> void:
 		g.level = i + 10
 		g._show_levelup()
 		await _wait(2)
-	g.choices = ["_heal", "_gold"]
+	g.choices = ["_heal", "_power", "_vital"]
 	g._show_levelup()
 	await _wait(1)
 	g._close_overlay()

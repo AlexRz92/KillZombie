@@ -82,21 +82,3 @@ save('open', seq([392, 523, 659], 0.07, 'tri', 1.0, 1.2), 0.4)
 save('epic', seq([523, 659, 784, 1046, 1318, 1568], 0.07, 'square', 1.0, 1.0), 0.5)
 save('legend', seq([392, 523, 659, 784, 1046, 1318, 1568, 2093], 0.075, 'square', 1.0, 0.9), 0.55)
 
-# musica: bucle de 8 compases, aventura alegre
-bpm = 132; st = 60 / bpm / 2
-N = {'C3':131,'D3':147,'E3':165,'F3':175,'G3':196,'A3':220,'B3':247,'C4':262,'D4':294,'E4':330,'F4':349,'G4':392,'A4':440,'B4':494,'C5':523,'D5':587,'E5':659,'G5':784}
-mel = ('E4 G4 A4 G4 E4 0 D4 E4 C4 D4 E4 G4 A4 0 G4 0 '
-       'A4 C5 D5 C5 A4 0 G4 A4 E4 G4 A4 C5 D5 0 E5 0 '
-       'E5 D5 C5 A4 G4 0 A4 C5 D5 C5 A4 G4 E4 0 D4 0 '
-       'C4 D4 E4 G4 A4 G4 E4 D4 C4 0 E4 0 C4 0 0 0').split()
-bass = ('A3 0 A3 0 F3 0 F3 0 C3 0 C3 0 G3 0 G3 0 ' * 4).split()
-m = seq([N.get(x, 0) for x in mel], st, 'square', 0.35, 1.2)
-b = seq([N.get(x, 0) / 2 for x in bass], st, 'tri', 0.7, 0.6)
-drum = []
-for i in range(len(mel)):
-    if i % 4 == 0: seg = mix(tone(st, 120, 45, 'sine', 3), [0.0])
-    elif i % 4 == 2: seg = noise(st, 4, 0.8)
-    else: seg = [x * 0.3 for x in noise(st * 0.4, 5, 0.95)] + [0.0] * int(SR * st * 0.6)
-    seg = (seg + [0.0] * int(SR * st))[:int(SR * st)]
-    drum += [x * 0.5 for x in seg]
-save('music', mix(m, b, drum), 0.6)

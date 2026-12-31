@@ -7,6 +7,9 @@ const HeroSelect = preload("res://scripts/hero_select.gd")
 const UI = preload("res://scripts/ui.gd")
 const WorldMap = preload("res://scripts/world_map.gd")
 const Guide = preload("res://scripts/guide.gd")
+const GoalsPage = preload("res://scripts/goals_page.gd")
+const PetsPage = preload("res://scripts/pets_page.gd")
+const PageKit = preload("res://scripts/page_kit.gd")
 
 var page_area: Control
 var pages := {}
@@ -45,7 +48,7 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_build()
 	_goto("home", true)
-	Sfx.start_music()
+	Sfx.start_music("menu")
 	if Save.last_run.get("points", 0) > 0:
 		var pts: int = Save.last_run.points
 		var lv: int = Save.last_run.lv_to
@@ -53,6 +56,9 @@ func _ready() -> void:
 		_popup_levelup(lv, pts)
 	else:
 		Save.last_run = {}
+		# premio del dia: se abre solo, pero no a quien todavia no ha jugado
+		if Save.goal.login_ready() and Save.games > 0:
+			_open_goals("login")
 
 
 func _process(delta: float) -> void:
@@ -76,7 +82,9 @@ func _exit_tree() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if overlay:
-			_close_overlay()
+			if overlay is PageKit and overlay.back():
+				return
+			_close_page()
 		elif cur != "home":
 			_goto("home")
 
@@ -303,6 +311,10 @@ func _fill_home() -> void:
 	var logo := UI.ui_image("logo", Vector2(0, 100))
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	v.add_child(logo)
+	Save.goal.sync()
+	logo.mouse_filter = Control.MOUSE_FILTER_PASS
+	logo.add_child(_side_button("u_quest", "MISIONES", Save.goal.ready_n(), false, func(): _open_goals()))
+	logo.add_child(_side_button("u_paw", "MASCOTAS", Save.eggs, true, _open_pets))
 	var who := UI.button("PERSONAJE %d DE %d  ·  CAMBIAR" % [Save.slot + 1, Save.SLOTS], "dark", 16, Vector2(300, 46))
 	who.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	who.pressed.connect(func():
@@ -799,6 +811,98 @@ func _open_map() -> void:
 	m.closed.connect(_close_overlay)
 	m.play.connect(func(): get_tree().change_scene_to_file("res://scenes/game.tscn"))
 	_open_full(m)
+
+
+## Boton redondeado a un lado del logo, con globo rojo si hay algo que cobrar.
+func _side_button(icon: String, text: String, n: int, right: bool, fn: Callable) -> Button:
+	var b := UI.button("", "dark", 14, Vector2(100, 100))
+	b.set_anchors_preset(Control.PRESET_TOP_RIGHT if right else Control.PRESET_TOP_LEFT)
+	b.offset_left = -100 if right else 0
+	b.offset_right = 0 if right else 100
+	b.offset_top = 0
+	b.offset_bottom = 100
+	var ic := UI.icon(icon, 60)
+	ic.position = Vector2(20, 6)
+	b.add_child(ic)
+	var l := UI.label(text, 13, Color.WHITE, 5)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.position = Vector2(0, 66)
+	l.size = Vector2(100, 20)
+	b.add_child(l)
+	var d := PageKit.dot(n, 30.0)
+	d.position = Vector2(-6 if right else 76, -6)
+	b.add_child(d)
+	b.pressed.connect(fn)
+	return b
+
+
+func _close_page() -> void:
+	var refresh := overlay is PageKit
+	_close_overlay()
+	if refresh:
+		_goto(cur, true)
+
+
+func _open_goals(tab := "") -> void:
+	var p := GoalsPage.new()
+	p.tab = tab if tab != "" else ("daily" if Save.goal.daily_ready() > 0 or not Save.goal.login_ready() else "login")
+	p.closed.connect(_close_page)
+	_open_full(p)
+
+
+func _open_pets() -> void:
+	var p := PetsPage.new()
+	p.closed.connect(_close_page)
+	_open_full(p)
+
+
+## Conjuntos: que da cada uno y cuantas piezas llevas puestas.
+func _popup_sets() -> void:
+	var v := _open_overlay()
+	var pn := UI.panel("dark")
+	v.add_child(pn)
+	var c := UI.vbox(8)
+	pn.add_child(c)
+	var t := UI.label("CONJUNTOS", 32, Color("#e9c46a"), 8)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(t)
+	var h := UI.label("Lleva piezas raras o mejores del mismo conjunto para activar sus bonos.", 15, Color("#d8ccff"), 4)
+	h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	h.autowrap_mode = TextServer.AUTOWRAP_WORD
+	h.custom_minimum_size = Vector2(460, 0)
+	c.add_child(h)
+	var n := Save.set_counts()
+	for id in Data.SETS:
+		var s: Dictionary = Data.SETS[id]
+		var have: int = n.get(id, 0)
+		var box := PanelContainer.new()
+		var sb := UI.box(Color(s.color.darkened(0.72), 0.9) if have >= 2 else Color(0.07, 0.05, 0.16, 0.75), s.color if have >= 2 else Color(1, 1, 1, 0.1), 14, 3 if have >= 2 else 2, 0)
+		sb.set_content_margin_all(8)
+		box.add_theme_stylebox_override("panel", sb)
+		c.add_child(box)
+		var r := UI.hbox(10)
+		box.add_child(r)
+		var ic := UI.icon(s.icon, 74)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		r.add_child(ic)
+		var tv := UI.vbox(1)
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.add_child(tv)
+		var hh := UI.hbox(6)
+		var nm := UI.label(s.name, 20, s.color.lightened(0.3), 5)
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hh.add_child(nm)
+		hh.add_child(UI.label("%d / 6" % have, 17, Color("#8dff8d") if have >= 2 else Color("#a79fd0"), 4))
+		tv.add_child(hh)
+		for i in range(3):
+			var on: bool = have >= (i + 1) * 2
+			var l := UI.label("%d piezas:  %s" % [(i + 1) * 2, s.t[i]], 14, Color.WHITE if on else Color("#918bb8"), 4)
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.custom_minimum_size = Vector2(330, 0)
+			tv.add_child(l)
+	var cl := UI.button("CERRAR", "gray", 22, Vector2(0, 60))
+	cl.pressed.connect(_close_overlay)
+	c.add_child(cl)
 
 
 func _open_guide(after := Callable()) -> void:
@@ -1371,6 +1475,30 @@ func _fill_equipped(v: VBoxContainer) -> void:
 	cl.offset_bottom = 0
 	cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(cl)
+	# conjuntos activos (tocar para ver todos)
+	var sets := Save.set_counts(trying)
+	var sr := UI.hbox(4)
+	var any := false
+	for id in sets:
+		if sets[id] >= 2:
+			any = true
+			sr.add_child(UI.icon(Data.SETS[id].icon, 34))
+			sr.add_child(UI.label("%d" % sets[id], 17, Data.SETS[id].color.lightened(0.3), 5))
+	if not any:
+		sr.add_child(UI.label("CONJUNTOS", 14, Color("#d8ccff"), 4))
+	var sb2 := UI.button("", "dark", 14, Vector2(0, 0))
+	sb2.pressed.connect(_popup_sets)
+	sr.alignment = BoxContainer.ALIGNMENT_CENTER
+	sr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sr.offset_bottom = -6
+	sr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sb2.add_child(sr)
+	sb2.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	sb2.offset_left = -66
+	sb2.offset_right = 66
+	sb2.offset_top = 0
+	sb2.offset_bottom = 48
+	holder.add_child(sb2)
 
 
 func _fill_detail(dc: VBoxContainer) -> void:
@@ -1392,6 +1520,33 @@ func _fill_detail(dc: VBoxContainer) -> void:
 	info.add_child(UI.label("Nivel %d / %d" % [it.lvl, maxl], 20, Color.WHITE, 5))
 	if it.r == 3:
 		info.add_child(UI.star_row(Data.stars(it), Data.MAX_STARS, 20.0))
+	if it.has("set"):
+		# conjunto: ficha pequeña a la derecha, para no alargar el detalle
+		var st: Dictionary = Data.SETS[it.set]
+		var n: int = Save.set_counts(it).get(it.set, 0) if Data.can_use(it.type, Save.hero) else 0
+		var chip := UI.tap_area()
+		chip.custom_minimum_size = Vector2(104, 100)
+		var sbg := Panel.new()
+		sbg.add_theme_stylebox_override("panel", UI.box(st.color.darkened(0.7), st.color.darkened(0.1), 14, 3, 0))
+		sbg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		sbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.add_child(sbg)
+		var cv := UI.vbox(-2)
+		cv.set_anchors_preset(Control.PRESET_FULL_RECT)
+		cv.alignment = BoxContainer.ALIGNMENT_CENTER
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.add_child(cv)
+		var ci := UI.icon(st.icon, 48)
+		ci.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		cv.add_child(ci)
+		for q in [[st.name, 15, st.color.lightened(0.35)], ["%d de 6" % n, 13, Color.WHITE]]:
+			var ql := UI.label(q[0], q[1], q[2], 4)
+			ql.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			cv.add_child(ql)
+		chip.pressed.connect(func():
+			Sfx.play("click")
+			_popup_sets())
+		head.add_child(chip)
 	# estadisticas
 	var usable := Data.can_use(it.type, Save.hero)
 	var stats := _race_stats(it)
@@ -1613,14 +1768,13 @@ func _fill_shop() -> void:
 	v.offset_top = 6
 	v.offset_bottom = -8
 	p.add_child(v)
-	var title := UI.label("TIENDA", 36, Color("#e9c46a"), 8)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(title)
 	for ch in Data.CHESTS:
 		v.add_child(_chest_card(ch))
-	var note := UI.label("Los jefes también sueltan cofres con equipo", 15, Color(1, 1, 1, 0.55), 4)
-	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(note)
+	var eg := UI.button("HUEVOS DE MASCOTA  ·  %s" % UI.fmt_num(Data.EGG_COST), "purple", 20, Vector2(0, 62))
+	eg.icon = UI.tex("u_egg")
+	eg.add_theme_constant_override("icon_max_width", 42)
+	eg.pressed.connect(_open_pets)
+	v.add_child(eg)
 
 
 func _chest_card(ch: Dictionary) -> Control:
@@ -1659,13 +1813,6 @@ func _chest_card(ch: Dictionary) -> Control:
 		seg.add_child(l)
 		ob.add_child(seg)
 	v.add_child(ob)
-	var legend := HBoxContainer.new()
-	legend.add_theme_constant_override("separation", 10)
-	for i in range(4):
-		if ch.odds[i] > 0.0:
-			var ln := UI.label(UI.RARITY_NAME[i], 11, UI.RARITY_COL[i], 3)
-			legend.add_child(ln)
-	v.add_child(legend)
 	var po := Data.pack_odds(ch.odds)
 	v.add_child(UI.label("x%d: épico %d%% · legendario %d%%" % [Data.PACK_SIZE, int(round(po[2] * 100.0)), int(round(po[3] * 100.0))], 14, Color("#d9a8ff"), 4))
 	if ch.pity > 0:
@@ -1905,6 +2052,13 @@ func _popup_settings() -> void:
 		Save.save_game()
 		_popup_settings())
 	c.add_child(snd)
+	var vib := UI.button("VIBRACIÓN: " + ("SÍ" if Save.vib_on else "NO"), "blue" if Save.vib_on else "gray", 24, Vector2(0, 66))
+	vib.pressed.connect(func():
+		Save.vib_on = not Save.vib_on
+		Sfx.buzz(60)
+		Save.save_game()
+		_popup_settings())
+	c.add_child(vib)
 	var rs := UI.button("REINICIAR ESTE PERSONAJE" if not confirm_reset else "¿SEGURO? TOCA OTRA VEZ", "red", 20, Vector2(0, 58))
 	rs.pressed.connect(func():
 		if not confirm_reset:
@@ -1916,7 +2070,7 @@ func _popup_settings() -> void:
 		_close_overlay()
 		_goto("home", true))
 	c.add_child(rs)
-	var ver := UI.label("KillZone 5.0 · Gráficos 3D: KayKit (CC0)", 13, Color(1, 1, 1, 0.5), 3)
+	var ver := UI.label("KillZone 6.0 · Gráficos 3D: KayKit (CC0)", 13, Color(1, 1, 1, 0.5), 3)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(ver)
 	var cl := UI.button("CERRAR", "orange", 26, Vector2(0, 66))
