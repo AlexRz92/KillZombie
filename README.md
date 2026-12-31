@@ -32,7 +32,7 @@ Sobrevive a hordas de zombis, esqueletos, bestias y espectros vistos desde arrib
 ## Arte
 - Personajes, armas y escenario: paquetes **KayKit** de Kay Lousberg (www.kaylousberg.com), licencia CC0.
 - Monstruos: **Ultimate Monsters** y **Easy Animated Enemies** de Quaternius (quaternius.com), licencia CC0.
-- Mascotas: **Cube Pets 2.0** de Kenney (www.kenney.nl), licencia CC0.
+- Mascotas (bestias): modelos de **Grab3D** (grab3d.com), licencia CC0, hechos con ayuda de IA según su autor. Repintados y animados para KillZone con `tools/beasts/make.py`.
 - Zombis: texturas de KayKit recoloreadas con `tools/gen_zombie_tex.py`.
 - Efectos, suelo, íconos, interfaz y sonidos: creados por código (`scripts/fx.gd`, `scripts/world.gd`, `tools/gen_items.py`, `tools/gen_sfx.py`).
 

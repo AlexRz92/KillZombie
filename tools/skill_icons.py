@@ -184,7 +184,15 @@ I['u_gift'] = ('#ff5a7a', lambda: out(P('M40 112 H216 V214 C216 226 210 232 198 
 I['u_trophy'] = ('#ffc93a', lambda: out(trophy()) + shine(84, 66, 13))
 I['u_crown'] = ('#ffc93a', lambda: out(P(CROWN, GOLD()) + thin(P('M34 176 H222 V218 H34 Z', g('#ffe27a', '#e8930e'))) + ''.join(C(x, y, 13, c, 's') for x, y, c in [(22, 72, '#ff5a6a'), (128, 38, '#58d8ff'), (234, 72, '#ff5a6a')]) + C(128, 197, 12, '#ff4a5a', 's') + C(78, 197, 9, '#58d8ff', 's') + C(178, 197, 9, '#58d8ff', 's')))
 I['u_star'] = ('#ffd35a', lambda: out(P(star(128, 134, 112, 54), g('#fff8c0', '#ffd02a', '#f08a0a'), 'v', 'stroke="#ffc42a" stroke-width="14" stroke-linejoin="round"')) + shine(100, 94, 14))
-I['u_egg'] = ('#8fe0ff', lambda: out(egg('#ffffff', '#c8f0ff', '#6ab0e8', g('#7ad0ff', '#3a86e0'))) + shine(92, 58, 18, -40))
+def beast_egg():
+    # huevo de bestia: cascara oscura de escamas con grietas de lava
+    sh = 'M128 20 C176 20 212 104 212 156 C212 206 174 238 128 238 C82 238 44 206 44 156 C44 104 80 20 128 20Z'
+    sc = ''.join('<path d="M%.0f %.0f q14 24 28 0" fill="none" stroke="#0c0714" stroke-width="5" opacity=".55"/><path d="M%.0f %.0f q14 24 28 0" fill="none" stroke="#8a6cc0" stroke-width="2.4" opacity=".55"/>' % (x, y, x, y + 4)
+        for r, y in enumerate(range(46, 236, 21)) for x in range(30 + (r % 2) * 14, 220, 28))
+    cr = 'M150 26 L138 62 L160 88 L132 118 L150 146 L120 176 L134 204 M160 88 L188 104 L196 134 M132 118 L98 108 L78 128 L56 122 M120 176 L88 184 L74 206 M150 146 L182 168 L178 196'
+    return ('<clipPath id="eg"><path d="%s"/></clipPath>' % sh + '<path d="%s" fill="%s"/>' % (sh, g('#5b4484', '#1d1230')) + '<g clip-path="url(#eg)">%s' % sc
+        + '<path d="%s" fill="none" stroke="#2a0a08" stroke-width="13" stroke-linejoin="round"/><g filter="url(#hot)"><path d="%s" fill="none" stroke="#ff6a14" stroke-width="7" stroke-linejoin="round"/></g><path d="%s" fill="none" stroke="#ffe08a" stroke-width="3" stroke-linejoin="round"/></g>' % (cr, cr, cr))
+I['u_egg'] = ('#ff8a3a', lambda: out(beast_egg()))
 I['u_paw'] = ('#ffb45a', lambda: out(PAW.replace('FILL', g('#ffd9a0', '#f0913a', '#b0521a'))))
 I['u_endless'] = ('#b46aff', lambda: out(G('<rect width="256" height="256" fill="none"/><path d="M128 128 C98 78 34 78 34 128 C34 178 98 178 128 128 C158 78 222 78 222 128 C222 178 158 178 128 128 Z" fill="none" stroke="%s" stroke-width="38" stroke-linejoin="round"/>' % g('#ffa0ff', '#a04aff', '#4a5aff', d=(0, 0, 1, 0)), filter='url(#v)')) + spark(200, 48, 18) + spark(54, 208, 14))
 I['u_fuse'] = ('#ff9a3a', lambda: out(P('M40 150 H196 C196 176 166 184 156 190 V206 H176 V230 H80 V206 H100 V190 C70 184 44 176 40 150 Z', g('#aab4cc', '#5c6684', '#2c3248')) + P('M196 150 H236 C230 172 212 178 194 178 Z', g('#8a94b0', '#444c68')) + T(P('M-52 -26 H52 V26 H-52 Z', STEEL()) + thin(P('M-9 26 H9 V104 H-9 Z', WOOD(), 's')), 142, 74, 38)) + spark(74, 118, 26, '#ffe27a') + spark(112, 134, 13, '#fff') + spark(44, 84, 12, '#ffb03a'))

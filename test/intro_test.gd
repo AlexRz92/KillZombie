@@ -7,8 +7,8 @@ func ck(n: String, c: bool) -> void:
 		print("MAL ", n)
 func _ready() -> void:
 	Save.tips = {"intro": true, "evolve": true}
-	Save.pets = {"tigre": {"lvl": 3, "dup": 0}}
-	Save.pet = "tigre"
+	Save.pets = {"hidra": {"lvl": 3, "dup": 0}}
+	Save.pet = "hidra"
 	super._ready()
 	await get_tree().create_timer(0.5).timeout
 	break_t = 999.0

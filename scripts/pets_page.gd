@@ -14,7 +14,7 @@ var t := 0.0
 
 
 func _ready() -> void:
-	sel = Save.pet if Save.pet != "" else (Save.pets.keys()[0] if not Save.pets.is_empty() else "perro")
+	sel = Save.pet if Save.pet != "" else (Save.pets.keys()[0] if not Save.pets.is_empty() else "sable")
 	page("MASCOTAS")
 	_stage()
 	content = UI.vbox(10)
@@ -59,7 +59,7 @@ func _stage() -> void:
 	cm.height = 0.24
 	cm.radial_segments = 36
 	var bm := StandardMaterial3D.new()
-	bm.albedo_color = Color("#4a3a86")
+	bm.albedo_color = Color("#2b2142")
 	bm.roughness = 0.5
 	cm.material = bm
 	base.mesh = cm
@@ -95,7 +95,7 @@ func _show_model() -> void:
 	shown = sel
 	clear(spin)
 	model = Pets.build(sel)
-	model.model.scale *= 1.4
+	model.model.scale = Vector3.ONE * Data.PETS[sel].get("view", 1.0)
 	spin.add_child(model.root)
 	model.anim.play("idle")
 	model.root.scale = Vector3.ONE * 0.85

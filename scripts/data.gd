@@ -664,21 +664,24 @@ static func give_set(it: Dictionary) -> Dictionary:
 # ------------------------------------------------------------------ MASCOTAS
 ## perk = bono fijo para el heroe a nivel 1 (crece 6 % por nivel). dmg = golpe base; ver pets.gd
 const PETS := {
-	"perro": {"name": "Toby", "r": 0, "file": "animal-dog", "color": Color("#ffb878"), "perk": {"spd": 0.03}, "dmg": 6.0,
-		"desc": "Corre a buscar gemas y monedas y te las trae", "perk_name": "velocidad"},
-	"abeja": {"name": "Zumbi", "r": 0, "file": "animal-bee", "lift": 0.75, "color": Color("#ffd84a"), "perk": {"crit": 0.03}, "dmg": 10.0,
-		"desc": "Dispara aguijones que atraviesan a los enemigos", "perk_name": "crítico"},
-	"panda": {"name": "Bambú", "r": 1, "file": "animal-panda", "color": Color("#8dffa8"), "perk": {"hpp": 0.06}, "dmg": 10.0,
-		"desc": "Te cura cada pocos segundos", "perk_name": "vida"},
-	"pinguino": {"name": "Pingo", "r": 1, "file": "animal-penguin", "color": Color("#a8e8ff"), "perk": {"cdr": 0.03}, "dmg": 8.0,
-		"desc": "Congela de golpe a grupos enteros", "perk_name": "enfriamiento"},
-	"tigre": {"name": "Rayo", "r": 2, "file": "animal-tiger", "color": Color("#ff9a3a"), "perk": {"atkp": 0.07}, "dmg": 17.0,
-		"desc": "Embiste y muerde muy fuerte", "perk_name": "ataque"},
-	"leon": {"name": "Rey Leo", "r": 3, "file": "animal-lion", "royal": true, "color": Color("#ff7a2a"), "perk": {"atkp": 0.12}, "dmg": 17.0,
-		"desc": "Ruge bolas de fuego que explotan", "perk_name": "ataque"},
+	"sable": {"view": 1.15, "name": "Sombra", "r": 0, "color": Color("#ff5a48"), "rim": Color("#8f9cff"), "hip": 0.6, "perk": {"spd": 0.03}, "dmg": 6.0,
+		"desc": "Dientes de sable. Caza gemas y monedas y muerde a quien se cruce", "perk_name": "velocidad"},
+	"guiverno": {"view": 0.88, "name": "Ponzoña", "r": 0, "color": Color("#a6f04a"), "rim": Color("#a8ff80"), "fly": 0.45, "hinge": Vector2(0.24, 0.95), "perk": {"crit": 0.03}, "dmg": 10.0,
+		"desc": "Guiverno. Escupe púas de veneno que atraviesan a los enemigos", "perk_name": "crítico"},
+	"fenix": {"view": 0.88, "name": "Ceniza", "r": 1, "color": Color("#ffa04a"), "rim": Color("#ffb050"), "fly": 0.5, "hinge": Vector2(0.16, 0.95), "embers": 12, "perk": {"hpp": 0.06}, "dmg": 10.0,
+		"desc": "Fénix. Su fuego te cura cada pocos segundos", "perk_name": "vida"},
+	"mamut": {"view": 1.05, "name": "Glaciar", "r": 1, "color": Color("#8adcff"), "rim": Color("#9fe0ff"), "hip": 0.6, "stride": 0.5, "perk": {"cdr": 0.03}, "dmg": 8.0,
+		"desc": "Mamut de hielo. Congela de golpe a grupos enteros", "perk_name": "enfriamiento"},
+	"hidra": {"name": "Trifauces", "r": 2, "color": Color("#d070ff"), "rim": Color("#d080ff"), "hip": 0.48, "sway": 0.12, "perk": {"atkp": 0.07}, "dmg": 17.0,
+		"desc": "Hidra. Embiste y muerde con sus tres cabezas", "perk_name": "ataque"},
+	"dragon": {"view": 0.8, "name": "Ignarok", "r": 3, "color": Color("#ff7a2a"), "rim": Color("#ff8a40"), "hip": 0.65, "stride": 0.55, "hinge": Vector2(0.28, 1.2), "embers": 18, "perk": {"atkp": 0.12}, "dmg": 17.0,
+		"desc": "Dragón de lava. Lanza bolas de fuego que explotan", "perk_name": "ataque"},
 }
-# mascotas de la primera version -> su equivalente de ahora (para no perder lo conseguido)
-const PET_OLD := {"huesitos": "perro", "pinchin": "abeja", "hongo": "panda", "fantasma": "pinguino", "dino": "tigre", "diablillo": "leon"}
+# mascotas de versiones anteriores -> su equivalente de ahora (para no perder lo conseguido)
+const PET_OLD := {
+	"huesitos": "sable", "pinchin": "guiverno", "hongo": "fenix", "fantasma": "mamut", "dino": "hidra", "diablillo": "dragon",
+	"perro": "sable", "abeja": "guiverno", "panda": "fenix", "pinguino": "mamut", "tigre": "hidra", "leon": "dragon",
+}
 const EGG_COST := 1500
 const EGG_ODDS := [0.50, 0.33, 0.14, 0.03]
 const EGG_PITY := 8           # epica o mejor asegurada
