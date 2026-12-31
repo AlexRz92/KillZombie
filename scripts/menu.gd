@@ -3,6 +3,7 @@ extends Control
 
 const Data = preload("res://scripts/data.gd")
 const ClassTree = preload("res://scripts/class_tree.gd")
+const HeroSelect = preload("res://scripts/hero_select.gd")
 const UI = preload("res://scripts/ui.gd")
 
 var page_area: Control
@@ -23,6 +24,9 @@ var top_badge_box: Control
 var hero_view: SubViewportContainer
 var stage: SubViewport
 var stage_hero: Dictionary = {}
+var stage_key := ""           # aspecto que se esta mostrando, para no rehacerlo si no cambio
+var stage_cam: Camera3D
+var slot_sel := 0
 var stage_root: Node3D
 var drag_rot := 0.0
 var dragging := false
@@ -59,6 +63,12 @@ func _process(delta: float) -> void:
 		stage_hero.ring.rotation.y = t * 0.8
 	if play_glow and is_instance_valid(play_glow):
 		play_glow.modulate.a = 0.35 + 0.35 * (0.5 + 0.5 * sin(t * 3.0))
+
+
+func _exit_tree() -> void:
+	# el escenario puede estar fuera del arbol si se sale en mitad de un cambio de pagina
+	if hero_view != null and is_instance_valid(hero_view) and hero_view.get_parent() == null:
+		hero_view.free()
 
 
 func _notification(what: int) -> void:
@@ -278,8 +288,8 @@ func _refresh_top() -> void:
 
 func _fill_home() -> void:
 	var p: Control = pages.home
+	_free_stage_parent()
 	_clear(p)
-	stage_hero = {}
 	var v := UI.vbox(8)
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	v.offset_left = 14
@@ -288,20 +298,23 @@ func _fill_home() -> void:
 	v.offset_bottom = -10
 	p.add_child(v)
 	# logo
-	var logo := UI.ui_image("logo", Vector2(0, 118))
+	var logo := UI.ui_image("logo", Vector2(0, 100))
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	v.add_child(logo)
+	var who := UI.button("PERSONAJE %d DE %d  ·  CAMBIAR" % [Save.slot + 1, Save.SLOTS], "dark", 16, Vector2(300, 46))
+	who.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	who.pressed.connect(func():
+		Sfx.play("click")
+		_popup_heroes(Save.slot))
+	v.add_child(who)
 	# escenario 3D
 	var holder := Control.new()
 	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	holder.custom_minimum_size = Vector2(0, 300)
+	holder.custom_minimum_size = Vector2(0, 260)
 	v.add_child(holder)
-	hero_view = SubViewportContainer.new()
-	hero_view.stretch = true
-	hero_view.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hero_view.gui_input.connect(_on_stage_input)
-	holder.add_child(hero_view)
-	_build_stage()
+	_place_stage(holder)
+	# el pedestal queda por encima del nombre
+	hero_view.offset_bottom = -46
 	# casillas de equipo a los lados
 	var left := UI.vbox(8)
 	left.position = Vector2(0, 14)
@@ -546,22 +559,20 @@ func _tree_detail(c: VBoxContainer, id: String, rank: int) -> void:
 		var cur_l := UI.label("Este es tu rango actual", 16, Color("#8dff8d"), 4)
 		cur_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		c.add_child(cur_l)
-	elif owned and Save.hero != id:
-		var go := UI.button("CAMBIAR A %s  %s" % [hd.name.to_upper(), UI.fmt_num(Save.ascend_cost())], "green", 22, Vector2(0, 58))
-		go.icon = UI.tex("coin")
-		go.disabled = Save.gold < Save.ascend_cost()
-		go.pressed.connect(func():
-			if Save.ascend(id):
-				_close_overlay()
-				_celebrate())
-		c.add_child(go)
 	elif owned:
 		c.add_child(_wrapped("Ya tienes este poder: se conserva al subir de rango.", 15, Color("#a9addb")))
 	elif rank == next:
 		_trial_block(c, id)
 	else:
-		var why := "Cambia a la rama %s para seguir subiendo." % hd.name if Save.ranks.has(id) and Save.hero != id else "Primero tienes que ser %s." % Data.title(id, rank - 1)
-		c.add_child(_wrapped(why, 15, Color("#ff9a9a")))
+		if Save.hero != Data.NOVICE and Save.hero != id:
+			c.add_child(_wrapped("Este héroe ya eligió ser %s. Para jugar como %s crea otro personaje desde 0." % [Data.HEROES[Save.hero].name, hd.name], 15, Color("#ffb08a")))
+			var nw := UI.button("VER PERSONAJES", "purple", 20, Vector2(0, 54))
+			nw.pressed.connect(func():
+				Sfx.play("click")
+				_popup_heroes(-1))
+			c.add_child(nw)
+		else:
+			c.add_child(_wrapped("Primero tienes que ser %s." % Data.title(id, rank - 1), 15, Color("#ff9a9a")))
 
 
 ## Las seis estadisticas en una fila: el valor que tendrias y cuanto cambia.
@@ -606,10 +617,175 @@ func _trial_block(c: Control, id: String) -> void:
 	var go := UI.button("DESAFIAR AL GUARDIÁN", "orange", 22, Vector2(0, 58))
 	go.disabled = not Save.can_trial(id)
 	go.pressed.connect(func():
-		if Save.can_trial(id):
-			Save.trial = id
-			get_tree().change_scene_to_file("res://scenes/game.tscn"))
+		if not Save.can_trial(id):
+			return
+		if rank == 1:
+			_popup_confirm_class(id)
+		else:
+			_start_trial(id))
 	c.add_child(go)
+
+
+func _start_trial(id: String) -> void:
+	Save.trial = id
+	get_tree().change_scene_to_file("res://scenes/game.tscn")
+
+
+## La primera eleccion no se puede deshacer: se avisa antes de pelear.
+func _popup_confirm_class(id: String) -> void:
+	var hd: Dictionary = Data.HEROES[id]
+	var v := _open_overlay()
+	var pn := UI.panel("dark")
+	v.add_child(pn)
+	var c := UI.vbox(10)
+	pn.add_child(c)
+	var ic := UI.icon("h_" + id, 110)
+	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	c.add_child(ic)
+	var t := UI.label("¿SER %s PARA SIEMPRE?" % hd.name.to_upper(), 26, hd.color.lightened(0.45), 7)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(t)
+	var l := _wrapped("Si vences al guardián, este héroe subirá solo por esta rama y no podrá cambiar. Si después quieres otra clase, creas otro personaje desde 0.", 17, Color("#d8daf0"))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.custom_minimum_size = Vector2(400, 0)
+	c.add_child(l)
+	var ok := UI.button("SÍ, PELEAR", "orange", 24, Vector2(0, 64))
+	ok.pressed.connect(func(): _start_trial(id))
+	c.add_child(ok)
+	var no := UI.button("LO PIENSO MEJOR", "gray", 20, Vector2(0, 54))
+	no.pressed.connect(func(): _popup_ascension(id))
+	c.add_child(no)
+
+
+# ================================================================== PERSONAJES
+
+func _popup_heroes(sel: int) -> void:
+	if sel < 0:
+		# el primer espacio vacio, si queda alguno
+		sel = Save.slot
+		for i in range(Save.SLOTS):
+			if Save.slot_info(i).is_empty():
+				sel = i
+				break
+	slot_sel = sel
+	_close_overlay()
+	overlay = Control.new()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(overlay)
+	var bg := TextureRect.new()
+	bg.texture = UI.ui("bg_menu")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(bg)
+	var v := UI.vbox(10)
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 12
+	v.offset_right = -12
+	v.offset_top = 10 + UI.safe_top(self)
+	v.offset_bottom = -12
+	overlay.add_child(v)
+	var head := UI.hbox(8)
+	var back := tap_icon("ui_arrow", 52)
+	back.get_child(0).flip_h = true
+	back.pressed.connect(func():
+		Sfx.play("click")
+		_close_overlay())
+	head.add_child(back)
+	var title := UI.label("PERSONAJES", 30, Color("#e9c46a"), 7)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	head.add_child(title)
+	var cnt := UI.label("%d/%d" % [Save.slots_used(), Save.SLOTS], 22, Color("#d8ccff"), 5)
+	cnt.custom_minimum_size = Vector2(52, 0)
+	head.add_child(cnt)
+	v.add_child(head)
+	var foot_h := 176.0
+	var vs := get_viewport_rect().size
+	var ch := clampf((vs.y - UI.safe_top(self) - 90.0 - foot_h - 40.0) / 3.0, 190.0, 290.0)
+	var grid := HeroSelect.new()
+	grid.setup(sel, vs.x - 24.0, ch)
+	v.add_child(grid)
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(sp)
+	var pn := UI.panel("dark")
+	pn.custom_minimum_size = Vector2(0, foot_h - 20.0)
+	v.add_child(pn)
+	var c := UI.vbox(8)
+	pn.add_child(c)
+	_slot_detail(c)
+	grid.chosen.connect(func(i: int):
+		slot_sel = i
+		grid.select(i)
+		_slot_detail(c))
+
+
+func _slot_detail(c: VBoxContainer) -> void:
+	_clear(c)
+	var i := slot_sel
+	var info: Dictionary = Save.slot_info(i)
+	if info.is_empty():
+		c.add_child(_wrapped("Un Aventurero nuevo: nivel 1, con su propio oro, inventario y dificultad. Tu personaje actual queda guardado.", 16, Color("#d8daf0")))
+		var nb := UI.button("CREAR PERSONAJE", "green", 24, Vector2(0, 62))
+		nb.pressed.connect(func(): _use_slot(i))
+		c.add_child(nb)
+		return
+	var hd: Dictionary = Data.HEROES[info.hero]
+	var line := "%s  ·  Oro %s  ·  Mejor oleada %d" % [hd.name, UI.fmt_num(info.gold), info.best_wave]
+	var l := UI.label(line, 17, hd.color.lightened(0.45), 5)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(l)
+	if i == Save.slot:
+		var cl := UI.button("SEGUIR CON ESTE", "orange", 22, Vector2(0, 62))
+		cl.pressed.connect(func():
+			Sfx.play("click")
+			_close_overlay())
+		c.add_child(cl)
+		return
+	var row := UI.hbox(8)
+	var del := UI.button("BORRAR", "red", 18, Vector2(130, 62))
+	del.pressed.connect(func(): _popup_delete_slot(i))
+	row.add_child(del)
+	var go := UI.button("JUGAR CON ESTE", "green", 22, Vector2(0, 62))
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	go.pressed.connect(func(): _use_slot(i))
+	row.add_child(go)
+	c.add_child(row)
+
+
+func _use_slot(i: int) -> void:
+	Save.use_slot(i)
+	Sfx.play("levelup", -4.0)
+	sel_item = -1
+	bag_filter = -1
+	_close_overlay()
+	_goto("home")
+
+
+func _popup_delete_slot(i: int) -> void:
+	var info: Dictionary = Save.slot_info(i)
+	var v := _open_overlay()
+	var pn := UI.panel("dark")
+	v.add_child(pn)
+	var c := UI.vbox(10)
+	pn.add_child(c)
+	var t := UI.label("¿BORRAR ESTE PERSONAJE?", 26, Color("#ff9a9a"), 7)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(t)
+	var who: String = "Aventurero" if info.hero == Data.NOVICE else Data.title(info.hero, info.rank)
+	var l := _wrapped("Se pierde %s nivel %d con todo su equipo y %s de oro. No se puede recuperar." % [who, info.lvl, UI.fmt_num(info.gold)], 17, Color("#d8daf0"))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.custom_minimum_size = Vector2(400, 0)
+	c.add_child(l)
+	var no := UI.button("NO, CONSERVARLO", "green", 22, Vector2(0, 62))
+	no.pressed.connect(func(): _popup_heroes(i))
+	c.add_child(no)
+	var ok := UI.button("BORRAR PARA SIEMPRE", "red", 18, Vector2(0, 54))
+	ok.pressed.connect(func():
+		Save.delete_slot(i)
+		_popup_heroes(i))
+	c.add_child(ok)
 
 
 func _popup_rank_up() -> void:
@@ -651,6 +827,24 @@ func _toast(text: String) -> void:
 	tw.tween_interval(1.6)
 	tw.tween_property(l, "modulate:a", 0.0, 0.4)
 	tw.tween_callback(l.queue_free)
+
+
+## Hay un solo escenario 3D: se mueve entre Inicio y Equipo.
+func _free_stage_parent() -> void:
+	if hero_view != null and hero_view.get_parent() != null:
+		hero_view.get_parent().remove_child(hero_view)
+
+
+func _place_stage(holder: Control, swap = null) -> void:
+	if hero_view == null:
+		hero_view = SubViewportContainer.new()
+		hero_view.stretch = true
+		hero_view.gui_input.connect(_on_stage_input)
+		_build_stage()
+	_free_stage_parent()
+	holder.add_child(hero_view)
+	hero_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_show_stage_hero(swap)
 
 
 func _build_stage() -> void:
@@ -721,17 +915,29 @@ func _build_stage() -> void:
 	cam.fov = 34
 	cam.transform = Transform3D(Basis(), Vector3(0, 2.0, 7.3)).looking_at(Vector3(0, 0.6, 0))
 	stage.add_child(cam)
-	_show_stage_hero()
+	stage_cam = cam
 
 
-func _show_stage_hero() -> void:
+func _show_stage_hero(swap = null) -> void:
+	var look := Save.hero_look(swap)
+	var w = swap if swap != null and Data.ITEMS[swap.type].slot == "arma" and Data.can_use(swap.type, Save.hero) else Save.weapon_item()
+	var key := str([look, w, Save.body_tier(), Save.body_rarity()])
+	if key == stage_key and not stage_hero.is_empty():
+		return
+	var first := stage_key == ""
+	stage_key = key
 	if not stage_hero.is_empty():
 		stage_hero.root.queue_free()
-	stage_hero = Models.character(Save.hero_look(), true)
+	stage_hero = Models.character(look, true)
 	stage_root.add_child(stage_hero.root)
 	stage_hero.anim.play("Ranged_Bow_Idle" if Save.hero == "ranger" else "Idle_A")
 	stage_hero.anim.seek(randf() * 1.0, true)
-	Models.apply_gear_fx(stage_hero, Save.weapon_item(), Save.body_tier(), Save.body_rarity())
+	Models.apply_gear_fx(stage_hero, w, Save.body_tier(), Save.body_rarity())
+	if not first:
+		# al cambiarse de ropa el heroe se asienta con un pequeño rebote
+		stage_hero.root.scale = Vector3(1.08, 0.92, 1.08)
+		var tw: Tween = stage_hero.root.create_tween()
+		tw.tween_property(stage_hero.root, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _on_stage_input(e: InputEvent) -> void:
@@ -748,6 +954,7 @@ func _fill_gear() -> void:
 	var keep_scroll := 0
 	if bag_scroll_box != null and is_instance_valid(bag_scroll_box) and bag_scroll_box.is_inside_tree():
 		keep_scroll = bag_scroll_box.scroll_vertical
+	_free_stage_parent()
 	_clear(p)
 	var v := UI.vbox(8)
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -756,13 +963,28 @@ func _fill_gear() -> void:
 	v.offset_top = 6
 	v.offset_bottom = -8
 	p.add_child(v)
-	var title := UI.label("VENDER" if sell_mode else "EQUIPO", 32, Color("#e9c46a"), 7)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(title)
 	if sell_mode:
+		var title := UI.label("VENDER", 32, Color("#e9c46a"), 7)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(title)
 		v.add_child(_sell_panel())
 	else:
 		_fill_equipped(v)
+		if sel_item >= 0 and sel_item < Save.items.size():
+			# con una pieza elegida, el detalle ocupa el lugar de la mochila
+			var dp := UI.panel("dark")
+			v.add_child(dp)
+			var dc := UI.vbox(8)
+			dp.add_child(dc)
+			_fill_detail(dc)
+			var bk := UI.button("VOLVER A LA MOCHILA", "gray", 20, Vector2(0, 58))
+			bk.pressed.connect(func():
+				Sfx.play("click")
+				sel_item = -1
+				confirm_sell = -1
+				_fill_gear())
+			v.add_child(bk)
+			return
 	# mochila
 	var bag_head := UI.hbox(8)
 	var total := 0
@@ -966,20 +1188,27 @@ func _popup_confirm_sell() -> void:
 
 
 func _fill_equipped(v: VBoxContainer) -> void:
-	# casillas equipadas
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 6)
-	v.add_child(row)
+	var trying = null
+	if sel_item >= 0 and sel_item < Save.items.size() and not Save.is_equipped(sel_item):
+		trying = Save.items[sel_item]
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(0, clampf(page_area.size.y * 0.42, 300.0, 430.0))
+	v.add_child(holder)
+	_place_stage(holder, trying)
 	var empty_icons := {"arma": Data.ITEMS[Data.weapons_for(Save.hero)[0]].icon, "casco": "i_helmet", "armadura": "i_armor", "guantes": "i_gloves", "botas": "i_boots", "anillo": "i_ring"}
-	for s in Data.SLOTS:
-		var col := UI.vbox(0)
+	var left := UI.vbox(4)
+	var right := UI.vbox(4)
+	left.position = Vector2(0, 0)
+	right.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	right.offset_left = -80
+	for i in range(6):
+		var s: String = Data.SLOTS[i]
+		var col := UI.vbox(-3)
 		var idx: int = Save.equipped[s]
-		var b := UI.slot_button(Save.equipped_item(s), 78.0, idx >= 0 and idx == sel_item, empty_icons[s])
-		var slot_name: String = s
+		var b := UI.slot_button(Save.equipped_item(s), 80.0, idx >= 0 and idx == sel_item, empty_icons[s])
 		b.pressed.connect(func():
 			Sfx.play("click")
-			var i2: int = Save.equipped[slot_name]
+			var i2: int = Save.equipped[s]
 			if i2 >= 0:
 				sel_item = i2
 				confirm_sell = -1
@@ -988,23 +1217,21 @@ func _fill_equipped(v: VBoxContainer) -> void:
 		var sl := UI.label(Data.SLOT_NAMES[s], 12, Color("#bba8ff"), 3)
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		col.add_child(sl)
-		row.add_child(col)
-	# detalle
-	var dp := UI.panel("dark")
-	dp.custom_minimum_size = Vector2(0, 300)
-	v.add_child(dp)
-	var dc := UI.vbox(8)
-	dp.add_child(dc)
-	_fill_detail(dc)
+		(left if i < 3 else right).add_child(col)
+	holder.add_child(left)
+	holder.add_child(right)
+	var cap := "PROBÁNDOTE: %s" % Data.ITEMS[trying.type].name.to_upper() if trying != null and Data.can_use(trying.type, Save.hero) else "PODER  %s" % UI.fmt_num(Save.power())
+	var cl := UI.label(cap, 18, Color("#8dff8d") if trying != null else Color("#ffd84a"), 6)
+	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	cl.offset_top = -26
+	cl.offset_bottom = 0
+	cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(cl)
 
 
 func _fill_detail(dc: VBoxContainer) -> void:
 	if sel_item < 0 or sel_item >= Save.items.size():
-		var l := UI.label("Toca una pieza para ver sus detalles", 20, Color(1, 1, 1, 0.65), 4)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		l.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		dc.add_child(l)
 		return
 	var it: Dictionary = Save.items[sel_item]
 	var base: Dictionary = Data.ITEMS[it.type]
@@ -1166,6 +1393,11 @@ func _fill_hero() -> void:
 	var pts_l := UI.label("Puntos disponibles: %d" % e.free, 22, Color("#ffe27a") if e.free > 0 else Color(1, 1, 1, 0.6), 6)
 	cv.add_child(pts_l)
 	v.add_child(_ascend_row())
+	var sw := UI.button("CAMBIAR DE PERSONAJE  (%d/%d)" % [Save.slots_used(), Save.SLOTS], "blue", 19, Vector2(0, 56))
+	sw.pressed.connect(func():
+		Sfx.play("click")
+		_popup_heroes(Save.slot))
+	v.add_child(sw)
 	# estadisticas
 	var sp := UI.panel("deep")
 	v.add_child(sp)
@@ -1525,7 +1757,7 @@ func _popup_settings() -> void:
 		Save.save_game()
 		_popup_settings())
 	c.add_child(snd)
-	var rs := UI.button("BORRAR PROGRESO" if not confirm_reset else "¿SEGURO? TOCA OTRA VEZ", "red", 20, Vector2(0, 58))
+	var rs := UI.button("REINICIAR ESTE PERSONAJE" if not confirm_reset else "¿SEGURO? TOCA OTRA VEZ", "red", 20, Vector2(0, 58))
 	rs.pressed.connect(func():
 		if not confirm_reset:
 			confirm_reset = true

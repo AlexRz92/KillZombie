@@ -298,6 +298,14 @@ static func shine(root: Control, tex_name: String, strength := 0.45, speed := 0.
 	root.add_child(tr)
 
 
+## Icono de una pieza: la ropa se dibuja como la lleva la clase actual y con el aspecto de su rareza.
+static func item_icon(item: Dictionary) -> String:
+	var def: Dictionary = load("res://scripts/data.gd").ITEMS[item.type]
+	if def.slot in ["casco", "armadura", "guantes", "botas"]:
+		return "gear/%s_%s_%d" % [Save.hero, def.slot, clampi(int(item.r), 0, 3)]
+	return def.icon
+
+
 ## Casilla con marco segun rareza. item = {type, r, lvl} o null (vacia).
 static func item_slot(item: Variant, size := 84.0, show_level := true, selected := false, empty_icon := "") -> Control:
 	var Data = load("res://scripts/data.gd")
@@ -313,9 +321,11 @@ static func item_slot(item: Variant, size := 84.0, show_level := true, selected 
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(bg)
 	if item != null:
-		var ic := icon(Data.ITEMS[item.type].icon, int(size))
+		var ic := icon(item_icon(item), int(size))
+		# sin minimo: si no, el icono no se encoge y sale corrido del marco
+		ic.custom_minimum_size = Vector2.ZERO
 		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
-		var pad := size * 0.1
+		var pad := size * (0.12 if Data.ITEMS[item.type].slot in ["casco", "armadura", "guantes", "botas"] else 0.1)
 		ic.offset_left = pad
 		ic.offset_right = -pad
 		ic.offset_top = pad * 0.7
@@ -337,6 +347,7 @@ static func item_slot(item: Variant, size := 84.0, show_level := true, selected 
 			shine(root, frame, 0.5 if item.r == 3 else 0.38, 0.4)
 	elif empty_icon != "":
 		var ic2 := icon(empty_icon, int(size))
+		ic2.custom_minimum_size = Vector2.ZERO
 		ic2.set_anchors_preset(Control.PRESET_FULL_RECT)
 		ic2.offset_left = size * 0.18
 		ic2.offset_right = -size * 0.18

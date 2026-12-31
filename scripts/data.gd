@@ -164,7 +164,6 @@ const MAX_PASSIVES := 6
 const BASE_STATS := {"atk": 10.0, "hp": 100.0, "def": 0.0, "crit": 0.05, "spd": 0.0, "cdr": 0.0, "atkp": 0.0}
 const NOVICE := "novato"
 const ASCEND_COST := 500     # primer ascenso
-const CHANGE_COST := 1000    # cambiar de rama (cada rama conserva su rango)
 const MAX_RANK := 5
 
 const HEROES := {

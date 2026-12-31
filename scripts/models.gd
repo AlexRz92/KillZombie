@@ -3,6 +3,7 @@ extends Node
 
 const M := "res://assets/models/"
 const Data = preload("res://scripts/data.gd")
+const Outfit = preload("res://scripts/outfit.gd")
 
 const ANIM_FILES := {
 	"M": ["Rig_Medium_General", "Rig_Medium_MovementBasic", "Rig_Medium_CombatMelee", "Rig_Medium_CombatRanged", "Rig_Medium_Special"],
@@ -124,7 +125,12 @@ func character(def: Dictionary, shadow := true) -> Dictionary:
 	var ms: Array = []
 	var body_ms: Array = []
 	var weapons: Array = []
+	# heroe vestido: el modelo solo pone el esqueleto y la ropa sale de su equipo
+	var dressed: bool = def.has("outfit")
 	for mi in meshes(model):
+		if dressed:
+			mi.visible = false
+			continue
 		var hidden := false
 		for h in hide:
 			if String(mi.name).ends_with(h):
@@ -138,6 +144,9 @@ func character(def: Dictionary, shadow := true) -> Dictionary:
 		ms.append(mi)
 		body_ms.append(mi)
 	var skel: Skeleton3D = model.find_child("Skeleton3D", true, false)
+	if dressed:
+		body_ms = Outfit.new().dress(skel, def.outfit.cls, def.outfit.gear, shadow, def.outfit.get("only", ""))
+		ms.append_array(body_ms)
 	for side in ["r", "l"]:
 		var w = def.get("weapon_" + side, "")
 		if w != "" and skel:
@@ -151,6 +160,9 @@ func character(def: Dictionary, shadow := true) -> Dictionary:
 				wp.rotation.y = 0.0
 				wp.rotation.z = PI
 				wp.scale = Vector3.ONE * 0.85
+			if dressed and String(w).contains("shield") and int(def.outfit.gear.guantes) >= 1:
+				for smi in meshes(wp):
+					smi.set_surface_override_material(0, Outfit.new().shield_material(def.outfit.cls, def.outfit.gear.guantes))
 			weapons.append(wp)
 			ms.append_array(meshes(wp))
 	var ap := AnimationPlayer.new()
@@ -224,7 +236,7 @@ func _next_pass(ms: Array, mat: Material) -> void:
 	for mi in ms:
 		for i in range(mi.mesh.get_surface_count()):
 			var m = mi.get_surface_override_material(i)
-			if m is BaseMaterial3D:
+			if m is BaseMaterial3D or m is ShaderMaterial:
 				m.next_pass = mat
 
 

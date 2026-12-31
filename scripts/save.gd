@@ -1,8 +1,14 @@
 extends Node
-## Progreso permanente: oro, inventario, equipo, personajes con nivel y puntos. Se guarda en user://save.json
+## Progreso permanente. Hay SLOTS espacios de personaje y cada uno guarda lo suyo: oro, inventario,
+## equipo, nivel, puntos, rama (definitiva) y dificultad. Las variables de abajo son las del espacio activo.
+## Se guarda en user://save.json
 
 const Data = preload("res://scripts/data.gd")
 const PATH := "user://save.json"
+const SLOTS := 6
+
+var slot := 0                # espacio activo
+var slots: Array = []        # datos guardados de cada espacio (null = vacio)
 
 var gold := 0
 var items: Array = []        # [{type, r, lvl}]
@@ -12,7 +18,7 @@ var best_kills := 0
 var best_wave := 0
 var games := 0
 var hero := "novato"         # rama actual del heroe (ver Data.HEROES)
-var ranks := {}              # rama -> rango (1..Data.MAX_RANK)
+var ranks := {}              # {rama: rango}; una sola rama por personaje
 var trial := ""              # prueba de ascenso en curso (no se guarda)
 var progress := {}           # {lvl, xp, free, pts{stat: puntos}} del heroe
 # precios de los heroes de la version anterior, para devolver el oro
@@ -78,6 +84,8 @@ func _read_entry(src: Dictionary) -> Dictionary:
 
 func load_game() -> void:
 	reset_defaults()
+	slot = 0
+	slots = _empty_slots()
 	if not FileAccess.file_exists(PATH):
 		return
 	var f := FileAccess.open(PATH, FileAccess.READ)
@@ -86,6 +94,58 @@ func load_game() -> void:
 	var d = JSON.parse_string(f.get_as_text())
 	if typeof(d) != TYPE_DICTIONARY:
 		return
+	music_on = bool(d.get("music_on", true))
+	sfx_on = bool(d.get("sfx_on", true))
+	var sl = d.get("slots", null)
+	if typeof(sl) == TYPE_ARRAY:
+		for i in range(mini(SLOTS, sl.size())):
+			if typeof(sl[i]) == TYPE_DICTIONARY:
+				slots[i] = sl[i]
+		slot = clampi(int(d.get("slot", 0)), 0, SLOTS - 1)
+		if slots[slot] != null:
+			_read_slot(slots[slot])
+	else:
+		_read_slot(d)
+		_split_branches()
+
+
+func _empty_slots() -> Array:
+	var a: Array = []
+	a.resize(SLOTS)
+	return a
+
+
+## Partida anterior a los espacios: la rama puesta se queda en el espacio 1 con todo lo suyo, y cada
+## rama extra que se habia ganado pasa a su propio espacio con su rango, el mismo nivel y equipo basico.
+func _split_branches() -> void:
+	var others: Array = []
+	for c in Data.CLASS_ORDER:
+		if ranks.has(c) and c != hero:
+			others.append([c, ranks[c]])
+	for o in others:
+		ranks.erase(o[0])
+	slots[0] = _dump()
+	if others.is_empty():
+		return
+	var prog: Dictionary = progress.duplicate(true)
+	var unlocked := diff_unlocked
+	for i in range(others.size()):
+		if i + 1 >= SLOTS:
+			break
+		reset_defaults()
+		hero = others[i][0]
+		ranks = {hero: others[i][1]}
+		progress = prog.duplicate(true)
+		diff_unlocked = unlocked
+		ensure_weapon()
+		slots[i + 1] = _dump()
+	_read_slot(slots[0])
+	save_game()
+
+
+## Carga en las variables un personaje guardado.
+func _read_slot(d: Dictionary) -> void:
+	reset_defaults()
 	gold = int(d.get("gold", gold))
 	hero = str(d.get("hero", d.get("cls", Data.NOVICE)))
 	var old = d.get("heroes", [])
@@ -110,8 +170,6 @@ func load_game() -> void:
 	difficulty = clampi(int(d.get("difficulty", 0)), 0, 2)
 	diff_unlocked = clampi(int(d.get("diff_unlocked", 0)), 0, 2)
 	difficulty = mini(difficulty, diff_unlocked)
-	music_on = bool(d.get("music_on", true))
-	sfx_on = bool(d.get("sfx_on", true))
 	var pt = d.get("pity", {})
 	if typeof(pt) == TYPE_DICTIONARY:
 		for k in pt.keys():
@@ -151,17 +209,80 @@ func load_game() -> void:
 	ensure_weapon()
 
 
+func _dump() -> Dictionary:
+	return {"gold": gold, "items": items.duplicate(true), "equipped": equipped.duplicate(), "best_time": best_time,
+		"best_kills": best_kills, "best_wave": best_wave, "games": games, "hero": hero, "ranks": ranks.duplicate(),
+		"progress": progress.duplicate(true), "pity": pity.duplicate(), "difficulty": difficulty,
+		"diff_unlocked": diff_unlocked, "power": power()}
+
+
 func save_game() -> void:
+	if slots.size() != SLOTS:
+		slots = _empty_slots()
+	slots[slot] = _dump()
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string(JSON.stringify({"gold": gold, "items": items, "equipped": equipped, "best_time": best_time,
-		"best_kills": best_kills, "best_wave": best_wave, "games": games, "hero": hero, "ranks": ranks,
-		"progress": progress, "pity": pity, "difficulty": difficulty, "diff_unlocked": diff_unlocked, "music_on": music_on, "sfx_on": sfx_on}))
+	f.store_string(JSON.stringify({"v": 2, "slot": slot, "slots": slots, "music_on": music_on, "sfx_on": sfx_on}))
 
 
+## Vuelve a empezar SOLO el espacio activo.
 func reset_progress() -> void:
 	reset_defaults()
+	save_game()
+
+
+# ------------------------------------------------------------------ ESPACIOS DE PERSONAJE
+
+## Resumen para la pantalla de personajes. {} si esta vacio.
+func slot_info(i: int) -> Dictionary:
+	if i == slot:
+		slots[i] = _dump()
+	var d = slots[i]
+	if d == null:
+		return {}
+	var h: String = str(d.get("hero", Data.NOVICE))
+	if not Data.HEROES.has(h):
+		h = Data.NOVICE
+	var its: Array = d.items if typeof(d.get("items")) == TYPE_ARRAY else []
+	var eq: Dictionary = d.equipped if typeof(d.get("equipped")) == TYPE_DICTIONARY else {}
+	var worn := {}
+	for s in Data.SLOTS:
+		var idx := int(eq.get(s, -1))
+		worn[s] = its[idx] if idx >= 0 and idx < its.size() else null
+	return {"hero": h, "rank": int(d.get("ranks", {}).get(h, 1)), "lvl": int(d.get("progress", {}).get("lvl", 1)),
+		"gold": int(d.get("gold", 0)), "power": int(d.get("power", 0)), "best_wave": int(d.get("best_wave", 0)), "worn": worn}
+
+
+func slots_used() -> int:
+	var n := 0
+	for i in range(SLOTS):
+		if i == slot or slots[i] != null:
+			n += 1
+	return n
+
+
+## Guarda el personaje activo y pasa a otro. Si el espacio esta vacio empieza de cero como Aventurero.
+func use_slot(i: int) -> void:
+	if i == slot or i < 0 or i >= SLOTS:
+		return
+	save_game()
+	slot = i
+	last_run = {}
+	last_loot = []
+	trial = ""
+	if slots[i] == null:
+		reset_defaults()
+	else:
+		_read_slot(slots[i])
+	save_game()
+
+
+## Borra un personaje que no sea el activo.
+func delete_slot(i: int) -> void:
+	if i == slot or i < 0 or i >= SLOTS:
+		return
+	slots[i] = null
 	save_game()
 
 
@@ -198,10 +319,25 @@ func ensure_weapon() -> void:
 		equipped["arma"] = items.size() - 1
 
 
-## Modelo del heroe con el arma que lleva equipada.
-func hero_look() -> Dictionary:
-	var w = equipped_item("arma")
-	return Data.hero_model(hero, w.type if w != null else "")
+## Modelo del heroe vestido con lo que lleva. swap = pieza que se esta probando sin equiparla.
+func hero_look(swap = null) -> Dictionary:
+	var worn := {}
+	for s in Data.SLOTS:
+		worn[s] = equipped_item(s)
+	if swap != null and Data.can_use(swap.type, hero):
+		worn[Data.ITEMS[swap.type].slot] = swap
+	return look_for(hero, worn)
+
+
+func look_for(id: String, worn: Dictionary) -> Dictionary:
+	var w = worn.get("arma")
+	var out := Data.hero_model(id, str(w.type) if w != null else "")
+	var g := {}
+	for s in ["casco", "armadura", "guantes", "botas"]:
+		var it = worn.get(s)
+		g[s] = clampi(int(it.r), 0, 3) if it != null else -1
+	out["outfit"] = {"cls": id, "gear": g}
+	return out
 
 
 func equip(index: int) -> void:
@@ -355,28 +491,12 @@ func rank_of(c: String) -> int:
 	return int(ranks.get(c, 1))
 
 
-func ascend_cost() -> int:
-	return Data.ASCEND_COST if hero == Data.NOVICE else Data.CHANGE_COST
-
-
-## Cambia a una rama que ya se gano.
-func ascend(id: String) -> bool:
-	var cost := ascend_cost()
-	if id == hero or not ranks.has(id) or gold < cost:
-		return false
-	gold -= cost
-	hero = id
-	ensure_weapon()
-	save_game()
-	return true
-
-
-## Rango al que aspira la prueba de esa rama: 1 si es nueva, el siguiente si ya la tienes puesta.
-## Devuelve 0 si no hay prueba (rango maximo o rama propia que no es la actual).
+## Rango al que aspira la prueba de esa rama: 1 si aun no elegiste, el siguiente si es la tuya.
+## Devuelve 0 si no hay prueba: rango maximo u otra rama (la eleccion es definitiva).
 func trial_rank(id: String) -> int:
 	if not Data.TRIALS.has(id):
 		return 0
-	if not ranks.has(id):
+	if hero == Data.NOVICE:
 		return 1
 	if id != hero or rank_of(id) >= Data.MAX_RANK:
 		return 0
@@ -387,7 +507,7 @@ func trial_rank(id: String) -> int:
 func trial_cost(id: String) -> int:
 	var r := trial_rank(id)
 	if r <= 1:
-		return ascend_cost()
+		return Data.ASCEND_COST
 	return Data.trial_info(id, r).gold
 
 
@@ -412,7 +532,7 @@ func complete_trial(id: String) -> void:
 		return
 	gold = maxi(0, gold - trial_cost(id))
 	hero = id
-	ranks[id] = r
+	ranks = {id: r}
 	ensure_weapon()
 	save_game()
 
