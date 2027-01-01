@@ -426,7 +426,7 @@ const MODELS := {
 	"smage": {"model": "Skeleton_Mage", "weapon_r": "skel/Skeleton_Staff.gltf"},
 	"bomber": {"model": "Engineer", "tex": "zombie_bomber", "scale": 1.2, "hide": []},
 	"king": {"model": "Barbarian_Large", "rig": "L", "boss": true, "tex": "zombie_king", "scale": 1.05, "weapon_r": "skel/Skeleton_Mace_Large.gltf"},
-	"necro": {"model": "Necromancer", "boss": true, "scale": 1.9, "weapon_r": "weapons/staff_B.gltf"},
+	"necro": {"model": "Skeleton_Mage", "boss": true, "tint": Color(0.82, 0.62, 1.0), "scale": 1.95, "weapon_r": "weapons/staff_B.gltf", "embers": Color(0.7, 0.35, 1.0)},
 	"golem": {"model": "Skeleton_Golem", "rig": "L", "boss": true, "scale": 1.05, "weapon_r": "skel/Skeleton_Golem_Axe.gltf"},
 	# enemigos de KayKit (series 4, 5 y 6)
 	"wolf": {"model": "Werewolf_Wolf", "scale": 1.12},
@@ -456,7 +456,7 @@ const MODELS := {
 	# cementerio
 	"gA": {"model": "Barbarian", "tex": "zombie_barbarian", "tint": Color(0.68, 0.82, 0.95), "hide": ["BearHat"]},
 	"gB": {"model": "Druid", "tex": "zombie_druid", "tint": Color(0.68, 0.82, 0.95), "hide": ["Backpack"]},
-	"lich": {"model": "Necromancer", "boss": true, "tint": Color(0.5, 1.0, 0.8), "scale": 2.45, "weapon_r": "weapons/staff_B.gltf"},
+	"lich": {"model": "Skeleton_Rogue", "boss": true, "tint": Color(0.56, 1.0, 0.84), "scale": 2.45, "crown": "lich", "weapon_r": "weapons/staff_B.gltf", "embers": Color(0.25, 1.0, 0.65)},
 	# desierto
 	"mA": {"model": "Engineer", "tex": "zombie_engineer", "tint": Color(1.0, 0.8, 0.5), "hide": ["Backpack"]},
 	"mB": {"model": "Knight", "tex": "zombie_knight", "tint": Color(1.0, 0.78, 0.48), "hide": ["HelmetVisor", "Cape"]},

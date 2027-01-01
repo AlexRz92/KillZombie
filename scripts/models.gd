@@ -307,7 +307,7 @@ func character(def: Dictionary, shadow := true) -> Dictionary:
 		var hb := BoneAttachment3D.new()
 		hb.bone_name = "head"
 		skel.add_child(hb)
-		var cr := _magma_crown() if def.crown == "magma" else _nemes()
+		var cr := _magma_crown() if def.crown == "magma" else (_lich_crown() if def.crown == "lich" else _nemes())
 		hb.add_child(cr)
 		ms.append_array(meshes(cr))
 	var ap: AnimationPlayer = BossAnim.new() if def.get("boss", false) else AnimationPlayer.new()
@@ -366,6 +366,44 @@ func _magma_crown() -> Node3D:
 	for i in range(5):
 		var a := (i - 2) * 0.42
 		add.call(0.15, 0.0, 0.62 - absf(i - 2) * 0.12, fire if i % 2 == 0 else rock, Vector3(sin(a) * 0.5, 1.08 + cos(a) * 0.12, -0.12), Vector3(-0.35, 0, -a * 0.8))
+	return n
+
+
+## Corona de oro viejo del Rey Lich, encajada sobre la capucha, con puntas altas y gemas de alma.
+func _lich_crown() -> Node3D:
+	var n := Node3D.new()
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(0.86, 0.62, 0.2)
+	gold.metallic = 0.35
+	gold.roughness = 0.45
+	gold.rim_enabled = true
+	gold.rim = 0.4
+	var soul := StandardMaterial3D.new()
+	soul.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	soul.albedo_color = Color(0.35, 1.0, 0.7)
+	var add := func(r0: float, r1: float, h: float, seg: int, mat: Material, p: Vector3, rot: Vector3) -> void:
+		var m := CylinderMesh.new()
+		m.bottom_radius = r0
+		m.top_radius = r1
+		m.height = h
+		m.radial_segments = seg
+		m.rings = 1
+		var mi := MeshInstance3D.new()
+		mi.mesh = m
+		mi.material_override = mat
+		mi.position = p
+		mi.rotation = rot
+		n.add_child(mi)
+	add.call(0.6, 0.64, 0.17, 16, gold, Vector3(0, 0.78, -0.03), Vector3.ZERO)
+	add.call(0.66, 0.66, 0.05, 16, gold, Vector3(0, 0.71, -0.03), Vector3.ZERO)
+	for i in range(8):
+		var a := TAU * i / 8.0
+		var tall := 0.52 if i % 2 == 0 else 0.3
+		var d := Vector3(sin(a), 0, cos(a))
+		# puntas que se abren hacia fuera
+		add.call(0.13, 0.0, tall, 4, gold, Vector3(0, 0.84 + tall * 0.5, -0.03) + d * (0.63 + tall * 0.1), Vector3(cos(a) * 0.2, 0, -sin(a) * 0.2))
+		if i % 2 == 0:
+			add.call(0.07, 0.0, 0.1, 6, soul, Vector3(0, 0.8, -0.03) + d * 0.68, Vector3(PI / 2.0, a, 0))
 	return n
 
 
