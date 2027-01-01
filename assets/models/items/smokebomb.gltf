@@ -15,13 +15,13 @@
     "nodes" : [
         {
             "mesh" : 0,
-            "name" : "arrow_bow"
+            "name" : "smokebomb"
         }
     ],
     "materials" : [
         {
             "doubleSided" : true,
-            "name" : "ranger",
+            "name" : "rogue",
             "pbrMetallicRoughness" : {
                 "baseColorTexture" : {
                     "index" : 0
@@ -33,7 +33,7 @@
     ],
     "meshes" : [
         {
-            "name" : "arrow_bow",
+            "name" : "smokebomb",
             "primitives" : [
                 {
                     "attributes" : {
@@ -56,69 +56,69 @@
     "images" : [
         {
             "mimeType" : "image/png",
-            "name" : "ranger_texture",
-            "uri" : "ranger_texture.png"
+            "name" : "rogue_texture",
+            "uri" : "rogue_texture.png"
         }
     ],
     "accessors" : [
         {
             "bufferView" : 0,
             "componentType" : 5126,
-            "count" : 73,
+            "count" : 300,
             "max" : [
-                0.08173832297325134,
-                0.04720243066549301,
-                0.6199979186058044
+                0.19129495322704315,
+                0.2517341077327728,
+                0.18192873895168304
             ],
             "min" : [
-                -0.08175067603588104,
-                -0.09439285099506378,
-                -0.6414669156074524
+                -0.19129280745983124,
+                -0.17134758830070496,
+                -0.18193383514881134
             ],
             "type" : "VEC3"
         },
         {
             "bufferView" : 1,
             "componentType" : 5126,
-            "count" : 73,
+            "count" : 300,
             "type" : "VEC2"
         },
         {
             "bufferView" : 2,
             "componentType" : 5126,
-            "count" : 73,
+            "count" : 300,
             "type" : "VEC3"
         },
         {
             "bufferView" : 3,
             "componentType" : 5123,
-            "count" : 156,
+            "count" : 930,
             "type" : "SCALAR"
         }
     ],
     "bufferViews" : [
         {
             "buffer" : 0,
-            "byteLength" : 876,
+            "byteLength" : 3600,
             "byteOffset" : 0,
             "target" : 34962
         },
         {
             "buffer" : 0,
-            "byteLength" : 584,
-            "byteOffset" : 876,
+            "byteLength" : 2400,
+            "byteOffset" : 3600,
             "target" : 34962
         },
         {
             "buffer" : 0,
-            "byteLength" : 876,
-            "byteOffset" : 1460,
+            "byteLength" : 3600,
+            "byteOffset" : 6000,
             "target" : 34962
         },
         {
             "buffer" : 0,
-            "byteLength" : 312,
-            "byteOffset" : 2336,
+            "byteLength" : 1860,
+            "byteOffset" : 9600,
             "target" : 34963
         }
     ],
@@ -130,8 +130,8 @@
     ],
     "buffers" : [
         {
-            "byteLength" : 2648,
-            "uri" : "arrow_bow.bin"
+            "byteLength" : 11460,
+            "uri" : "smokebomb.bin"
         }
     ]
 }

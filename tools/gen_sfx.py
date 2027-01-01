@@ -82,3 +82,7 @@ save('open', seq([392, 523, 659], 0.07, 'tri', 1.0, 1.2), 0.4)
 save('epic', seq([523, 659, 784, 1046, 1318, 1568], 0.07, 'square', 1.0, 1.0), 0.5)
 save('legend', seq([392, 523, 659, 784, 1046, 1318, 1568, 2093], 0.075, 'square', 1.0, 0.9), 0.55)
 
+
+# disparos: chasquido seco, golpe grave y una cola corta de aire
+save('gun', mix(noise(0.05, 2.2, 0.9, 0.0005), [x * 1.1 for x in tone(0.11, 340, 60, 'square', 2.6)], [x * 1.6 for x in noise(0.17, 3.2, 0.22, 0.001)]), 0.6)
+save('shotgun', mix(noise(0.07, 1.8, 0.95, 0.0005), [x * 1.3 for x in tone(0.24, 190, 38, 'square', 2.4)], [x * 2.4 for x in noise(0.42, 2.6, 0.14, 0.001)]), 0.8)

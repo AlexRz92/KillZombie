@@ -1,8 +1,7 @@
-Bestias de KillZone (mascotas y jefes). Todas CC0 1.0 Universal (dominio publico):
+Bestias de KillZone (mascotas). Todas CC0 1.0 Universal (dominio publico):
 https://creativecommons.org/publicdomain/zero/1.0/
 
-Grab3D (grab3d.com): sable (Saber-Toothed Cat), grifo (Griffin), wendigo (Spirit Stag), licantropo (Werewolf), corcel (Unicorn),
-guiverno (Wyvern), fenix (Phoenix), mamut (Woolly Mammoth), devorador (Horror Monster), dragon (Red Dragon).
+Grab3D (grab3d.com): sable (Saber-Toothed Cat), grifo (Griffin), wendigo (Spirit Stag), licantropo (Werewolf), corcel (Unicorn).
 Tomadas de github.com/oosawak/cc0-monsters y github.com/Geres/new-3d-game (version ligera).
 Aviso del autor: hechas con ayuda de IA (Meshy) y retocadas en Blender. Algunas tiendas (Steam) piden declararlo.
 
@@ -10,5 +9,5 @@ Geres/new-3d-game: lobo (races/b_wolf), obra propia de ese proyecto, CC0.
 
 Cambios para KillZone (tools/beasts/make.py): repintado, mapa de brillo (grietas y ojos) y pesos de movimiento.
 
-Animaciones del hombre lobo y del Devorador: Universal Animation Library 1 y 2 de Quaternius (quaternius.com), CC0.
+Animaciones del hombre lobo: Universal Animation Library 1 y 2 de Quaternius (quaternius.com), CC0.
 Esqueletos y pesos: tools/beasts/rig.py.

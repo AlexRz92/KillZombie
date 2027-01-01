@@ -4,10 +4,11 @@ extends Node
 const M := "res://assets/models/"
 const Data = preload("res://scripts/data.gd")
 const Outfit = preload("res://scripts/outfit.gd")
+const BossAnim = preload("res://scripts/boss_anim.gd")
 
 const ANIM_FILES := {
 	"M": ["Rig_Medium_General", "Rig_Medium_MovementBasic", "Rig_Medium_CombatMelee", "Rig_Medium_CombatRanged", "Rig_Medium_Special"],
-	"L": ["Rig_Large_General", "Rig_Large_MovementBasic", "Rig_Large_CombatMelee"],
+	"L": ["Rig_Large_General", "Rig_Large_MovementBasic", "Rig_Large_CombatMelee", "Rig_Large_Simulation"],
 }
 const LOOPS := ["Idle_A", "Idle_B", "Running_A", "Running_B", "Walking_A", "Walking_B", "Walking_C", "Skeletons_Walking",
 	"Skeletons_Idle", "Melee_2H_Attack_Spinning", "Ranged_Magic_Spellcasting", "Melee_Unarmed_Idle", "Melee_2H_Idle", "Melee_Blocking"]
@@ -67,8 +68,139 @@ func library(rig: String) -> AnimationLibrary:
 				a.loop_mode = Animation.LOOP_LINEAR
 			lib.add_animation(n, a)
 		inst.free()
+	if rig == "M":
+		_gun_poses(lib)
 	_libs[rig] = lib
 	return lib
+
+
+## Poses de tirador que el paquete no trae: apuntar sin moverse y disparar con las dos manos a la vez.
+func _gun_poses(lib: AnimationLibrary) -> void:
+	lib.add_animation("Gun_Hold", _still(lib.get_animation("Ranged_1H_Aiming"), 0.72))
+	lib.add_animation("Gun_Hold2", _still(lib.get_animation("Ranged_2H_Aiming"), 0.56))
+	lib.add_animation("Dual_Hold", _mirror_arm(lib.get_animation("Gun_Hold")))
+	var idle := lib.get_animation("Idle_A")
+	var low := _still(lib.get_animation("Ranged_1H_Aiming"), 0.19)
+	lib.add_animation("Gun_Idle", _with_arms(idle, low, ["r"]))
+	lib.add_animation("Dual_Idle", _with_arms(idle, _mirror_arm(low), ["r", "l"]))
+	lib.add_animation("Gun2_Idle", _with_arms(idle, _still(lib.get_animation("Ranged_2H_Aiming"), 0.17), ["r", "l"]))
+	lib.add_animation("Dual_Shoot", _mirror_arm(lib.get_animation("Ranged_1H_Shooting")))
+
+
+func _still(a: Animation, t: float) -> Animation:
+	var out := Animation.new()
+	out.length = 1.0
+	out.loop_mode = Animation.LOOP_LINEAR
+	for i in range(a.get_track_count()):
+		var ty := a.track_get_type(i)
+		if not (ty in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D]):
+			continue
+		var k := out.add_track(ty)
+		out.track_set_path(k, a.track_get_path(i))
+		match ty:
+			Animation.TYPE_POSITION_3D: out.position_track_insert_key(k, 0.0, a.position_track_interpolate(i, t))
+			Animation.TYPE_ROTATION_3D: out.rotation_track_insert_key(k, 0.0, a.rotation_track_interpolate(i, t))
+			Animation.TYPE_SCALE_3D: out.scale_track_insert_key(k, 0.0, a.scale_track_interpolate(i, t))
+	return out
+
+
+## El cuerpo de una animacion con los brazos de otra.
+func _with_arms(body: Animation, pose: Animation, sides: Array) -> Animation:
+	var out: Animation = body.duplicate()
+	out.loop_mode = Animation.LOOP_LINEAR
+	for side in sides:
+		for b in ["upperarm.", "lowerarm.", "wrist.", "hand.", "handslot."]:
+			var tail: String = ":" + b + side
+			for i in range(out.get_track_count() - 1, -1, -1):
+				if String(out.track_get_path(i)).ends_with(tail):
+					out.remove_track(i)
+			for i in range(pose.get_track_count()):
+				if String(pose.track_get_path(i)).ends_with(tail):
+					pose.copy_track(i, out)
+	return out
+
+
+const ARM := ["upperarm.", "lowerarm.", "wrist.", "hand.", "handslot."]
+var _left_gun := Basis.IDENTITY
+
+## El brazo izquierdo copia al derecho como en un espejo. Los huesos de un lado y otro no estan girados igual,
+## asi que se refleja el movimiento de cada hueso desde su postura de reposo.
+func _mirror_arm(a: Animation) -> Animation:
+	var out: Animation = a.duplicate()
+	for i in range(out.get_track_count() - 1, -1, -1):
+		for b in ARM:
+			if String(out.track_get_path(i)).ends_with(":" + b + "l"):
+				out.remove_track(i)
+				break
+	var inst: Node = scene("chars/Knight.glb").instantiate()
+	var sk: Skeleton3D = inst.find_child("Skeleton3D", true, false)
+	var tracks := {}
+	for b in ARM:
+		var path := NodePath("Rig_Medium/Skeleton3D:" + b + "l")
+		var tp := out.add_track(Animation.TYPE_POSITION_3D)
+		out.track_set_path(tp, path)
+		var tr := out.add_track(Animation.TYPE_ROTATION_3D)
+		out.track_set_path(tr, path)
+		tracks[b] = [tp, tr]
+	var n := maxi(1, int(ceil(a.length * 30.0)))
+	for q in range(n + 1):
+		var t := a.length * q / n
+		for i in range(a.get_track_count()):
+			var bone := sk.find_bone(String(a.track_get_path(i)).get_slice(":", 1))
+			if bone < 0:
+				continue
+			match a.track_get_type(i):
+				Animation.TYPE_POSITION_3D: sk.set_bone_pose_position(bone, a.position_track_interpolate(i, t))
+				Animation.TYPE_ROTATION_3D: sk.set_bone_pose_rotation(bone, a.rotation_track_interpolate(i, t))
+		var parent := _chain(sk, sk.get_bone_parent(sk.find_bone("upperarm.l")), false)
+		for b in ARM:
+			var r := sk.find_bone(b + "r")
+			var l := sk.find_bone(b + "l")
+			var moved := _chain(sk, r, false) * _chain(sk, r, true).affine_inverse()
+			var goal := _flip(moved) * _chain(sk, l, true)
+			var local := parent.affine_inverse() * goal
+			out.position_track_insert_key(tracks[b][0], t, local.origin)
+			out.rotation_track_insert_key(tracks[b][1], t, local.basis.get_rotation_quaternion())
+			parent = goal
+	var rr := _chain(sk, sk.find_bone("handslot.r"), true).basis
+	var rl := _chain(sk, sk.find_bone("handslot.l"), true).basis
+	_left_gun = (rl.inverse() * _flip(Transform3D(rr * Basis(Vector3.UP, PI / 2.0), Vector3.ZERO)).basis).orthonormalized()
+	inst.free()
+	return out
+
+
+func _flip(t: Transform3D) -> Transform3D:
+	var m := Transform3D(Basis.from_scale(Vector3(-1, 1, 1)), Vector3.ZERO)
+	return m * t * m
+
+
+func _chain(sk: Skeleton3D, bone: int, rest: bool) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	while bone >= 0:
+		t = (sk.get_bone_rest(bone) if rest else sk.get_bone_pose(bone)) * t
+		bone = sk.get_bone_parent(bone)
+	return t
+
+
+## Coloca el arma en la mano. Los golpes avanzan hacia +X de la mano: el filo de las hachas de una hoja y la boca
+## de las pistolas tienen que mirar hacia alli.
+func grip(path: String, wp: Node3D, side: String) -> void:
+	if is_gun(path):
+		if side == "r":
+			wp.rotation.y = PI / 2.0
+		else:
+			library("M")
+			wp.basis = _left_gun
+		return
+	if path.contains("shield") or path.contains("Shield") or path.contains("bow"):
+		return
+	var b := local_bounds(wp)
+	if absf(b.position.x) > b.end.x * 1.25:
+		wp.rotation.y = PI
+
+
+static func is_gun(path: String) -> bool:
+	return path.contains("Gun_") or path.contains("shotgun")
 
 
 ## Material caricatura (sombreado en escalones + borde iluminado) a partir del original.
@@ -148,6 +280,8 @@ func character(def: Dictionary, shadow := true) -> Dictionary:
 		ms.append(mi)
 		body_ms.append(mi)
 	var skel: Skeleton3D = model.find_child("Skeleton3D", true, false)
+	# algun modelo llama distinto a su esqueleto y las animaciones no lo encontrarian
+	skel.get_parent().name = "Rig_Large" if def.get("rig", "M") == "L" else "Rig_Medium"
 	if dressed:
 		body_ms = Outfit.new().dress(skel, def.outfit.cls, def.outfit.gear, shadow, def.outfit.get("only", ""))
 		ms.append_array(body_ms)
@@ -159,6 +293,9 @@ func character(def: Dictionary, shadow := true) -> Dictionary:
 			skel.add_child(ba)
 			var wp := prop(w, shadow)
 			ba.add_child(wp)
+			grip(w, wp, side)
+			if def.has("wscale"):
+				wp.scale = Vector3.ONE * float(def.wscale)
 			if String(w).contains("bow"):
 				# el modelo trae la cuerda hacia delante: se gira para que quede del lado del cuerpo
 				wp.rotation.y = 0.0
@@ -176,10 +313,14 @@ func character(def: Dictionary, shadow := true) -> Dictionary:
 		var cr := _magma_crown() if def.crown == "magma" else _nemes()
 		hb.add_child(cr)
 		ms.append_array(meshes(cr))
-	var ap := AnimationPlayer.new()
+	var ap: AnimationPlayer = BossAnim.new() if def.get("boss", false) else AnimationPlayer.new()
 	model.add_child(ap)
+	if def.has("embers"):
+		var em := _glow_emitter(def.embers, 12, 1.3, 0.34, 1.4, 1.1)
+		em.position = Vector3(0, 0.3, 0)
+		root.add_child(em)
 	ap.add_animation_library("", library(def.get("rig", "M")))
-	return {"root": root, "model": model, "anim": ap, "meshes": ms, "skel": skel, "weapons": weapons, "body": body_ms, "gear": []}
+	return {"root": root, "model": model, "anim": ap, "meshes": ms, "skel": skel, "weapons": weapons, "body": body_ms, "gear": [], "face": def.get("eyes", false)}
 
 
 var _lava: StandardMaterial3D

@@ -13,8 +13,15 @@ const COMBO := {
 	"knight": [["Melee_1H_Attack_Slice_Horizontal", 0.05, 0.25, 0.75], ["Melee_1H_Attack_Slice_Diagonal", 0.2, 0.41, 0.85], ["Melee_1H_Attack_Chop", 0.3, 0.56, 1.0]],
 	"barbarian": [["Melee_2H_Attack_Spin", 0.42, 0.66, 1.62]],
 	"mage": [["Ranged_Magic_Shoot", 0.0, 0.12, 0.8], ["Ranged_Magic_Raise", 0.12, 0.3, 0.85]],
-	"ranger": [["Ranged_Bow_Release", 0.0, 0.03, 0.8]],
 }
+## Pistolero, segun su arma: disparo, pose de las manos y huesos que la sostienen
+const GUN_COMBO := [
+	[["Ranged_1H_Shooting", 0.0, 0.05, 0.36]], [["Dual_Shoot", 0.0, 0.05, 0.36]],
+	[["Ranged_2H_Shoot", 0.28, 0.31, 0.62]], [["Ranged_2H_Shooting", 0.0, 0.04, 0.3]],
+]
+const GUN_HOLD := ["Gun_Hold", "Dual_Hold", "Gun_Hold2", "Gun_Hold2"]
+const ARM_R := ["upperarm.r", "lowerarm.r", "wrist.r", "hand.r", "handslot.r"]
+const ARM_L := ["upperarm.l", "lowerarm.l", "wrist.l", "hand.l", "handslot.l"]
 
 var g                         # la partida (game.gd)
 var hero: Dictionary
@@ -23,6 +30,8 @@ var twist: SkeletonModifier3D
 var combo: Array = []
 var nodes := {}
 var ranged := false
+var gun := false
+var grip := 0.0               # cuanto levanta el arma: del todo al disparar, a medias al descansar
 var at := 0                   # golpe del combo
 var slot := 0                 # 0 = A, 1 = B: se alternan para fundir un golpe con el siguiente
 var clips := [{}, {}]         # {c, t, state, dur, from}
@@ -45,23 +54,24 @@ func setup(game, h: Dictionary, id: String, style: Dictionary) -> void:
 	hero = h
 	hip = g.facing
 	ranged = style.type == "ranged"
-	combo = COMBO.get(id, COMBO.knight)
+	gun = id == "ranger"
+	combo = COMBO.get(id, COMBO.knight) if not gun else GUN_COMBO[g.guns.kind]
 	var ap: AnimationPlayer = h.anim
 	tree = AnimationTree.new()
 	h.model.add_child(tree)
 	tree.anim_player = tree.get_path_to(ap)
 	var bt := AnimationNodeBlendTree.new()
 	var loco := AnimationNodeBlendSpace1D.new()
-	loco.add_blend_point(_clip("Idle_A" if not ranged else ("Ranged_Bow_Idle" if id == "ranger" else "Idle_B")), 0.0)
+	loco.add_blend_point(_clip("Idle_A" if not ranged else "Idle_B"), 0.0)
 	loco.add_blend_point(_clip("Running_A"), 1.0)
 	bt.add_node("loco", loco)
 	bt.add_node("pace", AnimationNodeTimeScale.new())
 	bt.connect_node("pace", 0, "loco")
 	var last := "pace"
-	if id == "ranger":
-		# el arco se lleva siempre de pie: el brazo izquierdo usa la pose de arco tambien al correr
-		bt.add_node("hold", _clip("Ranged_Bow_Idle"))
-		bt.add_node("arm", _blend(["upperarm.l", "lowerarm.l", "wrist.l", "hand.l", "handslot.l"]))
+	if gun:
+		# el arma va siempre por delante, tambien al correr
+		bt.add_node("hold", _clip(GUN_HOLD[g.guns.kind]))
+		bt.add_node("arm", _blend(ARM_R if g.guns.kind == 0 else ARM_R + ARM_L))
 		bt.connect_node("arm", 0, last)
 		bt.connect_node("arm", 1, "hold")
 		last = "arm"
@@ -90,8 +100,6 @@ func setup(game, h: Dictionary, id: String, style: Dictionary) -> void:
 	bt.connect_node("output", 0, "hshot")
 	tree.tree_root = bt
 	tree.active = true
-	if id == "ranger":
-		tree.set("parameters/arm/blend_amount", 1.0)
 	var sk: Skeleton3D = h.root.find_child("Skeleton3D", true, false)
 	twist = Twist.new()
 	sk.add_child(twist)
@@ -195,6 +203,9 @@ func tick(delta: float) -> void:
 	tree.set("parameters/top/blend_amount", weight)
 	tree.set("parameters/leg/blend_amount", weight * legs)
 	tree.set("parameters/loco/blend_position", run)
+	if gun:
+		grip = lerpf(grip, 1.0 if idle_t < 1.1 or g.aim_lock > 0.0 else 0.55, 1.0 - exp(-9.0 * delta))
+		tree.set("parameters/arm/blend_amount", grip)
 	var want: float = g.facing
 	var aiming: bool = g.aim_lock > 0.0 or busy
 	if g.moving:

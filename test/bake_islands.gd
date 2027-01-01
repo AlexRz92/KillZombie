@@ -293,6 +293,6 @@ func _volcano(root: Node3D) -> void:
 	for q in [[-5.2, -1.0], [5.3, -0.6], [-3.9, 4.2]]:
 		w._spikes(root, Vector2(q[0], q[1]), rng, cells)
 	_put(root, World.DEAD_TREES[1], -5.0, 1.8, 0.8, 0.4, false, Color(0.3, 0.24, 0.26))
-	_who(root, "dragon", 1.3, 2.9, 1.55, -0.15)
+	_who(root, "caballero", 1.3, 2.6, 1.2, -0.1)
 	_who(root, "imp", -1.9, 4.0, 0.62, 0.2)
 	_who(root, "vA", 4.0, 3.6, 1.05, -0.3)

@@ -6,6 +6,8 @@ extends RefCounted
 static func point(c: Dictionary, i := 0) -> Vector3:
 	if c.has("beast"):
 		return c.anim.mouth(i)
+	if c.get("face", false):
+		return face(c, 0.05, 0.62)
 	if not c.has("mz"):
 		c["mz"] = _find(c)
 	var m: Dictionary = c.mz
@@ -20,14 +22,14 @@ static func point(c: Dictionary, i := 0) -> Vector3:
 
 
 ## Boca de un personaje con cabeza (el heroe cuando escupe fuego).
-static func face(c: Dictionary) -> Vector3:
+static func face(c: Dictionary, up := 0.2, out := 0.52) -> Vector3:
 	if not c.has("fz"):
 		var sk: Skeleton3D = c.root.find_child("Skeleton3D", true, false)
 		c["fz"] = [sk, sk.find_bone("head") if sk != null else -1]
 	var sk: Skeleton3D = c.fz[0]
 	if sk == null or c.fz[1] < 0:
 		return c.root.global_position + Vector3(0, 1.5, 0)
-	return sk.global_transform * (sk.get_bone_global_pose(c.fz[1]) * Vector3(0, 0.2, 0.52))
+	return sk.global_transform * (sk.get_bone_global_pose(c.fz[1]) * Vector3(0, up, out))
 
 
 static func bone(c: Dictionary, n: String, off := Vector3.ZERO) -> Vector3:

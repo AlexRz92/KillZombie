@@ -19,7 +19,7 @@ const ICONS := {
 	"barbarian": ["h_barbarian", "s_fury", "i_axe", "s_fire", "s_dragon"],
 	"rogue": ["h_rogue", "s_kunai", "s_poison", "s_guardian", "s_slash"],
 	"mage": ["h_mage", "s_bolt", "s_dragon", "s_frost", "s_meteor"],
-	"ranger": ["h_ranger", "s_arrows", "s_meteor", "s_guardian", "s_bolt"],
+	"ranger": ["h_ranger", "s_arrows", "i_grenade", "i_turret", "e_arrows"],
 }
 
 var row := 104.0         # separacion entre rangos; se estira en pantallas altas

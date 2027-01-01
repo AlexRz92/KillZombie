@@ -56,7 +56,7 @@ func _bake(cls: String, slot: String, r: int, dir: String) -> void:
 	elif slot == "armadura" and r >= 2:
 		v[1] = 0.68
 	elif slot == "casco":
-		var big := (cls == "ranger" and r >= 2) or (cls == "mage")
+		var big := cls == "ranger" or (cls == "mage")
 		if big:
 			v[0] = Vector3(0, 2.02, 0)
 			v[1] = 1.12

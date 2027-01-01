@@ -5,7 +5,7 @@ extends Node
 const FxScript = preload("res://scripts/fx.gd")
 const Data = preload("res://scripts/data.gd")
 const SIZE := 160
-const CACHE_VER := "v4"
+const CACHE_VER := "v5"
 
 signal finished
 
@@ -178,7 +178,7 @@ func _defs() -> Dictionary:
 	return {
 		"i_sword": _ic_sword, "i_axe": _ic_axe, "i_daggers": _ic_daggers, "i_staff": _ic_staff, "i_bow": _ic_bow, "i_hammer": _ic_hammer, "i_spear": _ic_spear, "i_helmet": _ic_helmet, "i_armor": _ic_armor,
 		"i_gloves": _ic_gloves, "i_boots": _ic_boots, "i_ring": _ic_ring,
-		"meat": _ic_potion,
+		"meat": _ic_potion, "i_turret": _ic_turret, "i_grenade": _ic_grenade,
 		"h_novato": func(): return _ic_hero("novato"), "h_knight": func(): return _ic_hero("knight"), "h_barbarian": func(): return _ic_hero("barbarian"),
 		"h_rogue": func(): return _ic_hero("rogue"), "h_mage": func(): return _ic_hero("mage"),
 		"h_ranger": func(): return _ic_hero("ranger"),
@@ -245,12 +245,31 @@ func _ic_staff() -> Node3D:
 
 func _ic_bow() -> Node3D:
 	var r := Node3D.new()
-	# el modelo del arco esta tumbado: se pone de frente y algo inclinado
-	var bow := _prop("items/bow_withString.gltf", Vector3.ZERO, Vector3(90, 0, 0), 1.0)
+	var gun := _prop("guns/Gun_Pistol.gltf", Vector3.ZERO, Vector3(0, 90, 0), 1.0)
 	var tilt := Node3D.new()
-	tilt.rotation_degrees = Vector3(0, 0, -30)
-	tilt.add_child(bow)
+	tilt.rotation_degrees = Vector3(0, -18, 24)
+	tilt.add_child(gun)
 	r.add_child(tilt)
+	return r
+
+
+func _ic_turret() -> Node3D:
+	var r := Node3D.new()
+	var t := Node3D.new()
+	t.rotation_degrees = Vector3(0, -32, 0)
+	t.add_child(_prop("items/turret_base.gltf"))
+	for s in [-1.0, 1.0]:
+		t.add_child(_prop("guns/Gun_Pistol.gltf", Vector3(0.34 * s, 0.8, 0.12), Vector3.ZERO, 1.2))
+	r.add_child(t)
+	_glow(r, Color(1.0, 0.7, 0.3, 0.35), 3.0, Vector3(0, 0.6, -0.8))
+	return r
+
+
+func _ic_grenade() -> Node3D:
+	var r := Node3D.new()
+	var b := _prop("items/smokebomb.gltf", Vector3.ZERO, Vector3(0, 0, -16), 1.0)
+	r.add_child(b)
+	_glow(r, Color(1.0, 0.45, 0.1, 0.5), 2.2, Vector3(0, 0.3, -0.5))
 	return r
 
 
@@ -333,7 +352,11 @@ func _ic_ring() -> Node3D:
 
 func _ic_hero(id: String) -> Node3D:
 	var h: Dictionary = Data.HEROES[id]
-	var c := Models.character({"model": h.model, "hide": h.get("hide", [])}, false)
+	var def := {"model": h.model, "hide": h.get("hide", [])}
+	if id == "ranger":
+		# el modelo trae capucha de arquero: se retrata con su sombrero
+		def["outfit"] = {"cls": id, "gear": {"casco": 1, "armadura": 1, "guantes": 1, "botas": 1}}
+	var c := Models.character(def, false)
 	var r: Node3D = c.root
 	c.anim.autoplay = "Idle_A"
 	r.rotation_degrees = Vector3(0, 16, 0)

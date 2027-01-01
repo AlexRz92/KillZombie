@@ -83,9 +83,9 @@ const CLOTHS := {
 	"barbarian": [["8b6a4a", "6b6058"], ["7a5a3e", "5f544a"], ["456a86", "3a4650"], ["6b3a98", "33244a"], ["8c2418", "3c1a14"]],
 	"rogue": [["8a8f78", "57503f"], ["4c6b4a", "3f3a30"], ["17706f", "1f3a44"], ["4a2590", "241838"], ["2a2632", "17151d"]],
 	"mage": [["9a90a8", "56506a"], ["6a5f86", "3a3556"], ["2a58b8", "1c2c5c"], ["7426b8", "30144e"], ["24308c", "141a46"]],
-	"ranger": [["e0d2b8", "6e5a48"], ["7f8a4e", "554a38"], ["2280a8", "2a4048"], ["54349c", "2a2044"], ["17704c", "1c3a2c"]],
+	"ranger": [["e0d2b8", "6e5a48"], ["9a6c42", "4c3a2c"], ["3a6a86", "28343e"], ["6a3488", "2c2040"], ["3a2620", "1b1413"]],
 }
-const GLOW := {"novato": "58f0ff", "knight": "ff5a3a", "barbarian": "ff7a1a", "rogue": "b44aff", "mage": "58e8ff", "ranger": "6affa0"}
+const GLOW := {"novato": "58f0ff", "knight": "ff5a3a", "barbarian": "ff7a1a", "rogue": "b44aff", "mage": "58e8ff", "ranger": "ffb43a"}
 const FUR := ["8a7a6c", "6f6358", "5b6a78", "e8dcf4", "f2e6d0"]
 
 
@@ -169,7 +169,7 @@ const BODY := {
 	"barbarian": ["Barbarian", "Barbarian", "Barbarian", "Barbarian", "Barbarian"],
 	"rogue": ["Ranger", "Rogue", "Rogue", "Rogue", "Rogue"],
 	"mage": ["Ranger", "Mage", "Mage", "Mage", "Mage"],
-	"ranger": ["Ranger", "Ranger", "Druid", "Druid", "Druid"],
+	"ranger": ["Ranger", "Engineer", "Ranger", "Ranger", "Ranger"],
 }
 const ARMS := {
 	"novato": ["Mage", "Rogue", "Knight", "Knight", "Knight"],
@@ -220,7 +220,7 @@ func dress(skeleton: Skeleton3D, hero: String, gear: Dictionary, with_shadow := 
 		if tb >= 1:
 			_cape(tb)
 		if cls == "ranger" and only == "":
-			_part("Ranger", "Quiver", c_body, {"01": "cloth"})
+			_bandolier(tb)
 		_armor_extras(tb)
 	if only == "" or only == "guantes":
 		# las mangas siguen a la armadura; manos y brazales, a los guantes
@@ -723,10 +723,12 @@ func _pauldrons(r: int) -> void:
 						var z2 := (q - (r - 1) * 0.5) * 0.12
 						_blade(bone, top + Vector3(0, -0.04, z2), top + Vector3(-s * 0.16, 0.2, z2 - 0.08), Vector3(0, 0, 1), 0.035, 0.018, c_body.metal if r == 3 else c_body.trim, 0.3)
 			"ranger":
-				var leafs := 2 + r
-				for q in range(leafs):
-					var t := (q - (leafs - 1) * 0.5) / leafs
-					_blade(bone, top + Vector3(-s * 0.02, -0.05, t * 0.18), top + Vector3(s * 0.13, 0.05 + 0.05 * r, t * 0.55), Vector3(0, 0, 1), 0.055, 0.02, [c_body.cloth, c_body.cloth, c_body.trim, c_body.metal][r], 0.45)
+				# remaches y, desde epico, una bala de adorno a cada lado
+				for q in range(5):
+					var t := (q - 2) * 0.36
+					_gem(bone, top + Vector3(s * 0.045, -0.055 - absf(t) * 0.05, t * 0.24), Vector3(s * 0.5, 1, t), 0.017, c_body.trim, c_body.trim)
+				if r >= 2:
+					_slug(bone, top + Vector3(0, 0.0, 0.03), Vector3(-s * 0.15, 0.5, 1.0), 0.032 + 0.006 * r, 0.16 + 0.02 * r)
 
 
 func _chest(r: int, z: float) -> void:
@@ -757,9 +759,14 @@ func _chest(r: int, z: float) -> void:
 				var d := xf.basis * Vector3(cos(a), sin(a), 0)
 				_blade("chest", c + d * 0.07, c + d * (0.17 if i % 2 == 0 else 0.13), d.cross(xf.basis.z), 0.016, 0.012, e, 0.3)
 		"ranger":
-			for s in [-1.0, 1.0]:
-				for i in range(3):
-					_blade("chest", c + Vector3(s * 0.02, -0.02, 0.01), c + Vector3(s * (0.2 - 0.05 * i), 0.13 - 0.12 * i, -0.03 + 0.01 * i), Vector3(0, 1, 0), 0.032, 0.018, e if i % 2 == 0 else c_body.metal, 0.5)
+			# placa de estrella
+			var star: Array = []
+			for i in range(10):
+				var a := PI / 2.0 + TAU * i / 10.0
+				var rr := (0.135 + 0.015 * r) * (1.0 if i % 2 == 0 else 0.46)
+				star.append(Vector2(cos(a), sin(a)) * rr)
+			star.reverse()
+			_plate("chest", xf, star, e, 0.035, 0.02, 0.01)
 	_gem("chest", c + Vector3(0, 0.0, 0.03), Vector3(0, 0.12, 1), 0.042 + 0.008 * (r - 2), g, e)
 
 
@@ -854,7 +861,7 @@ func _boot_extras(r: int) -> void:
 
 func _helmet(r: int, with_head: bool) -> void:
 	var head: String = HEAD[cls]
-	var hood := (cls == "rogue" and r >= 1) or (cls == "ranger" and r >= 1)
+	var hood := (cls == "rogue" and r >= 1)
 	if with_head:
 		var mesh: Mesh = null
 		if hood:
@@ -927,18 +934,7 @@ func _helmet(r: int, with_head: bool) -> void:
 			if r == 3:
 				_halo()
 		"ranger":
-			if r == 0:
-				_robin()
-				return
-			var dr := _find("Druid", "Head")
-			var hm := submesh(dr.mesh, "druid_hood", func(k: String, _p: Vector3) -> bool: return k == "01")
-			_part("Druid", "Head", c_head, {}, hm)
-			if r >= 2:
-				var an := submesh(dr.mesh, "druid_antlers", func(k: String, _p: Vector3) -> bool: return k == "21" or k == "50")
-				_part("Druid", "Head", c_head, {"21": "bone" if r == 2 else "metal", "50": "trim"}, an)
-				_circlet(r, 1.9)
-			else:
-				_feather(Vector3(0.5, 1.9, 0.05), c_head.trim, c_head.cloth2)
+			_gunhat(r)
 
 
 ## Casquete sencillo de hierro o cuero.
@@ -1034,13 +1030,92 @@ func _halo() -> void:
 		_blade("head", c + d * 0.74, c + d * (1.0 if i % 3 == 0 else 0.88), d.cross(xf.basis.y), 0.04, 0.02, c_head.metal if i % 3 else c_head.gem, 0.3)
 
 
-## Gorro de cazador con pluma.
-func _robin() -> void:
-	var c: Array = c_head.cloth
-	var xf := Transform3D(Basis(Vector3.RIGHT, -0.14), Vector3(0, 1.93, -0.02))
-	_lathe("head", xf, [Vector2(0.7, -0.02), Vector2(0.64, 0.03), Vector2(0.605, 0.02), Vector2(0.55, 0.22), Vector2(0.36, 0.4), Vector2(0.12, 0.48), Vector2(0.0, 0.49)], c, 24, Vector2(0.95, 1.08))
-	_tube("head", _circle(Transform3D(xf.basis, xf * Vector3(0, 0.055, 0)), 0.605, 24, Vector2(0.95, 1.08)), _same(0.035, 24), c_head.leather, 6, true)
-	_feather(Vector3(0.52, 2.02, 0.05), c_head.red, c_head.white)
+
+## Sombrero de ala ancha: copa hundida, ala curvada a los lados, cinta y adornos segun la rareza.
+func _gunhat(r: int) -> void:
+	var main: Array = c_head.leather if r == 0 else (c_head.cloth if r < 3 else c_head.cloth2)
+	var band: Array = c_head.cloth2 if r == 0 else (c_head.red if r == 1 else c_head.trim)
+	var xf := Transform3D(Basis(Vector3.RIGHT, -0.1), Vector3(0, 1.93, -0.02))
+	var sq := Vector2(0.95, 1.08)
+	_lathe("head", xf, [Vector2(0.6, 0.0), Vector2(0.575, 0.12), Vector2(0.53, 0.3), Vector2(0.47, 0.43), Vector2(0.38, 0.475), Vector2(0.2, 0.43), Vector2(0.0, 0.41)], main, 28, sq)
+	_lathe("head", xf, [Vector2(0.612, 0.015), Vector2(0.612, 0.05), Vector2(0.602, 0.125), Vector2(0.585, 0.13)], band, 28, sq)
+	# ala: dos caras, levantada a los costados y baja delante y detras
+	var me := _m("head")
+	var n := 40
+	var wide := 0.25 + 0.015 * r
+	var rings: Array = []
+	for j in range(4):
+		var t := j / 3.0
+		var ring: Array = []
+		for k in range(n):
+			var a := TAU * k / n
+			var side := pow(absf(cos(a)), 2.0)
+			var rad := 0.59 + wide * t * (1.0 - 0.14 * side)
+			var y := 0.005 + t * t * (0.27 * side - 0.07 * (1.0 - side))
+			ring.append(xf * Vector3(cos(a) * rad * sq.x, y, sin(a) * rad * sq.y))
+		rings.append(ring)
+	var nor: Array = []
+	for j in range(4):
+		var row: Array = []
+		for k in range(n):
+			var nn: Vector3 = (rings[j][(k + 1) % n] - rings[j][(k - 1 + n) % n]).cross(rings[mini(j + 1, 3)][k] - rings[maxi(j - 1, 0)][k]).normalized()
+			row.append(nn if nn.y > 0.0 else -nn)
+		nor.append(row)
+	for j in range(3):
+		var hi := _shade(main, 0.82 + 0.1 * j)
+		var lo := _shade(main, 0.45)
+		for k in range(n):
+			var k2 := (k + 1) % n
+			for f in [[[j, k], [j + 1, k], [j + 1, k2]], [[j, k], [j + 1, k2], [j, k2]]]:
+				var v: Array = f.map(func(e): return rings[e[0]][e[1]])
+				var m: Array = f.map(func(e): return nor[e[0]][e[1]])
+				me.tri(v[0], v[1], v[2], m[0], m[1], m[2], hi, hi, hi)
+				me.tri(v[0] - m[0] * 0.03, v[1] - m[1] * 0.03, v[2] - m[2] * 0.03, -m[0], -m[1], -m[2], lo, lo, lo)
+	var edge: Array = []
+	for p in rings[3]:
+		edge.append(p - Vector3(0, 0.014, 0))
+	_tube("head", edge, _same(0.026 + 0.004 * r, n), main if r < 2 else c_head.trim, 7, true)
+	if r == 1:
+		_feather(Vector3(0.5, 2.0, 0.02), c_head.white, c_head.red)
+	if r >= 2:
+		# balas en la cinta y gema al frente
+		for s in [-1.0, 1.0]:
+			for i in range(1 + r):
+				var a2: float = s * (0.5 + 0.24 * i)
+				var d := Vector3(sin(a2) * sq.x, 0, cos(a2) * sq.y)
+				_slug("head", xf * (d * 0.625 + Vector3(0, 0.0, 0)), xf.basis.y, 0.034, 0.17)
+		_gem("head", xf * Vector3(0, 0.09, 0.67), Vector3(0, 0.1, 1), 0.06 + 0.01 * r, c_head.gem, c_head.trim)
+	if r == 3:
+		for s in [-1.0, 1.0]:
+			_horn("head", xf * Vector3(s * 0.1, 0.13, 0.64), Vector3(s, 0.5, 0.25), Vector3(s * 0.5, 1.0, 0.1), 0.3, 0.05, c_head.ivory, c_head.trim)
+
+
+## Bala: casquillo de laton y punta.
+func _slug(bone: String, p: Vector3, dir: Vector3, r: float, l: float) -> void:
+	var xf := _aim(p, dir)
+	_lathe(bone, xf, [Vector2(0.0, 0.0), Vector2(r, 0.0), Vector2(r, l * 0.66), Vector2(r * 0.84, l * 0.7)], [hx("d9a441"), METAL], 8)
+	_lathe(bone, xf, [Vector2(r * 0.84, l * 0.68), Vector2(r * 0.66, l * 0.88), Vector2(0.0, l)], [hx("b9672f"), METAL], 8)
+
+
+## Cartuchera cruzada con balas.
+func _bandolier(r: int) -> void:
+	var pts: Array = []
+	var n := 15
+	for i in range(n):
+		var t := float(i) / (n - 1)
+		var x := lerpf(0.235, -0.27, t)
+		var y := lerpf(1.13, 0.6, t)
+		pts.append(Vector3(x, y, _surf_z("body", x, y) + 0.012))
+	_tube("chest", pts, _same(0.034, n), c_body.leather, 6, false, 0.45)
+	if r < 0:
+		return
+	for i in range(2, n - 2):
+		if r == 0 and i % 2 == 1:
+			continue
+		var p: Vector3 = pts[i]
+		var along: Vector3 = (pts[i + 1] - pts[i - 1]).normalized()
+		var side := along.cross(Vector3(0, 0, 1)).normalized()
+		_slug("chest", p - side * 0.055 + Vector3(0, 0, 0.022), side, 0.0145, 0.105)
 
 
 func _feather(p: Vector3, a: Array, b: Array) -> void:

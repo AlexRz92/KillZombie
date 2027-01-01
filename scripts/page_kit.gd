@@ -174,7 +174,7 @@ func show_reward(r: Dictionary, title := "¡PREMIO!") -> void:
 	if int(r.get("eggs", 0)) > 0:
 		cells.append([framed("u_egg", 124.0, 1), "Huevo x%d" % int(r.eggs), Color("#bfe8ff")])
 	if r.has("item"):
-		cells.append([UI.item_slot(r.item, 124.0, false), Data.ITEMS[r.item.type].name, UI.RARITY_COL[r.item.r]])
+		cells.append([UI.item_slot(r.item, 124.0, false), Data.item_name(r.item), UI.RARITY_COL[r.item.r]])
 	for i in range(cells.size()):
 		var c := UI.vbox(4)
 		c.add_child(cells[i][0])

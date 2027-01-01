@@ -137,15 +137,18 @@ func use() -> void:
 				g.timed.append({"t": dur, "dur": dur, "k": "meteor", "pos": target, "r": 2.6, "node": ball, "dmg": g._dmg(38.0) * power})
 			Sfx.play("frost")
 		"ranger":
+			# gira sobre si mismo vaciando el cargador en espiral
 			var n := 20 + 2 * Save.rank_of("ranger")
+			var a0: float = Vector2(sin(g.facing), cos(g.facing)).angle()
 			for i in range(n):
-				var v := Vector2.RIGHT.rotated(TAU * i / n)
-				var node: Node3D = Models.prop("items/arrow_bow.gltf", false)
-				g.add_child(node)
-				g.fx.trail(node, Vector3.ZERO, 10, 0.2, Color(1, 1, 0.8), col, 2.2, 0.0)
-				g.shots.append({"k": "arrow", "node": node, "pos": p + v * 0.8, "vel": v * 24.0, "life": 0.8,
-					"dmg": g._dmg(24.0) * power, "pierce": 8, "hit": {}, "y": 1.4})
-			Sfx.play("kunai")
+				g.powers._later(0.005 + 0.032 * i, func():
+					var v := Vector2.RIGHT.rotated(a0 + TAU * i / n * 2.0)
+					g._aim(v)
+					g.moves.hip = g.facing
+					var m: Vector3 = g.Guns.muzzle(g.hero, i % 2)
+					g.guns.shoot(m, v, g._dmg(24.0) * power, 8, 28.0, 0.62, Color(1.0, 0.7, 0.25), 1.2)
+					g.guns.flash(m, v, 1.2, i % 3 == 0)
+					Sfx.play("gun", -8.0))
 
 
 func _area(p: Vector2, r: float, dmg: float, knock: float, slow: float) -> void:

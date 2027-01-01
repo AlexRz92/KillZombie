@@ -415,7 +415,7 @@ func hero_look(swap = null) -> Dictionary:
 
 func look_for(id: String, worn: Dictionary) -> Dictionary:
 	var w = worn.get("arma")
-	var out := Data.hero_model(id, str(w.type) if w != null else "")
+	var out := Data.hero_model(id, str(w.type) if w != null else "", int(w.r) if w != null else 0)
 	var g := {}
 	for s in ["casco", "armadura", "guantes", "botas"]:
 		var it = worn.get(s)

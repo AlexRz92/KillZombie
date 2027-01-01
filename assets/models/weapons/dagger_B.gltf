@@ -15,13 +15,12 @@
     "nodes" : [
         {
             "mesh" : 0,
-            "name" : "bow_withString"
+            "name" : "dagger_B"
         }
     ],
     "materials" : [
         {
-            "doubleSided" : true,
-            "name" : "ranger",
+            "name" : "weapons",
             "pbrMetallicRoughness" : {
                 "baseColorTexture" : {
                     "index" : 0
@@ -33,12 +32,7 @@
     ],
     "meshes" : [
         {
-            "extras" : {
-                "targetNames" : [
-                    "Draw"
-                ]
-            },
-            "name" : "bow_withString",
+            "name" : "dagger_B",
             "primitives" : [
                 {
                     "attributes" : {
@@ -47,17 +41,8 @@
                         "NORMAL" : 2
                     },
                     "indices" : 3,
-                    "material" : 0,
-                    "targets" : [
-                        {
-                            "POSITION" : 4,
-                            "NORMAL" : 5
-                        }
-                    ]
+                    "material" : 0
                 }
-            ],
-            "weights" : [
-                0
             ]
         }
     ],
@@ -70,104 +55,70 @@
     "images" : [
         {
             "mimeType" : "image/png",
-            "name" : "ranger_texture",
-            "uri" : "ranger_texture.png"
+            "name" : "weapons_bits_texture",
+            "uri" : "weapons_bits_texture.png"
         }
     ],
     "accessors" : [
         {
             "bufferView" : 0,
             "componentType" : 5126,
-            "count" : 802,
+            "count" : 531,
             "max" : [
-                0.12819603085517883,
-                0.07779941707849503,
-                0.9918521642684937
+                0.29830053448677063,
+                1.1325812339782715,
+                0.04814014956355095
             ],
             "min" : [
-                -0.36619606614112854,
-                -0.07779943197965622,
-                -0.9918521642684937
+                -0.29830053448677063,
+                -0.22667196393013,
+                -0.04814014956355095
             ],
             "type" : "VEC3"
         },
         {
             "bufferView" : 1,
             "componentType" : 5126,
-            "count" : 802,
+            "count" : 531,
             "type" : "VEC2"
         },
         {
             "bufferView" : 2,
             "componentType" : 5126,
-            "count" : 802,
+            "count" : 531,
             "type" : "VEC3"
         },
         {
             "bufferView" : 3,
             "componentType" : 5123,
-            "count" : 2052,
+            "count" : 1506,
             "type" : "SCALAR"
-        },
-        {
-            "bufferView" : 4,
-            "componentType" : 5126,
-            "count" : 802,
-            "max" : [
-                -0.0004337318241596222,
-                0.001040344126522541,
-                0.14671479165554047
-            ],
-            "min" : [
-                -0.5072237253189087,
-                -0.0010403292253613472,
-                -0.14671340584754944
-            ],
-            "type" : "VEC3"
-        },
-        {
-            "bufferView" : 5,
-            "componentType" : 5126,
-            "count" : 802,
-            "type" : "VEC3"
         }
     ],
     "bufferViews" : [
         {
             "buffer" : 0,
-            "byteLength" : 9624,
+            "byteLength" : 6372,
             "byteOffset" : 0,
             "target" : 34962
         },
         {
             "buffer" : 0,
-            "byteLength" : 6416,
-            "byteOffset" : 9624,
+            "byteLength" : 4248,
+            "byteOffset" : 6372,
             "target" : 34962
         },
         {
             "buffer" : 0,
-            "byteLength" : 9624,
-            "byteOffset" : 16040,
+            "byteLength" : 6372,
+            "byteOffset" : 10620,
             "target" : 34962
         },
         {
             "buffer" : 0,
-            "byteLength" : 4104,
-            "byteOffset" : 25664,
+            "byteLength" : 3012,
+            "byteOffset" : 16992,
             "target" : 34963
-        },
-        {
-            "buffer" : 0,
-            "byteLength" : 9624,
-            "byteOffset" : 29768,
-            "target" : 34962
-        },
-        {
-            "buffer" : 0,
-            "byteLength" : 9624,
-            "byteOffset" : 39392,
-            "target" : 34962
         }
     ],
     "samplers" : [
@@ -178,8 +129,8 @@
     ],
     "buffers" : [
         {
-            "byteLength" : 49016,
-            "uri" : "bow_withString.bin"
+            "byteLength" : 20004,
+            "uri" : "dagger_B.bin"
         }
     ]
 }

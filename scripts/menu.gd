@@ -1034,7 +1034,7 @@ func _show_stage_hero(swap = null) -> void:
 		stage_hero.root.queue_free()
 	stage_hero = Models.character(look, true)
 	stage_root.add_child(stage_hero.root)
-	stage_hero.anim.play("Ranged_Bow_Idle" if Save.hero == "ranger" else "Idle_A")
+	stage_hero.anim.play(Data.idle_pose(Save.hero, int(w.r) if w != null else 0))
 	stage_hero.anim.seek(randf() * 1.0, true)
 	Models.apply_gear_fx(stage_hero, w, Save.body_tier(), Save.body_rarity(), Save.full_stars())
 	if not first:
@@ -1294,7 +1294,7 @@ func _popup_fused(made: Array, before := {}) -> void:
 	v.add_child(_fused_grid(made, 150.0 if made.size() == 1 else 92.0))
 	if made.size() == 1:
 		var it: Dictionary = made[0]
-		var n := UI.label("%s  ·  %s" % [Data.ITEMS[it.type].name, Data.RARITY[it.r].name], 26, UI.RARITY_COL[it.r].lightened(0.25), 6)
+		var n := UI.label("%s  ·  %s" % [Data.item_name(it), Data.RARITY[it.r].name], 26, UI.RARITY_COL[it.r].lightened(0.25), 6)
 		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(n)
 		if not before.is_empty():
@@ -1467,7 +1467,7 @@ func _fill_equipped(v: VBoxContainer) -> void:
 		(left if i < 3 else right).add_child(col)
 	holder.add_child(left)
 	holder.add_child(right)
-	var cap := "PROBÁNDOTE: %s" % Data.ITEMS[trying.type].name.to_upper() if trying != null and Data.can_use(trying.type, Save.hero) else "PODER  %s" % UI.fmt_num(Save.power())
+	var cap := "PROBÁNDOTE: %s" % Data.item_name(trying).to_upper() if trying != null and Data.can_use(trying.type, Save.hero) else "PODER  %s" % UI.fmt_num(Save.power())
 	var cl := UI.label(cap, 18, Color("#8dff8d") if trying != null else Color("#ffd84a"), 6)
 	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -1514,7 +1514,7 @@ func _fill_detail(dc: VBoxContainer) -> void:
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.alignment = BoxContainer.ALIGNMENT_CENTER
 	head.add_child(info)
-	info.add_child(UI.label(base.name, 32, rcol.lightened(0.25), 7))
+	info.add_child(UI.label(Data.item_name(it), 32, rcol.lightened(0.25), 7))
 	info.add_child(UI.label("%s · %s" % [Data.RARITY[it.r].name, Data.SLOT_NAMES[base.slot]], 17, rcol.lightened(0.4), 4))
 	var maxl := Data.max_level(it)
 	info.add_child(UI.label("Nivel %d / %d" % [it.lvl, maxl], 20, Color.WHITE, 5))
@@ -1938,7 +1938,7 @@ func _chest_opening(ch: Dictionary, res: Dictionary) -> void:
 		card.pivot_offset = Vector2(95, 95)
 		stage_box.add_child(card)
 		UI.pop(card)
-		var nl := UI.label(Data.ITEMS[it.type].name, 34, rcol.lightened(0.3), 8)
+		var nl := UI.label(Data.item_name(it), 34, rcol.lightened(0.3), 8)
 		nl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		nl.anchor_left = 0.0
@@ -2070,7 +2070,7 @@ func _popup_settings() -> void:
 		_close_overlay()
 		_goto("home", true))
 	c.add_child(rs)
-	var ver := UI.label("KillZone 6.6 · Gráficos 3D: KayKit, Quaternius, Kenney y Grab3D (CC0)", 13, Color(1, 1, 1, 0.5), 3)
+	var ver := UI.label("KillZone 6.7 · Gráficos 3D: KayKit, Quaternius, Kenney y Grab3D (CC0)", 13, Color(1, 1, 1, 0.5), 3)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(ver)
 	var cl := UI.button("CERRAR", "orange", 26, Vector2(0, 66))

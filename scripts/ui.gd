@@ -334,6 +334,8 @@ static func item_icon(item: Dictionary) -> String:
 	var def: Dictionary = load("res://scripts/data.gd").ITEMS[item.type]
 	if def.slot in ["casco", "armadura", "guantes", "botas"]:
 		return "gear/%s_%s_%d" % [Save.hero, def.slot, clampi(int(item.r), 0, 3)]
+	if def.slot == "arma":
+		return "gear/w_%s_%d" % [item.type, clampi(int(item.r), 0, 3)]
 	return def.icon
 
 

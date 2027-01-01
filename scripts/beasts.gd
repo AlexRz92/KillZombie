@@ -13,11 +13,6 @@ const DEFS := {
 	"lobo": {"rim": Color("#90e0ff"), "glow": Color("#40c8ff"), "embers": 8, "ember_col": Color("#a0e8ff"), "alias": {"cast": ["howl", 1.1], "dance": ["howl", 0.9]}},
 	"licantropo": {"biped": true, "s": 0.84, "rim": Color("#c080ff")},
 	"corcel": {"hoof": true, "embers": 20, "ember_col": Color("#ff7a2a"), "rim": Color("#ff9040"), "alias": {"cast": ["toss", 1.1], "dance": ["attack", 1.0]}},
-	"devorador": {"biped": true, "boss": true, "rim": Color("#b05a52"), "embers": 10, "ember_col": Color("#ff3040")},
-	"dragon": {"embers": 18, "ember_col": Color("#ff7a2a"), "rim": Color("#ff8a40"), "rear": 0.8},
-	"guiverno": {"fly": 0.45, "rim": Color("#a8ff80"), "rear": 0.6, "neck": 0.1},
-	"mamut": {"hoof": true, "rim": Color("#9fe0ff"), "rear": 0.6},
-	"fenix": {"fly": 0.5, "embers": 12, "ember_col": Color("#ffa04a"), "rim": Color("#ffb050"), "rear": 0.5, "neck": 0.15},
 }
 
 

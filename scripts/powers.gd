@@ -10,7 +10,7 @@ const COOLDOWNS := {
 	"barbarian": {2: 7.0, 3: 6.0, 4: 6.5, 5: 11.0},
 	"rogue": {2: 2.8, 3: 6.0, 4: 6.5, 5: 9.0},
 	"mage": {2: 4.5, 3: 6.0, 4: 8.0, 5: 11.0},
-	"ranger": {2: 2.8, 3: 4.0, 4: 1.3, 5: 10.0},
+	"ranger": {2: 2.8, 3: 4.0, 4: 0.3, 5: 10.0},
 }
 
 var g                      # la partida (game.gd)
@@ -21,9 +21,11 @@ var cds := {}              # rango -> tiempo restante
 var jobs: Array = []       # efectos con retraso: [segundos, Callable]
 var movers: Array = []     # efectos con movimiento: Callable(delta) -> bool (sigue vivo)
 var aura: Node3D
-var falcon: Node3D
-var _wings: Array = []
-var _falcon_busy := false
+var turret: Node3D           # torreta del pistolero
+var _barrels: Array = []
+var _t_pos := Vector2.ZERO
+var _t_state := 0.0           # segundos desde que cayo; negativo = recogiendose
+var _t_side := 0
 var _clock := 0.0
 
 
@@ -49,7 +51,7 @@ func setup(game) -> void:
 		em.local_coords = false
 		g.hero.root.add_child(em)
 	if cls == "ranger" and rank >= 4:
-		_make_falcon()
+		_make_turret()
 
 
 func update(delta: float) -> void:
@@ -71,13 +73,13 @@ func update(delta: float) -> void:
 		if (m as Callable).call(delta):
 			alive.append(m)
 	movers = alive + movers
-	if falcon != null and not _falcon_busy:
-		_falcon_idle(delta)
+	if turret != null:
+		_turret_step(delta)
 	for r in cds.keys():
 		cds[r] -= delta
 		if cds[r] <= 0.0 and g.state == "play":
 			var ok: bool = _cast(r)
-			cds[r] = COOLDOWNS[cls][r] * (1.0 - g.cdr * 0.6) if ok else 0.2
+			cds[r] = COOLDOWNS[cls][r] * (1.0 - g.cdr * 0.6) if ok else minf(0.2, COOLDOWNS[cls][r] * 0.25)
 
 
 func _cast(r: int) -> bool:
@@ -98,10 +100,10 @@ func _cast(r: int) -> bool:
 		["mage", 3]: return _nova_and_breath()
 		["mage", 4]: return _blizzard()
 		["mage", 5]: return _tempest()
-		["ranger", 2]: return _multi()
-		["ranger", 3]: return _blast_arrow()
-		["ranger", 4]: return _falcon_dive()
-		["ranger", 5]: return _celestial()
+		["ranger", 2]: return _sweep_fire()
+		["ranger", 3]: return _grenade()
+		["ranger", 4]: return _turret_fire()
+		["ranger", 5]: return _judgement()
 	return false
 
 
@@ -764,155 +766,156 @@ func _dance() -> bool:
 	return true
 
 
-# ------------------------------------------------------------------ ARQUERO
+# ------------------------------------------------------------------ PISTOLERO
 
-func _arrow_node(col: Color, width := 0.16, sc := 1.5) -> Node3D:
-	var node: Node3D = Models.prop("items/arrow_bow.gltf", false)
-	node.scale = Vector3.ONE * sc
-	g.add_child(node)
-	g.fx.trail(node, Vector3.ZERO, 12, width, Color(1.0, 1.0, 0.92), col, 2.4, 0.0)
-	return node
-
-
-func _multi() -> bool:
+## Rafaga en abanico: barre de un lado al otro sin soltar el gatillo.
+func _sweep_fire() -> bool:
 	var t = g._nearest(g.pos, 13.0)
 	if t == null:
 		return false
-	g._aim(t.pos - g.pos)
 	var base: float = (t.pos - g.pos).angle()
-	var n := 3 + rank
+	var n := 5 + 2 * rank
+	var sgn := 1.0 if randf() < 0.5 else -1.0
 	for i in range(n):
-		var v := Vector2.RIGHT.rotated(base + (i - (n - 1) / 2.0) * 0.13)
-		g.shots.append({"k": "arrow", "node": _arrow_node(color), "pos": g.pos + v * 0.8, "vel": v * 24.0, "life": 0.8,
-			"dmg": g._dmg(12.0), "pierce": 3, "hit": {}, "y": 1.45})
-	Sfx.play("kunai", -4.0)
+		_later(0.005 + 0.03 * i, func():
+			var v := Vector2.RIGHT.rotated(base + sgn * (float(i) / (n - 1) - 0.5) * 0.95)
+			g._aim(v)
+			var m: Vector3 = g.Guns.muzzle(g.hero, i % 2)
+			g.guns.shoot(m, v, g._dmg(12.0) * (3.0 + rank) / n, 3, 30.0, 0.5, color)
+			g.guns.flash(m, v, 1.1, i % 2 == 0)
+			Sfx.play("gun", -11.0))
 	return true
 
 
-func _blast_arrow() -> bool:
+## Granada: vuela en arco, rebota una vez y revienta.
+func _grenade() -> bool:
 	var t = _cluster(13.0)
 	if t == null:
 		return false
-	var dir: Vector2 = (t.pos - g.pos).normalized()
-	g._aim(dir)
-	var node := _arrow_node(Color(1.0, 0.35, 0.05), 0.5, 2.4)
-	node.basis = Basis(Vector3.UP, atan2(dir.x, dir.y)).scaled(Vector3.ONE * 2.4)
-	var flame: Node3D = g.fx.fireball(0.25)
-	g.add_child(flame)
-	var st := {"p": g.pos + dir, "t": 0.0}
-	movers.append(func(delta):
-		st.t += delta
-		st.p += dir * 22.0 * delta
-		node.position = _v3(st.p, 1.5)
-		flame.position = _v3(st.p + dir * 0.8, 1.5)
-		var boom: bool = st.t > 0.7
-		for z in g.enemies:
-			if not z.dead and z.pos.distance_to(st.p) < z.r + 0.5:
-				boom = true
-				break
-		if not boom:
-			return true
-		g.fx.blast(st.p, 3.6, Color(1.0, 0.75, 0.2), Color(0.95, 0.3, 0.03))
-		_area(st.p, 3.6, g._dmg(45.0), 10.0)
-		g.shake = maxf(g.shake, 0.8)
-		Sfx.play("boom", -6.0)
-		node.queue_free()
-		flame.queue_free()
-		return false)
-	Sfx.play("kunai", -3.0)
-	return true
-
-
-func _make_falcon() -> void:
-	falcon = Node3D.new()
-	g.add_child(falcon)
-	falcon.scale = Vector3.ONE * 1.35
-	var body: MeshInstance3D = g.fx.fireball(0.22, Color(0.95, 1.0, 1.0), Color(0.2, 0.8, 1.0), 2.4)
-	falcon.add_child(body)
-	for side in [-1.0, 1.0]:
-		var wing := Node3D.new()
-		var pm := PrismMesh.new()
-		pm.size = Vector3(0.55, 1.3, 0.04)
-		var mi := MeshInstance3D.new()
-		mi.mesh = pm
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.albedo_color = Color(0.35, 0.85, 1.0, 0.85)
-		mi.material_override = m
-		mi.rotation = Vector3(PI / 2.0, 0, -side * PI / 2.0)
-		mi.position.x = side * 0.7
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		wing.add_child(mi)
-		falcon.add_child(wing)
-		_wings.append([wing, side])
-	g.fx.trail(falcon, Vector3.ZERO, 14, 0.32, Color(0.85, 1.0, 1.0), Color(0.1, 0.55, 1.0), 2.0)
-	falcon.position = _v3(g.pos, 4.0)
-
-
-func _flap(speed: float) -> void:
-	for w in _wings:
-		(w[0] as Node3D).rotation.z = sin(_clock * speed) * 0.55 * w[1]
-
-
-func _falcon_idle(delta: float) -> void:
-	var goal := _v3(g.pos + Vector2.RIGHT.rotated(_clock * 2.2) * 2.2, 3.6 + sin(_clock * 3.0) * 0.3)
-	var move := goal - falcon.position
-	if move.length() > 0.05:
-		falcon.rotation.y = atan2(move.x, move.z)
-	falcon.position = falcon.position.lerp(goal, minf(1.0, delta * 8.0))
-	_flap(11.0)
-
-
-func _falcon_dive() -> bool:
-	var list := _targets(12.0, 8)
-	if list.is_empty() or _falcon_busy:
-		return false
-	var z: Dictionary = list[randi() % list.size()]
-	_falcon_busy = true
-	var from := falcon.position
+	var a := _v3(g.pos, 1.5)
+	var b: Vector2 = t.pos
+	g._aim(b - g.pos)
+	var node: Node3D = Models.prop("items/smokebomb.gltf", false, Color(0.62, 0.68, 0.6))
+	node.scale = Vector3.ONE * 1.15
+	g.add_child(node)
+	g.fx.trail(node, Vector3(0, 0.35, 0), 12, 0.2, Color(1.0, 0.9, 0.6), Color(1.0, 0.4, 0.05), 2.0)
+	var hop: Vector2 = (b - g.pos).normalized() * 0.9
 	var st := {"t": 0.0}
+	g.fx.telegraph(b, 3.6, 0.72, Color(1.0, 0.7, 0.25, 0.7))
 	movers.append(func(delta):
 		st.t += delta
-		var k := minf(1.0, st.t / 0.28)
-		var to := _chest(z)
-		var dir := to - from
-		falcon.rotation.y = atan2(dir.x, dir.z)
-		falcon.position = from.lerp(to, k * k)
-		_flap(4.0)
+		var k: float = st.t / 0.5
 		if k < 1.0:
+			node.position = a.lerp(_v3(b - hop, 0.2), k) + Vector3(0, sin(k * PI) * 3.4, 0)
+		else:
+			var q: float = minf(1.0, (st.t - 0.5) / 0.22)
+			node.position = _v3((b - hop).lerp(b, q), 0.2 + sin(q * PI) * 0.7)
+		node.rotation += Vector3(9.0, 3.0, 5.0) * delta
+		if st.t < 0.72:
 			return true
-		g.fx.impact(to, Color(0.55, 0.95, 1.0), true)
-		g.fx.ring(z.pos, 2.2, Color(0.45, 0.85, 1.0), 0.3, 0.14, 0.45)
-		_area(z.pos, 2.2, g._dmg(30.0), 6.0, 0.5)
-		Sfx.play("slash", -9.0)
-		_falcon_busy = false
+		g.fx.blast(b, 3.6, Color(1.0, 0.75, 0.2), Color(0.95, 0.3, 0.03))
+		g.fx.debris(_v3(b, 0.3), Color(0.4, 0.34, 0.28), 12, 9.0)
+		g.fx.scorch(b, 2.4)
+		_area(b, 3.6, g._dmg(45.0), 10.0)
+		g.shake = maxf(g.shake, 0.9)
+		Sfx.play("boom", -5.0)
+		node.queue_free()
 		return false)
+	Sfx.play("whoosh", -6.0)
 	return true
 
 
-func _celestial() -> bool:
+## Torreta: se clava cerca del heroe, apunta sola y se muda cuando él se aleja.
+func _make_turret() -> void:
+	turret = Node3D.new()
+	g.add_child(turret)
+	var m: Node3D = Models.prop("items/turret_base.gltf", true)
+	m.scale = Vector3.ONE * 1.25
+	turret.add_child(m)
+	for s in [-1.0, 1.0]:
+		var gun: Node3D = Models.prop("guns/Gun_Pistol.gltf", false)
+		gun.scale = Vector3.ONE * 1.5
+		gun.position = Vector3(0.42 * s, 1.0, 0.15)
+		turret.add_child(gun)
+		_barrels.append(gun)
+	_t_pos = g.pos + Vector2(1.8, -1.0)
+	turret.position = _v3(_t_pos, 9.0)
+	_t_state = 0.0
+
+
+func _turret_step(delta: float) -> void:
+	_t_state += delta
+	if _t_state < 0.0:
+		# se recoge antes de mudarse
+		turret.scale = Vector3.ONE * maxf(0.02, -_t_state / 0.2)
+		if _t_state + delta >= 0.0:
+			_t_pos = g.pos + Vector2.RIGHT.rotated(randf() * TAU) * 2.2
+			_t_state = 0.0
+		return
+	turret.scale = Vector3.ONE
+	var k := minf(1.0, _t_state / 0.32)
+	turret.position = _v3(_t_pos, 9.0 * (1.0 - k * k))
+	if k >= 1.0 and _t_state - delta < 0.32:
+		g.fx.burst(_v3(_t_pos, 0.2), Color(0.7, 0.62, 0.5, 0.7), 12, 4.0, 0.8, 0.5)
+		g.fx.ring(_t_pos, 1.8, color, 0.3, 0.12, 0.3)
+		Sfx.play("hit", -8.0)
+	for b in _barrels:
+		b.position.z = lerpf(b.position.z, 0.15, 1.0 - exp(-14.0 * delta))
+	if k >= 1.0 and g.pos.distance_to(_t_pos) > 8.5:
+		_t_state = -0.2
+		return
+	var z = g._nearest(_t_pos, 11.5)
+	if z != null:
+		var d: Vector2 = z.pos - _t_pos
+		turret.rotation.y = lerp_angle(turret.rotation.y, atan2(d.x, d.y), 1.0 - exp(-13.0 * delta))
+
+
+func _turret_fire() -> bool:
+	if turret == null or _t_state < 0.5:
+		return false
+	var z = g._nearest(_t_pos, 11.5)
+	if z == null:
+		return false
+	var d := Vector2(sin(turret.rotation.y), cos(turret.rotation.y))
+	if absf(d.angle_to(z.pos - _t_pos)) > 0.3:
+		return false
+	_t_side = 1 - _t_side
+	var b: Node3D = _barrels[_t_side]
+	var m := b.global_transform * Vector3(0, 0.12, 0.5)
+	b.position.z = -0.12
+	g.guns.shoot(m, (z.pos - Vector2(m.x, m.z)).normalized(), g._dmg(8.5), 2, 30.0, 0.5, Color(0.5, 0.9, 1.0))
+	g.guns.flash(m, d, 0.9, _t_side == 0)
+	Sfx.play("gun", -15.0)
+	return true
+
+
+## Cañonazo que atraviesa la pantalla y despues bombardeo.
+func _judgement() -> bool:
 	var t = _cluster(15.0)
 	if t == null:
 		return false
 	var p: Vector2 = g.pos
 	var dir: Vector2 = (t.pos - p).normalized()
-	var gold := Color(1.0, 0.86, 0.35)
+	var hot := Color(1.0, 0.72, 0.25)
 	g._aim(dir)
-	g._banner("¡FLECHA CELESTIAL!", Color("#ffe27a"))
+	g._banner("¡JUICIO FINAL!", Color("#ffe27a"))
 	g.fx.line_warn(p, dir, 18.0, 0.45, 3.4)
-	g.fx.spark(_v3(p + dir, 1.6), 2.6, gold, 0.45, 6.0)
+	for i in range(4):
+		_later(0.1 * i + 0.01, func():
+			g._aim(dir)
+			g.fx.spark(g.Guns.muzzle(g.hero), 1.0 + 0.6 * i, hot, 0.14, 6.0))
 	_later(0.45, func():
-		var a := _v3(p + dir * 0.8, 1.5)
-		var b := _v3(p + dir * 19.0, 1.5)
-		g.fx.beam(a, b, 1.7, gold, 0.6)
-		g.fx.flash_light(a + Vector3(0, 1, 0), gold, 2.5, 9.0, 0.4)
+		g._aim(dir)
+		var a: Vector3 = g.Guns.muzzle(g.hero)
+		var b := _v3(p + dir * 19.0, 1.2)
+		g.fx.beam(a, b, 1.5, hot, 0.5)
+		g.guns.flash(a, dir, 3.2)
+		g.fx.flash_light(a + Vector3(0, 1, 0), hot, 2.5, 9.0, 0.4)
+		g.moves.push_v -= 5.0
 		for i in range(1, 7):
 			var q: Vector2 = p + dir * (3.0 * i)
-			g.fx.ring(q, 1.8, gold, 0.4, 0.08, 0.1)
-			g.fx.burst(_v3(q, 1.0), gold, 10, 5.0, 0.3, 0.6, -3.0, "fx_spark", true)
+			g.fx.ring(q, 1.8, hot, 0.4, 0.08, 0.1)
+			g.fx.burst(_v3(q, 1.0), hot, 10, 5.0, 0.3, 0.6, -3.0, "fx_spark", true)
 		for z in g.enemies:
 			if z.dead:
 				continue
@@ -921,25 +924,32 @@ func _celestial() -> bool:
 			if along > 0.0 and along < 19.0 and absf(rel.cross(dir)) < 1.9 + z.r:
 				g._hit(z, g._dmg(120.0), dir * 10.0, true)
 		g.shake = maxf(g.shake, 1.6)
+		Sfx.play("shotgun", 0.0)
 		Sfx.play("boom", -3.0))
-	for i in range(36):
-		_later(0.6 + 0.04 * i, func():
+	for i in range(30):
+		_later(0.7 + 0.05 * i, func():
 			var list := _targets(13.0, 30)
 			var q: Vector2 = g.pos + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(2.0, 10.0)
 			if not list.is_empty() and randf() < 0.75:
 				q = list[randi() % list.size()].pos
-			var node := _arrow_node(gold, 0.35, 2.0)
-			node.rotation.x = PI / 2.0
-			node.position = _v3(q, 14.0)
+			var node: Node3D = g.guns.bullet(Color(1.0, 0.45, 0.08), 3.0, 0.16)
+			var from := _v3(q + Vector2(4.0, -3.0), 14.0)
+			var to := _v3(q, 0.3)
+			node.position = from
+			node.quaternion = Quaternion(Vector3.UP, (to - from).normalized())
 			var st := {"t": 0.0}
 			movers.append(func(delta):
 				st.t += delta
-				node.position.y = lerpf(14.0, 0.4, minf(1.0, st.t / 0.25))
+				node.position = from.lerp(to, minf(1.0, st.t / 0.25))
 				if st.t < 0.25:
 					return true
-				g.fx.spark(_v3(q, 0.5), 2.0, gold, 0.14, 4.0)
-				g.fx.ring(q, 1.3, gold, 0.22, 0.14, 0.35)
-				_area(q, 1.3, g._dmg(20.0), 3.0)
+				if i % 3 == 0:
+					g.fx.blast(q, 1.7, Color(1.0, 0.75, 0.2), Color(0.95, 0.3, 0.03))
+					Sfx.play("boom", -12.0)
+				else:
+					g.fx.spark(_v3(q, 0.5), 2.0, hot, 0.14, 4.0)
+					g.fx.ring(q, 1.4, hot, 0.22, 0.14, 0.35)
+				_area(q, 1.4, g._dmg(24.0), 3.0)
 				node.queue_free()
 				return false))
 	return true

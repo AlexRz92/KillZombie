@@ -23,7 +23,8 @@ const ITEMS := {
 	"martillo": {"slot": "arma", "name": "Martillo", "icon": "i_hammer", "for": ["barbarian"], "stats": {"atk": 13.0}},
 	"dagas": {"slot": "arma", "name": "Dagas gemelas", "icon": "i_daggers", "for": ["rogue"], "stats": {"atk": 8.0, "crit": 0.04, "spd": 0.02}},
 	"baston": {"slot": "arma", "name": "Bastón arcano", "icon": "i_staff", "for": ["mage"], "stats": {"atk": 9.0, "atkp": 0.04, "cdr": 0.02}},
-	"arco": {"slot": "arma", "name": "Arco", "icon": "i_bow", "for": ["ranger"], "stats": {"atk": 10.0, "crit": 0.04}},
+	# "arco" es la clave antigua de las partidas guardadas: hoy es el arma de fuego del Pistolero
+	"arco": {"slot": "arma", "name": "Pistola", "icon": "i_bow", "for": ["ranger"], "stats": {"atk": 10.0, "crit": 0.04}},
 	"casco": {"slot": "casco", "name": "Casco", "icon": "i_helmet", "stats": {"hp": 30.0, "def": 1.0}},
 	"armadura": {"slot": "armadura", "name": "Armadura", "icon": "i_armor", "stats": {"hp": 55.0, "def": 2.0}},
 	"guantes": {"slot": "guantes", "name": "Guantes", "icon": "i_gloves", "stats": {"atk": 4.0, "crit": 0.03}},
@@ -31,16 +32,23 @@ const ITEMS := {
 	"anillo": {"slot": "anillo", "name": "Anillo", "icon": "i_ring", "stats": {"atkp": 0.05, "cdr": 0.03}},
 }
 
-# Modelo que el heroe lleva en la mano segun el arma equipada.
+# Cada arma cambia de forma con la rareza: [modelo, nombre] de Comun a Legendario.
 const WEAPON_LOOK := {
-	"espada": {"weapon_r": "items/sword_1handed.gltf"},
-	"lanza": {"weapon_r": "weapons/spear_A.gltf"},
-	"hacha": {"weapon_r": "items/axe_2handed.gltf"},
-	"martillo": {"weapon_r": "weapons/hammer_A.gltf"},
-	"dagas": {"weapon_r": "items/dagger.gltf", "weapon_l": "items/dagger.gltf"},
-	"baston": {"weapon_r": "items/staff.gltf"},
-	"arco": {"weapon_l": "items/bow_withString.gltf"},
+	"espada": [["items/sword_1handed.gltf", "Espada mellada"], ["weapons/sword_B.gltf", "Espada de acero"], ["weapons/sword_G.gltf", "Filo glacial"], ["weapons/sword_F.gltf", "Hoja solar"]],
+	"lanza": [["bosses/Monstrosity_Pitchfork.gltf", "Horca"], ["weapons/spear_A.gltf", "Lanza de guerra"], ["weapons/halberd.gltf", "Alabarda"], ["weapons/spear_B.gltf", "Tridente dorado"]],
+	"hacha": [["items/axe_1handed.gltf", "Hacha de leñador"], ["weapons/axe_B.gltf", "Hacha de guerra"], ["weapons/axe_D.gltf", "Decapitadora"], ["bosses/FrostGolem_Axe.gltf", "Hacha de escarcha"]],
+	"martillo": [["weapons/hammer_C.gltf", "Garrote de púas"], ["weapons/hammer_A.gltf", "Martillo de guerra"], ["items/paladin_hammer.gltf", "Martillo del juez"], ["weapons/hammer_D.gltf", "Maza del titán"]],
+	"dagas": [["items/dagger.gltf", "Cuchillos"], ["weapons/dagger_A.gltf", "Dagas gemelas"], ["weapons/dagger_B.gltf", "Sais"], ["weapons/dagger_C.gltf", "Colmillos de jade"]],
+	"baston": [["bosses/Lorekeeper_Staff.gltf", "Cayado"], ["items/staff.gltf", "Bastón arcano"], ["weapons/staff_B.gltf", "Bastón de zafiro"], ["weapons/staff_D.gltf", "Bastón del sol"]],
+	"arco": [["guns/Gun_Pistol.gltf", "Pistola"], ["guns/Gun_Pistol.gltf", "Dos pistolas"], ["items/shotgun.gltf", "Escopeta"], ["guns/Gun_Sniper.gltf", "Rifle de asalto"]],
 }
+
+
+static func item_name(it: Dictionary) -> String:
+	if WEAPON_LOOK.has(it.type):
+		return WEAPON_LOOK[it.type][clampi(int(it.r), 0, 3)][1]
+	return ITEMS[it.type].name
+
 
 # Afinidad de raza: estas estadisticas rinden un 25% mas (puntos y equipo) en esa rama.
 const AFFINITY := {
@@ -68,7 +76,7 @@ const ATTACK_DESC := {
 	"barbarian": ["Giras con tu arma", "+30% daño del giro", "Segundo giro", "+30% daño y alcance", "Giro doble devastador"],
 	"rogue": ["Cortas con tus dagas", "+30% daño del corte", "Cortas también hacia atrás", "+30% daño y alcance", "Corte doble devastador"],
 	"mage": ["Lanzas un rayo", "+30% daño del rayo", "+30% daño del rayo", "+30% daño del rayo", "+30% daño del rayo"],
-	"ranger": ["Disparas tu arco", "+30% daño de la flecha", "+1 flecha por disparo", "+30% daño y atraviesa más", "+1 flecha por disparo"],
+	"ranger": ["Disparas tu arma", "+30% daño de bala", "+1 bala por disparo", "+30% daño y atraviesa más", "+1 bala por disparo"],
 }
 
 
@@ -120,7 +128,7 @@ const EVOLVE := {
 	"mines": {"with": "greed", "name": "Campo minado dorado", "desc": "Las minas atraen, estallan en cadena y sueltan oro"},
 	"poison": {"with": "regen", "name": "Pantano vampírico", "desc": "Charcos gigantes que te devuelven vida"},
 	"vortex": {"with": "magnet", "name": "Singularidad", "desc": "Agujeros negros inmensos con un colapso devastador"},
-	"arrows": {"with": "clover", "name": "Diluvio celestial", "desc": "Flechas de luz sobre cuatro zonas a la vez"},
+	"arrows": {"with": "clover", "name": "Tormenta de fuego", "desc": "Balas incendiarias sobre cuatro zonas a la vez"},
 	"dragon": {"with": "fury", "name": "Aliento ancestral", "desc": "Fuego azul que gira y barre todo a tu alrededor"},
 }
 
@@ -161,8 +169,8 @@ const SKILLS := {
 		"desc": ["Lanza un frasco que deja un charco venenoso", "+1 frasco", "Charco más grande", "+40% daño y ralentiza más", "+1 frasco y dura el doble"]},
 	"vortex": {"name": "Agujero negro", "icon": "s_vortex", "type": "weapon", "color": Color("#b06aff"),
 		"desc": ["Un agujero negro atrae a los enemigos y explota", "Atrae desde más lejos", "+40% daño", "Dura más y explota más grande", "+1 agujero negro"]},
-	"arrows": {"name": "Lluvia de flechas", "icon": "s_arrows", "type": "weapon", "color": Color("#ffe08a"),
-		"desc": ["Marca una zona y llueven flechas", "+1 zona", "Más flechas", "+40% daño", "+1 zona y lluvia doble"]},
+	"arrows": {"name": "Lluvia de plomo", "icon": "s_arrows", "type": "weapon", "color": Color("#ffe08a"),
+		"desc": ["Marca una zona y llueven balas", "+1 zona", "Más balas", "+40% daño", "+1 zona y lluvia doble"]},
 	"dragon": {"name": "Aliento de dragón", "icon": "s_dragon", "type": "weapon", "color": Color("#ff7a2a"),
 		"desc": ["Un cono de fuego quema a los enemigos", "Cono más largo", "+40% daño", "Dura más tiempo", "Cono doble de ancho"]},
 	"heart": {"name": "Corazón", "icon": "s_heart", "type": "passive", "color": Color("#ff4a5a"),
@@ -222,11 +230,11 @@ const HEROES := {
 		"bonus": {"atkp": 0.30, "cdr": 0.10}, "growth": {"atkp": 0.08, "cdr": 0.02},
 		"desc": "Rayos y elementos a distancia. Gran daño.",
 		"style": {"type": "ranged", "proj": "bolt", "range": 11.0, "cd": 0.75, "speed": 13.0, "pierce": 1, "mult": 1.15, "anim": "Ranged_Magic_Shoot", "fx": Color(0.8, 0.5, 1.0)}},
-	"ranger": {"name": "Arquero", "model": "Ranger", "color": Color("#e0c03a"),
-		"weapon_l": "items/bow_withString.gltf",
+	"ranger": {"name": "Pistolero", "model": "Ranger", "color": Color("#e0a03a"),
+		"weapon_r": "guns/Gun_Pistol.gltf",
 		"bonus": {"crit": 0.18, "atk": 2.0, "spd": 0.05}, "growth": {"crit": 0.03, "atk": 2.0},
-		"desc": "Flechas que atraviesan enemigos.",
-		"style": {"type": "ranged", "proj": "arrow", "range": 13.0, "cd": 0.6, "speed": 22.0, "pierce": 2, "mult": 0.85, "anim": "Ranged_Bow_Release", "fx": Color(1.0, 0.95, 0.6)}},
+		"desc": "Armas de fuego: pistola, dos pistolas, escopeta y rifle.",
+		"style": {"type": "ranged", "proj": "bullet", "range": 13.0, "cd": 0.6, "speed": 30.0, "pierce": 2, "mult": 0.85, "anim": "Ranged_1H_Shoot", "fx": Color(1.0, 0.8, 0.35)}},
 }
 const CLASS_ORDER := ["knight", "barbarian", "rogue", "mage", "ranger"]
 
@@ -236,7 +244,7 @@ const ABILITIES := {
 	"barbarian": {"name": "Furia", "icon": "s_fury", "cd": 20.0, "desc": "7 s con más daño, velocidad y robo de vida."},
 	"rogue": {"name": "Sombras", "icon": "s_kunai", "cd": 12.0, "desc": "Salta entre enemigos con una cadena de golpes."},
 	"mage": {"name": "Cataclismo", "icon": "s_meteor", "cd": 15.0, "desc": "Nova de hielo y lluvia de meteoros arcanos."},
-	"ranger": {"name": "Andanada", "icon": "s_arrows", "cd": 11.0, "desc": "Flechas en todas direcciones que atraviesan."},
+	"ranger": {"name": "Plomo", "icon": "s_arrows", "cd": 11.0, "desc": "Giras disparando en todas direcciones; las balas atraviesan."},
 }
 
 # Prueba de ascenso: la primera vez que eliges una rama hay que tener nivel, puntos y vencer a su guardian.
@@ -246,7 +254,7 @@ const TRIALS := {
 	"barbarian": {"boss": 3, "name": "Guardián de la Furia", "req": {"hp": 3, "atk": 2}},
 	"rogue": {"boss": 4, "name": "Guardián de las Sombras", "req": {"spd": 3, "crit": 2}},
 	"mage": {"boss": 1, "name": "Guardián Arcano", "req": {"atk": 3, "cdr": 2}},
-	"ranger": {"boss": 5, "name": "Guardián del Viento", "req": {"crit": 3, "atk": 2}},
+	"ranger": {"boss": 5, "name": "Guardián de la Pólvora", "req": {"crit": 3, "atk": 2}},
 }
 const TRIAL_BOSS_HP := 6000.0      # vida minima del guardian
 const TRIAL_BOSS_DMG := 30.0       # golpe minimo del guardian
@@ -286,11 +294,11 @@ const RANKS := {
 		{"name": "Archimago Supremo", "fx": Color(0.85, 0.65, 1.0), "power": "Tempestad divina", "desc": "Rayos dobles y una tormenta que fulmina a todos."},
 	],
 	"ranger": [
-		{"name": "Cazador", "fx": Color(1.0, 0.95, 0.6), "power": "Flecha", "desc": "Una flecha certera."},
-		{"name": "Arquero", "fx": Color(1.0, 0.85, 0.4), "power": "Multiflecha", "desc": "Ráfaga de flechas en cono."},
-		{"name": "Tirador Élite", "fx": Color(1.0, 0.55, 0.2), "power": "Flecha explosiva", "desc": "Flecha de fuego que revienta al impactar."},
-		{"name": "Señor del Halcón", "fx": Color(0.55, 0.95, 1.0), "power": "Halcón espectral", "desc": "Un halcón de luz se lanza en picada sin parar."},
-		{"name": "Arquero Celestial", "fx": Color(1.0, 0.92, 0.55), "power": "Flecha celestial", "desc": "Rayo de luz que atraviesa todo y lluvia de flechas divinas."},
+		{"name": "Forajido", "fx": Color(1.0, 0.8, 0.35), "power": "Disparo", "desc": "Cambia con la rareza del arma: pistola, dos pistolas, escopeta o rifle."},
+		{"name": "Pistolero", "fx": Color(1.0, 0.72, 0.3), "power": "Ráfaga en abanico", "desc": "Barre a la horda de lado a lado sin soltar el gatillo."},
+		{"name": "Granadero", "fx": Color(1.0, 0.55, 0.2), "power": "Granada", "desc": "Rebota y revienta donde hay más enemigos."},
+		{"name": "Maestro Artillero", "fx": Color(1.0, 0.62, 0.35), "power": "Torreta", "desc": "Una torreta te sigue por el mapa, apunta sola y no deja de disparar."},
+		{"name": "Señor de la Pólvora", "fx": Color(1.0, 0.72, 0.25), "power": "Juicio final", "desc": "Un cañonazo atraviesa la pantalla y después llueve un bombardeo."},
 	],
 }
 
@@ -326,16 +334,25 @@ static func trial_info(id: String, rank: int) -> Dictionary:
 	return {"level": u.level, "req": req, "gold": u.gold, "boss": t.boss, "name": "%s %s" % [t.name, ROMAN[rank]], "hp": u.hp, "dmg": u.dmg}
 
 
-## Definicion del modelo 3D del heroe para Models.character().
-static func hero_model(id: String, weapon := "") -> Dictionary:
+## Definicion del modelo 3D del heroe para Models.character(). r = rareza del arma.
+static func hero_model(id: String, weapon := "", r := 0) -> Dictionary:
 	var h: Dictionary = HEROES[id]
 	var out := {"model": h.model, "hide": h.get("hide", []), "weapon_r": h.get("weapon_r", ""), "weapon_l": h.get("weapon_l", "")}
 	if weapon != "" and can_use(weapon, id):
-		var look: Dictionary = WEAPON_LOOK[weapon]
-		out.weapon_r = look.get("weapon_r", "")
-		# el escudo del guerrero se queda en la mano izquierda
-		out.weapon_l = look.get("weapon_l", h.get("weapon_l", "") if id == "knight" else "")
+		var path: String = WEAPON_LOOK[weapon][clampi(r, 0, 3)][0]
+		out.weapon_r = path
+		out.weapon_l = ""
+		if weapon == "dagas" or (weapon == "arco" and r == 1):
+			out.weapon_l = path
+		elif id == "knight":
+			# el escudo del guerrero se queda en la mano izquierda
+			out.weapon_l = h.get("weapon_l", "")
 	return out
+
+
+## Pose de espera del heroe en el menu.
+static func idle_pose(id: String, r := 0) -> String:
+	return "Idle_A" if id != "ranger" else ["Gun_Idle", "Dual_Idle", "Gun2_Idle", "Gun2_Idle"][clampi(r, 0, 3)]
 
 
 # modelos de enemigos
@@ -349,12 +366,12 @@ const MODELS := {
 	"warrior": {"model": "Skeleton_Warrior", "scale": 1.35, "weapon_r": "skel/Skeleton_Axe.gltf", "weapon_l": "skel/Skeleton_Shield_Small_A.gltf"},
 	"smage": {"model": "Skeleton_Mage", "weapon_r": "skel/Skeleton_Staff.gltf"},
 	"bomber": {"model": "Engineer", "tex": "zombie_bomber", "scale": 1.2, "hide": []},
-	"king": {"model": "Barbarian_Large", "rig": "L", "tex": "zombie_king", "scale": 1.05, "weapon_r": "skel/Skeleton_Mace_Large.gltf"},
-	"necro": {"model": "Necromancer", "scale": 1.9, "weapon_r": "weapons/staff_B.gltf"},
-	"golem": {"model": "Skeleton_Golem", "rig": "L", "scale": 1.05, "weapon_r": "skel/Skeleton_Golem_Axe.gltf"},
-	"archer": {"model": "Ranger", "tint": Color(0.55, 0.85, 0.45), "weapon_l": "items/bow_withString.gltf"},
+	"king": {"model": "Barbarian_Large", "rig": "L", "boss": true, "tex": "zombie_king", "scale": 1.05, "weapon_r": "skel/Skeleton_Mace_Large.gltf"},
+	"necro": {"model": "Necromancer", "boss": true, "scale": 1.9, "weapon_r": "weapons/staff_B.gltf"},
+	"golem": {"model": "Skeleton_Golem", "rig": "L", "boss": true, "scale": 1.05, "weapon_r": "skel/Skeleton_Golem_Axe.gltf"},
+	"archer": {"model": "Skeleton_Rogue", "scale": 1.05, "weapon_r": "guns/Gun_Pistol.gltf"},
 	"shaman": {"model": "Mage", "tint": Color(0.5, 0.95, 0.7), "scale": 0.95, "weapon_r": "items/staff.gltf"},
-	"butcher": {"model": "Barbarian_Large", "rig": "L", "tint": Color(1.0, 0.45, 0.4), "scale": 1.12, "weapon_r": "items/axe_2handed.gltf", "hide": ["BearHat"]},
+	"butcher": {"model": "Barbarian_Large", "rig": "L", "boss": true, "tint": Color(1.0, 0.45, 0.4), "scale": 1.12, "weapon_r": "items/axe_2handed.gltf", "hide": ["BearHat"]},
 	# monstruos de Quaternius (ver creatures.gd). lift = altura de vuelo, yaw = giro para mirar al frente
 	"bat": {"file": "Wasp.glb", "scale": 0.42, "lift": 0.7, "yaw": -PI / 2.0},
 	"spider": {"file": "Spider.glb", "scale": 0.36},
@@ -372,7 +389,7 @@ const MODELS := {
 	# cementerio
 	"gA": {"model": "Barbarian", "tex": "zombie_barbarian", "tint": Color(0.68, 0.82, 0.95), "hide": ["BearHat"]},
 	"gB": {"model": "Druid", "tex": "zombie_druid", "tint": Color(0.68, 0.82, 0.95), "hide": ["Backpack"]},
-	"lich": {"model": "Necromancer", "tint": Color(0.5, 1.0, 0.8), "scale": 2.45, "weapon_r": "weapons/staff_B.gltf"},
+	"lich": {"model": "Necromancer", "boss": true, "tint": Color(0.5, 1.0, 0.8), "scale": 2.45, "weapon_r": "weapons/staff_B.gltf"},
 	# desierto
 	"mA": {"model": "Engineer", "tex": "zombie_engineer", "tint": Color(1.0, 0.8, 0.5), "hide": ["Backpack"]},
 	"mB": {"model": "Knight", "tex": "zombie_knight", "tint": Color(1.0, 0.78, 0.48), "hide": ["HelmetVisor", "Cape"]},
@@ -382,14 +399,16 @@ const MODELS := {
 	"vC": {"model": "Knight", "tex": "zombie_knight", "tint": Color(1.0, 0.42, 0.3), "hide": ["HelmetVisor", "Cape"]},
 	"imp": {"file": "Demon.gltf", "scale": 0.5},
 	"magmito": {"file": "Mushnub.gltf", "scale": 0.62, "tint": Color(1.0, 0.42, 0.22)},
-	"devorador": {"beast": "devorador", "scale": 2.95},
-	"dragon": {"beast": "dragon", "scale": 2.6},
-	"guiverno": {"beast": "guiverno", "scale": 2.5},
-	"mamut": {"beast": "mamut", "scale": 2.9},
-	"fenix": {"beast": "fenix", "scale": 2.4},
-	"magma": {"model": "Barbarian_Large", "rig": "L", "tint": Color(0.62, 0.36, 0.34), "scale": 1.2, "lava": true, "crown": "magma", "weapon_r": "skel/Skeleton_Mace_Large.gltf", "hide": ["BearHat"]},
+	# jefes de KayKit (series 5 y 6): mismo estilo y esqueleto que los primeros
+	"engendro": {"model": "Monstrosity", "rig": "L", "boss": true, "scale": 1.12, "tint": Color(0.8, 0.95, 0.76), "weapon_r": "bosses/Monstrosity_Pitchfork_Large.gltf", "weapon_l": "bosses/Monstrosity_BarndoorShield_Large.gltf"},
+	"caballero": {"model": "BlackKnight", "rig": "L", "boss": true, "scale": 1.18, "embers": Color(1.0, 0.45, 0.12), "weapon_r": "bosses/BlackKnight_Sword_Large.gltf", "weapon_l": "bosses/BlackKnight_Shield_Large.gltf"},
+	"orco": {"model": "OrcBrute", "rig": "L", "boss": true, "scale": 1.12, "weapon_r": "bosses/Orc_Axe_Large.gltf", "wscale": 1.25},
+	"hielo": {"model": "FrostGolem", "rig": "L", "boss": true, "scale": 1.15, "tint": Color(0.62, 0.8, 0.98), "embers": Color(0.45, 0.8, 1.0), "weapon_r": "bosses/FrostGolem_Axe_Large.gltf"},
+	"vampiro": {"model": "Vampire", "boss": true, "scale": 2.2, "weapon_r": "bosses/Vampire_Sword.gltf"},
+	"automata": {"model": "Clanker", "rig": "L", "boss": true, "scale": 1.15, "eyes": true},
+	"magma": {"model": "Barbarian_Large", "rig": "L", "boss": true, "tint": Color(0.62, 0.36, 0.34), "scale": 1.2, "lava": true, "crown": "magma", "weapon_r": "skel/Skeleton_Mace_Large.gltf", "hide": ["BearHat"]},
 	"cactito": {"file": "Cactoro.gltf", "scale": 0.5},
-	"pharaoh": {"model": "Skeleton_Mage", "tint": Color(1.0, 0.76, 0.28), "scale": 2.5, "hide": ["_Hat"], "crown": "nemes", "weapon_r": "items/staff.gltf"},
+	"pharaoh": {"model": "Skeleton_Mage", "boss": true, "tint": Color(1.0, 0.76, 0.28), "scale": 2.5, "hide": ["_Hat"], "crown": "nemes", "weapon_r": "items/staff.gltf"},
 	"cactus": {"file": "Cactoro.gltf", "scale": 1.05},
 }
 
@@ -421,7 +440,7 @@ const ENEMIES := {
 	"spider": {"models": ["spider"], "hp": 24.0, "speed": 2.3, "r": 0.7, "dmg": 9.0, "xp": 2,
 		"walk": "walk", "wspeed": 1.0, "attack": "attack"},
 	"archer": {"models": ["archer"], "hp": 24.0, "speed": 1.7, "r": 0.65, "dmg": 8.0, "xp": 3,
-		"walk": "Walking_A", "wspeed": 1.0, "attack": "Ranged_Bow_Release"},
+		"walk": "Walking_A", "wspeed": 1.0, "attack": "Ranged_1H_Shoot"},
 	"cactling": {"models": ["cactito"], "hp": 40.0, "speed": 1.7, "r": 0.75, "dmg": 9.0, "xp": 3,
 		"walk": "walk", "wspeed": 1.1, "attack": "attack"},
 	"imp": {"models": ["imp"], "hp": 38.0, "speed": 2.0, "r": 0.7, "dmg": 9.0, "xp": 3,
@@ -478,21 +497,30 @@ const BOSSES := [
 	{"id": "magma", "name": "Señor del Magma", "model": "magma", "hp": 1.3, "speed": 1.8, "r": 1.8, "dmg": 1.12,
 		"walk": "Walking_A", "run": "Running_A", "attack": "Melee_2H_Slam", "color": Color(1.0, 0.4, 0.08),
 		"moves": ["erupt", "rain", "triple_charge", "slam", "leap"], "rage": ["cross"], "minion": "imp"},
-	{"id": "devorador", "name": "El Devorador", "model": "devorador", "hp": 1.15, "speed": 2.1, "r": 1.6, "dmg": 1.1,
-		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "breath": "breath", "swipe": "swipe", "windup": "windup", "takeoff": "takeoff", "land": "land", "spit": "spit", "channel": "channel", "beast": true, "scream": "scream", "color": Color(1.0, 0.16, 0.24),
-		"moves": ["frenzy", "shriek", "leap", "pools", "summon"], "rage": ["triple_charge"], "minion": "runner"},
-	{"id": "dragon", "name": "Dragón Ignarok", "model": "dragon", "hp": 1.35, "speed": 1.9, "r": 2.1, "dmg": 1.15,
-		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "breath": "breath", "swipe": "swipe", "windup": "windup", "takeoff": "takeoff", "land": "land", "spit": "spit", "channel": "channel", "beast": true, "color": Color(1.0, 0.45, 0.12),
-		"moves": ["fire_breath", "dive", "rain", "cleave", "erupt"], "rage": ["triple_charge"], "minion": "imp"},
-	{"id": "guiverno", "name": "Guiverno Ponzoñoso", "model": "guiverno", "hp": 1.0, "speed": 2.4, "r": 1.8, "dmg": 1.0,
-		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "breath": "breath", "swipe": "swipe", "windup": "windup", "takeoff": "takeoff", "land": "land", "spit": "spit", "channel": "channel", "beast": true, "color": Color(0.6, 0.95, 0.2), "kite": true,
-		"moves": ["dive", "fan", "pools", "charge", "volley_ring"], "rage": ["sweep"], "minion": "bat"},
-	{"id": "mamut", "name": "Mamut Glaciar", "model": "mamut", "hp": 1.35, "speed": 1.6, "r": 2.1, "dmg": 1.15,
-		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "breath": "breath", "swipe": "swipe", "windup": "windup", "takeoff": "takeoff", "land": "land", "spit": "spit", "channel": "channel", "beast": true, "color": Color(0.45, 0.85, 1.0),
-		"moves": ["glacier", "triple_charge", "slam", "double_slam", "summon"], "rage": ["cross"], "minion": "skeleton"},
-	{"id": "fenix", "name": "Fénix Eterno", "model": "fenix", "hp": 0.95, "speed": 2.3, "r": 1.7, "dmg": 1.0,
-		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "breath": "breath", "swipe": "swipe", "windup": "windup", "takeoff": "takeoff", "land": "land", "spit": "spit", "channel": "channel", "beast": true, "color": Color(1.0, 0.6, 0.15), "kite": true,
-		"moves": ["strafe", "fan", "volley_ring", "erupt", "summon"], "rage": ["spiral"], "minion": "imp"},
+	{"id": "engendro", "name": "El Engendro", "model": "engendro", "hp": 1.15, "speed": 1.8, "r": 1.7, "dmg": 1.05,
+		"walk": "Walking_A", "run": "Running_A", "attack": "Melee_2H_Slam", "swipe": "Melee_1H_Slash", "cast": "Melee_2H_Slam", "summon": "Flexing", "windup": "Melee_Blocking", "color": Color(0.35, 0.8, 1.0),
+		"combo": [["Melee_1H_Stab", "stab"], ["Melee_Block_Attack", "arc"], ["Melee_1H_Stab", "stab"]],
+		"moves": ["storm", "combo", "charge", "leap", "summon"], "rage": ["hook"], "minion": "runner"},
+	{"id": "caballero", "name": "Caballero Negro", "model": "caballero", "hp": 1.35, "speed": 1.9, "r": 1.9, "dmg": 1.15,
+		"walk": "Walking_A", "run": "Running_A", "attack": "Melee_2H_Slam", "swipe": "Melee_1H_Slash", "cast": "Melee_2H_Slam", "summon": "Flexing", "windup": "Melee_Blocking", "color": Color(1.0, 0.45, 0.14),
+		"combo": [["Melee_1H_Slash", "arc"], ["Melee_Block_Attack", "arc"], ["Melee_2H_Slam", "slam"]],
+		"moves": ["combo", "bulwark", "cross", "erupt", "leap"], "rage": ["triple_charge"], "minion": "imp"},
+	{"id": "orco", "name": "Orco Brutal", "model": "orco", "hp": 1.1, "speed": 2.2, "r": 1.7, "dmg": 1.05,
+		"walk": "Walking_A", "run": "Running_A", "attack": "Melee_2H_Slam", "swipe": "Melee_2H_Attack", "cast": "Melee_2H_Attack", "summon": "Flexing", "color": Color(0.55, 0.95, 0.25),
+		"combo": [["Melee_1H_Slash", "arc"], ["Melee_2H_Attack", "arc"], ["Melee_2H_Slam", "slam"]],
+		"moves": ["combo", "axethrow", "warcry", "charge", "leap"], "rage": ["double_slam"], "minion": "runner"},
+	{"id": "hielo", "name": "Gólem de Hielo", "model": "hielo", "hp": 1.3, "speed": 1.6, "r": 1.9, "dmg": 1.12, "ice": true,
+		"walk": "Walking_A", "run": "Running_A", "attack": "Melee_2H_Slam", "swipe": "Melee_2H_Attack", "cast": "Melee_2H_Slam", "summon": "Flexing", "color": Color(0.45, 0.85, 1.0),
+		"combo": [["Melee_2H_Attack", "arc"], ["Melee_1H_Slash", "arc"], ["Melee_2H_Slam", "slam"]],
+		"moves": ["glacier", "rain", "cleave", "combo", "slam"], "rage": ["triple_charge"], "minion": "skeleton"},
+	{"id": "vampiro", "name": "Señor Vampiro", "model": "vampiro", "hp": 1.0, "speed": 2.3, "r": 1.5, "dmg": 1.0,
+		"walk": "Walking_A", "run": "Running_A", "attack": "Melee_1H_Attack_Chop", "swipe": "Melee_1H_Attack_Slice_Horizontal", "cast": "Ranged_Magic_Raise", "summon": "Ranged_Magic_Spellcasting_Long", "leap": "Melee_1H_Attack_Jump_Chop", "color": Color(1.0, 0.1, 0.22),
+		"combo": [["Melee_1H_Attack_Slice_Diagonal", "arc"], ["Melee_1H_Attack_Stab", "stab"], ["Melee_1H_Attack_Jump_Chop", "slam"]],
+		"moves": ["bats", "drain", "teleport", "combo", "fan"], "rage": ["spiral"], "minion": "bat"},
+	{"id": "automata", "name": "Autómata Oxidado", "model": "automata", "hp": 1.25, "speed": 1.7, "r": 1.8, "dmg": 1.08,
+		"walk": "Walking_A", "run": "Running_A", "attack": "Melee_Unarmed_Smash", "swipe": "Melee_Unarmed_Punch", "cast": "Flexing", "summon": "Flexing", "color": Color(1.0, 0.55, 0.2), "rocket": true,
+		"combo": [["Melee_Unarmed_Punch", "stab"], ["Melee_Unarmed_Kick", "arc"], ["Melee_Unarmed_Smash", "slam"]],
+		"moves": ["steam", "sweep", "rain", "combo", "charge"], "rage": ["double_slam"], "minion": "bomber"},
 ]
 # vida y daño base segun que jefe de la partida es (1.º a 5.º)
 const BOSS_SLOT_HP := [600.0, 800.0, 1100.0, 1050.0, 1350.0]
@@ -509,15 +537,15 @@ const CHAPTERS := [
 	{"id": "cementerio", "name": "Cementerio Olvidado", "color": Color("#6ad8d0"), "hp": 1.3, "dmg": 1.12, "gold": 1.2,
 		"desc": "De noche los muertos no descansan. Esqueletos, fantasmas y brujos.", "short": "Manos de hueso",
 		"normal": ["gA", "gB", "skel", "zD"], "special": ["runner", "bat", "skeleton", "ghost", "spitter", "spider", "archer", "brute", "bomber", "shaman", "rat"],
-		"bosses": [1, 2, 5, 4, 16, 15], "final": 10},
+		"bosses": [1, 2, 5, 17, 16, 13], "final": 10},
 	{"id": "desierto", "name": "Dunas Ardientes", "color": Color("#ffb648"), "hp": 1.6, "dmg": 1.25, "gold": 1.4,
 		"desc": "Momias, serpientes y cactus vivos bajo un sol que quema.", "short": "Tormentas",
 		"normal": ["mA", "mB"], "special": ["cactling", "snake", "rat", "bat", "runner", "spider", "spitter", "skeleton", "bomber", "brute", "archer"],
-		"bosses": [9, 8, 6, 3, 17, 13], "final": 11},
+		"bosses": [9, 8, 6, 3, 18, 15], "final": 11},
 	{"id": "volcan", "name": "Corazón del Volcán", "color": Color("#ff6a3a"), "hp": 2.2, "dmg": 1.5, "gold": 1.7,
 		"desc": "Tierra partida por la lava. Todo aquí arde y quiere quemarte.", "short": "Erupciones",
 		"normal": ["vA", "vB", "vC"], "special": ["imp", "magmito", "runner", "bat", "skeleton", "bomber", "brute", "spitter", "spider", "archer", "shaman"],
-		"bosses": [12, 6, 8, 17, 13, 16], "final": 14},
+		"bosses": [12, 6, 8, 17, 18, 15], "final": 14},
 ]
 
 const FINAL_WAVE := 20

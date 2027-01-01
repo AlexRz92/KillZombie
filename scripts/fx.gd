@@ -1191,6 +1191,14 @@ func flame_cone(length: float, half: float, blue := false) -> Node3D:
 	return root
 
 
+## Chorro de vapor a presion, recto y estrecho.
+func steam_jet(length: float) -> Node3D:
+	var root := Node3D.new()
+	root.add_child(_flame_jet(length, 0.07, 60, 1.25, 0.42, [Color(1.0, 1.0, 1.0, 0.9), Color(0.93, 0.95, 0.98, 0.75), Color(0.8, 0.84, 0.9, 0.0)], 1.2))
+	root.add_child(_flame_jet(length * 0.55, 0.04, 16, 0.6, 0.2, [Color(1.0, 0.85, 0.6), Color(1.0, 0.95, 0.9, 0.0)], 0.0))
+	return root
+
+
 var _light_mat: StandardMaterial3D
 
 ## Capa dorada para objetos hechos de luz.

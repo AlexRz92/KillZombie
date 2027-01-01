@@ -130,7 +130,7 @@ func _portrait(info: Dictionary, sz: Vector2) -> Control:
 	var c := Models.character(Save.look_for(info.hero, info.worn), false)
 	vp.add_child(c.root)
 	c.root.rotation.y = 0.35
-	c.anim.play("Ranged_Bow_Idle" if info.hero == "ranger" else "Idle_A")
+	c.anim.play(Data.idle_pose(info.hero, int(info.worn.arma.r) if info.worn.get("arma") != null else 0))
 	var cam := Camera3D.new()
 	cam.fov = 30
 	cam.transform = Transform3D(Basis(), Vector3(0, 1.75, 6.0)).looking_at(Vector3(0, 1.32, 0))

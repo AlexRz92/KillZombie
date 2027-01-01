@@ -4,6 +4,7 @@ extends Node3D
 
 const Data = preload("res://scripts/data.gd")
 const Bosses = preload("res://scripts/bosses.gd")
+const Guns = preload("res://scripts/guns.gd")
 const Muzzle = preload("res://scripts/muzzle.gd")
 const HeroAnim = preload("res://scripts/hero_anim.gd")
 const Beasts = preload("res://scripts/beasts.gd")
@@ -140,6 +141,7 @@ var tap_slot: Control = null
 var tap_finger := -1
 var tap_at := Vector2.ZERO
 var tap_ms := 0
+var guns := Guns.new()
 var powers := preload("res://scripts/powers.gd").new()
 var gadgets := preload("res://scripts/gadgets.gd").new()
 var pet := preload("res://scripts/pets.gd").new()
@@ -164,6 +166,7 @@ var hurt_vig: ColorRect
 
 func _ready() -> void:
 	bosses.setup(self)
+	guns.setup(self)
 	randomize()
 	chapter = Data.CHAPTERS[0 if Save.trial != "" else Save.chapter]
 	world = WorldScript.new()
@@ -753,14 +756,15 @@ func _update_enemies(delta: float) -> void:
 			# el disparo sale cuando la animacion llega al golpe, y del sitio que toca
 			z["shoot"] = z.shoot - delta
 			if z.shoot <= 0.0:
-				var mz: Vector3 = Muzzle.point(c) if z.kind != "archer" else Muzzle.bone(c, "handslot.l")
+				var mz: Vector3 = Muzzle.point(c) if z.kind != "archer" else Guns.muzzle(c)
 				match z.kind:
 					"imp":
 						_enemy_shot(z.pos, dir, z.dmg, "ember", 7.5, Color.WHITE, mz)
 						Sfx.play("fire", -12.0)
 					"archer":
-						_enemy_shot(z.pos, dir, z.dmg, "arrow", 10.0, Color.WHITE, mz)
-						Sfx.play("kunai", -9.0)
+						_enemy_shot(z.pos, dir, z.dmg, "bullet", 12.0, Color.WHITE, mz)
+						guns.flash(mz, dir, 1.0, false)
+						Sfx.play("gun", -12.0)
 					_:
 						_enemy_shot(z.pos, dir, z.dmg, "acid", 7.0, Color.WHITE, mz)
 						Sfx.play("spit", -8.0)
@@ -793,7 +797,9 @@ func _update_enemies(delta: float) -> void:
 					if z.kind == "imp":
 						z["shoot"] = 0.22
 					else:
-						z["shoot"] = 0.06
+						# levanta el arma y una linea fina avisa por donde va la bala
+						z["shoot"] = 0.3
+						fx.line_warn(z.pos, dir, 9.0, 0.3, 0.7)
 		elif z.kind == "shaman":
 			z.atk -= delta
 			if dist < 7.0:
@@ -886,9 +892,8 @@ func _enemy_shot(from: Vector2, dir: Vector2, dmg: float, kind: String, spd := 7
 	match kind:
 		"acid":
 			n = _enemy_orb(Color(0.45, 0.85, 0.1), 0.32)
-		"arrow":
-			n = Models.prop("items/arrow_bow.gltf", false)
-			n.scale = Vector3.ONE * 1.5
+		"bullet":
+			n = guns.bullet(Color(1.0, 0.3, 0.15), 1.25)
 		"boss":
 			n = _enemy_orb(col, 0.42)
 		"ember":
@@ -907,13 +912,16 @@ func _enemy_shot(from: Vector2, dir: Vector2, dmg: float, kind: String, spd := 7
 			n.add_child(sp)
 		_:
 			n = _enemy_orb(Color(0.65, 0.25, 0.95), 0.38)
-	add_child(n)
+	if kind != "bullet":
+		add_child(n)
 	# sale de la boca, la mano o el arma y baja hasta la altura del heroe
 	if start != Vector3.INF:
 		from = Vector2(start.x, start.z)
 	var h := start.y if start != Vector3.INF else 1.2
 	n.position = Vector3(from.x, h, from.y)
-	if kind == "arrow" or kind == "spike":
+	if kind == "bullet":
+		n.rotation = Vector3(PI / 2.0, atan2(dir.x, dir.y), 0)
+	elif kind == "spike":
 		n.rotation.y = atan2(dir.x, dir.y)
 		fx.trail(n, Vector3.ZERO, 8, 0.14, Color(1.0, 0.9, 0.8), Color(1.0, 0.25, 0.15), 2.0, 0.0)
 	eshots.append({"h": h, "node": n, "pos": from, "vel": dir * spd, "dmg": dmg, "life": 4.0})
@@ -1084,27 +1092,8 @@ func _do_main(lv: int) -> bool:
 	var mult := 1.0 + 0.3 * (int(lv >= 2) + int(lv >= 4))
 	if style.get("proj", "") == "bolt":
 		return powers.mage_attack(lv)
-	if style.type == "ranged":
-		var t = _nearest(pos, style.range)
-		if t == null:
-			return false
-		var d: Vector2 = (t.pos - pos).normalized()
-		_aim(d)
-		var n := 1 + int(lv >= 3) + int(lv >= 5)
-		for i in range(n):
-			var a := d.angle() + (i - (n - 1) / 2.0) * 0.18
-			var v := Vector2.RIGHT.rotated(a)
-			var node: Node3D
-			node = Models.prop("items/arrow_bow.gltf", false)
-			node.scale = Vector3.ONE * 1.3
-			add_child(node)
-			fx.trail(node, Vector3.ZERO, 10, 0.12, Color(1, 1, 0.9), style.fx, 2.0, 0.0)
-			var bow: Vector3 = Muzzle.bone(hero, "handslot.l")
-			shots.append({"k": style.proj, "node": node, "pos": Vector2(bow.x, bow.z) + v * 0.35, "vel": v * style.speed, "life": 1.2,
-				"dmg": _dmg(13.0) * style.mult * mult, "pierce": style.pierce + int(lv >= 4), "hit": {}, "y": bow.y})
-		fx.spark(Muzzle.bone(hero, "handslot.l") + Vector3(d.x, 0, d.y) * 0.3, 1.4, style.fx, 0.12)
-		Sfx.play("kunai", -5.0)
-		return true
+	if style.get("proj", "") == "bullet":
+		return guns.attack(lv, mult)
 	var rng: float = style.range * (1.2 if lv >= 4 else 1.0)
 	var t = _nearest(pos, rng + 1.2)
 	if t == null:
@@ -1495,14 +1484,9 @@ func _do_arrows(lv: int) -> bool:
 		fx.telegraph(center, rad, 0.75, Color(1.0, 0.9, 0.45, 0.9))
 		for j in range(count):
 			var off: Vector2 = Vector2.RIGHT.rotated(randf() * TAU) * rad * sqrt(randf())
-			var node: Node3D = Models.prop("items/arrow_bow.gltf", false)
-			node.scale = Vector3.ONE * 1.5
-			node.rotation = Vector3(PI / 2.0, 0, 0)
+			var node: Node3D = guns.bullet(Color(1.0, 0.5, 0.12) if evo else Color(1.0, 0.78, 0.35), 2.0 if evo else 1.5, 0.2)
+			node.position = Vector3(center.x, 16.0, center.y)
 			node.visible = false
-			add_child(node)
-			if evo:
-				node.scale = Vector3.ONE * 2.0
-				Models.set_overlay(Models.meshes(node), fx.light_mat())
 			timed.append({"t": 0.75 + j * 0.04, "k": "arrow", "pos": center + off, "dmg": dmg, "node": node, "dur": 0.38})
 	Sfx.play("kunai", -2.0)
 	return true
@@ -1586,6 +1570,11 @@ func _hit(z: Dictionary, dmg: float, knock: Vector2, can_crit := true) -> void:
 		return
 	if z.get("vuln", 0.0) > 0.0:
 		dmg *= 1.3
+	if z.has("guard"):
+		# escudo en alto: casi todo rebota
+		dmg *= 0.2
+		if randf() < 0.3:
+			fx.spark(Vector3(z.pos.x, 2.2, z.pos.y) + Vector3(pos.x - z.pos.x, 0, pos.y - z.pos.y).normalized() * z.r, 1.2, Color(0.85, 0.93, 1.0), 0.12, 4.0)
 	var is_crit: bool = randf() < crit + 0.07 * skills.get("clover", 0)
 	if is_crit:
 		dmg *= 2.0
@@ -1617,8 +1606,6 @@ func _hit(z: Dictionary, dmg: float, knock: Vector2, can_crit := true) -> void:
 	if z.hp <= 0.0:
 		if z.kind == "bomber":
 			_explode_bomber(z)
-			return
-		if z.boss and bosses.rebirth(z):
 			return
 		_kill(z)
 		if z.boss:
@@ -1789,15 +1776,15 @@ func _update_shots(delta: float) -> void:
 		var a: float = atan2(s.vel.x, s.vel.y)
 		if s.k == "kunai":
 			s.node.basis = Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, PI / 2.0)
-		elif s.k == "arrow":
-			s.node.basis = Basis(Vector3.UP, a).scaled(Vector3.ONE * 1.5)
+		elif s.k == "bullet":
+			s.node.basis = Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, PI / 2.0)
 		for z in enemies:
 			if z.dead or s.hit.has(z.id):
 				continue
 			if z.pos.distance_to(s.pos) < z.r + 0.35:
 				s.hit[z.id] = true
-				_hit(z, s.dmg, s.vel.normalized() * 3.0, true)
-				fx.impact(Vector3(s.pos.x, 1.3, s.pos.y), Color(1, 1, 0.85))
+				_hit(z, s.dmg, s.vel.normalized() * float(s.get("kb", 3.0)), true)
+				fx.impact(Vector3(s.pos.x, 1.3, s.pos.y), s.get("col", Color(1, 1, 0.85)))
 				s.pierce -= 1
 				if s.pierce <= 0:
 					s.life = 0.0
@@ -1927,7 +1914,7 @@ func _open_chest(p: Vector2) -> void:
 	run_gold += int(40 * gold_mult)
 	hp = max_hp
 	Sfx.play("chest")
-	var name: String = Data.ITEMS[it.type].name + " " + Data.RARITY[it.r].name
+	var name: String = Data.item_name(it) + " · " + Data.RARITY[it.r].name
 	_banner("¡BOTÍN: %s!" % name.to_upper(), Data.RARITY[it.r].color)
 	fx.glow(Vector3(p.x, 1.0, p.y), 8.0, Color(1, 0.85, 0.4, 1), 0.6)
 	fx.burst(Vector3(p.x, 1.0, p.y), Color(1, 0.85, 0.3), 24, 6.0, 0.5, 0.8, -4.0, "fx_spark", true)

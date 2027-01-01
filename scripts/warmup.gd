@@ -110,7 +110,7 @@ func run() -> void:
 		rock.position = Vector3(p.x, 1.5, p.y)
 		await _wait(3)
 		rock.queue_free()
-	for kind in ["acid", "arrow", "boss", "magic", "spike", "ember"]:
+	for kind in ["acid", "bullet", "boss", "magic", "spike", "ember"]:
 		g._enemy_shot(p + Vector2(4, 4), Vector2.RIGHT, 0.0, kind)
 	for k in [["gem", 1], ["gem", 4], ["gem", 12], ["coin", 1], ["meat", 0], ["magnet", 0], ["chest", 0]]:
 		g._pickup(k[0], g.pos + Vector2(8.0, -4.0 + randf()), k[1])
