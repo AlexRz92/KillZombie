@@ -4,7 +4,7 @@ extends Node
 ## enemigos, jefes, botin y las ventanas con sus letras. No toca la partida guardada.
 
 const Data = preload("res://scripts/data.gd")
-const Beasts = preload("res://scripts/beasts.gd")
+const Minis = preload("res://scripts/minis.gd")
 
 ## Materiales usados. Si se soltaran, el motor borraria sus programas y habria que prepararlos de nuevo.
 static var keep: Array = []
@@ -52,7 +52,7 @@ func run() -> void:
 	progress = 0.35
 	# la bestia que se lleva puesta
 	if Data.PETS.has(Save.pet):
-		var c: Dictionary = Beasts.build(Save.pet)
+		var c: Dictionary = Minis.build(Save.pet)
 		c.root.position = Vector3(g.pos.x + 2.5, 0, g.pos.y)
 		g.add_child(c.root)
 		keep.append(c.meshes[0].material_override)

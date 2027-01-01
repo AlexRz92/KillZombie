@@ -1,7 +1,7 @@
 extends Node
 ## Hornea los retratos de las bestias (assets/ui/pet_*.png).
 const Data = preload("res://scripts/data.gd")
-const Beasts = preload("res://scripts/beasts.gd")
+const Minis = preload("res://scripts/minis.gd")
 func _ready() -> void:
 	for id in (OS.get_environment("IDS").split(",") if OS.has_environment("IDS") else PackedStringArray(Data.PETS.keys())):
 		var vp := SubViewport.new()
@@ -27,7 +27,7 @@ func _ready() -> void:
 			li.light_color = l[1]
 			li.light_energy = l[2]
 			vp.add_child(li)
-		var c: Dictionary = Beasts.build(id)
+		var c: Dictionary = Minis.build(id)
 		vp.add_child(c.root)
 		for em in c.root.find_children("*", "CPUParticles3D", true, false):
 			em.visible = false

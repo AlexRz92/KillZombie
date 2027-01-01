@@ -217,8 +217,10 @@ func _read_slot(d: Dictionary) -> void:
 		for k in ps:
 			var id: String = Data.PET_OLD.get(str(k), str(k))
 			if Data.PETS.has(id) and typeof(ps[k]) == TYPE_DICTIONARY:
-				pets[id] = {"dup": clampi(int(ps[k].get("dup", 0)), 0, Data.PET_MAX_DUP), "lvl": 1}
-				pets[id].lvl = clampi(int(ps[k].get("lvl", 1)), 1, pet_cap(id))
+				# si dos antiguas pasan a ser la misma, se queda el mejor nivel y la otra cuenta como repetida
+				var had: Dictionary = pets.get(id, {"dup": -1, "lvl": 1})
+				pets[id] = {"dup": clampi(int(had.dup) + 1 + maxi(0, int(ps[k].get("dup", 0))), 0, Data.PET_MAX_DUP), "lvl": 1}
+				pets[id].lvl = clampi(maxi(int(had.lvl), int(ps[k].get("lvl", 1))), 1, pet_cap(id))
 	pet = str(d.get("pet", ""))
 	pet = Data.PET_OLD.get(pet, pet)
 	if not pets.has(pet):

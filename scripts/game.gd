@@ -7,7 +7,7 @@ const Bosses = preload("res://scripts/bosses.gd")
 const Guns = preload("res://scripts/guns.gd")
 const Muzzle = preload("res://scripts/muzzle.gd")
 const HeroAnim = preload("res://scripts/hero_anim.gd")
-const Beasts = preload("res://scripts/beasts.gd")
+const Minis = preload("res://scripts/minis.gd")
 const Creatures = preload("res://scripts/creatures.gd")
 const UI = preload("res://scripts/ui.gd")
 const WorldScript = preload("res://scripts/world.gd")
@@ -646,10 +646,7 @@ func _finish_wave() -> void:
 func _new_enemy_model(m: String) -> Dictionary:
 	var def: Dictionary = Data.MODELS[m]
 	var c: Dictionary
-	if def.has("beast"):
-		c = Beasts.build(def.beast, def.scale)
-	else:
-		c = Creatures.build(def) if def.has("file") else Models.character(def, false)
+	c = Creatures.build(def) if def.has("file") else Models.character(def, false)
 	var sh := fx.flat("fx_shadow", Vector3.ZERO, 1.0, Color(0, 0, 0, 0.4), false)
 	sh.reparent(c.root, false)
 	sh.position = Vector3(0, 0.03, 0)

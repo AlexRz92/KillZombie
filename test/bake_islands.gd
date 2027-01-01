@@ -151,11 +151,8 @@ func _who(root: Node3D, model: String, x: float, z: float, sc: float, rot: float
 	var def: Dictionary = Data.MODELS[model].duplicate()
 	def["scale"] = sc
 	var c: Dictionary
-	if def.has("beast"):
-		c = preload("res://scripts/beasts.gd").build(def.beast, sc)
-	else:
-		c = preload("res://scripts/creatures.gd").build(def) if def.has("file") else Models.character(def)
-	if def.has("file") or def.has("beast"):
+	c = preload("res://scripts/creatures.gd").build(def) if def.has("file") else Models.character(def)
+	if def.has("file"):
 		anim = "walk"
 	c.root.position = Vector3(x, 0, z)
 	c.root.rotation.y = rot

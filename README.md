@@ -34,7 +34,6 @@ Sobrevive a hordas de zombis, esqueletos, bestias y espectros vistos desde arrib
 - Monstruos: **Ultimate Monsters** y **Easy Animated Enemies** de Quaternius (quaternius.com), licencia CC0.
 - Ruinas, barriles, cajas y castillo: **KayKit Dungeon Remastered** y **Halloween Bits** (Kay Lousberg, CC0). Las guadañas y báculos del Nigromante se generan con `tools/gen_reaper.py` sobre las paletas de KayKit.
 - Mascotas nuevas: **Animated Dinosaurs** y **Animated Animals** (toro) de Quaternius (CC0), recoloreadas en `scripts/minis.gd`; Sepulcro y Escarcha son de KayKit.
-- Bestias (mascotas): modelos de **Grab3D** (grab3d.com), hechos con ayuda de IA según su autor, y el lobo de **Geres/new-3d-game**; todo CC0. Repintados y animados para KillZone con `tools/beasts/make.py`. El esqueleto lo ponen `tools/beasts/rig.py` y `scripts/beast_rig.gd`; las animaciones del hombre lobo son de la **Universal Animation Library** de Quaternius (CC0), pasadas con `tools/beasts/retarget.py`.
 - Zombis: texturas de KayKit recoloreadas con `tools/gen_zombie_tex.py`.
 - Efectos, suelo, íconos, interfaz y sonidos: creados por código (`scripts/fx.gd`, `scripts/world.gd`, `tools/gen_items.py`, `tools/gen_sfx.py`).
 

@@ -808,18 +808,10 @@ static func give_set(it: Dictionary) -> Dictionary:
 # ------------------------------------------------------------------ MASCOTAS
 ## perk = bono fijo para el heroe a nivel 1 (crece 6 % por nivel). dmg = golpe base; ver pets.gd
 const PETS := {
-	"sable": {"view": 1.15, "name": "Sombra", "r": 0, "color": Color("#ff5a48"), "perk": {"spd": 0.03}, "dmg": 6.0,
-		"desc": "Dientes de sable. Caza gemas y monedas y muerde a quien se cruce", "perk_name": "velocidad de ataque"},
-	"grifo": {"view": 0.95, "name": "Tempestad", "r": 0, "color": Color("#ffc84a"), "perk": {"crit": 0.03}, "dmg": 10.0,
-		"desc": "Grifo de tormenta. Lanza plumas como cuchillas que atraviesan", "perk_name": "crítico"},
 	"raptor": {"view": 0.92, "name": "Garra", "r": 0, "color": Color("#3ad0c0"), "perk": {"spd": 0.03}, "dmg": 9.0,
-		"desc": "Velociraptor. Salta de presa en presa a dentelladas", "perk_name": "velocidad de ataque"},
+		"desc": "Velociraptor. Salta de presa en presa a dentelladas y te trae las gemas", "perk_name": "velocidad de ataque"},
 	"hueso": {"view": 1.1, "name": "Sepulcro", "r": 0, "color": Color("#c8d4e8"), "perk": {"def": 2.0}, "dmg": 10.0,
 		"desc": "Guerrero de hueso. Gira con su hacha y corta a todos los que tenga cerca", "perk_name": "defensa"},
-	"wendigo": {"view": 0.95, "name": "Ánima", "r": 1, "color": Color("#50ff9a"), "perk": {"hpp": 0.06}, "dmg": 10.0,
-		"desc": "Wendigo. Roba almas y te cura cada pocos segundos", "perk_name": "vida"},
-	"lobo": {"view": 1.1, "name": "Invierno", "r": 1, "color": Color("#8adcff"), "perk": {"cdr": 0.03}, "dmg": 8.0,
-		"desc": "Lobo de escarcha. Su aullido congela a grupos enteros", "perk_name": "recarga"},
 	"tricera": {"view": 0.9, "name": "Ariete", "r": 1, "color": Color("#8a8ae8"), "perk": {"hpp": 0.06}, "dmg": 14.0,
 		"desc": "Triceratops. Embiste en línea recta y aparta a la horda", "perk_name": "vida"},
 	"toro": {"view": 0.95, "name": "Infierno", "r": 2, "color": Color("#ff8a3a"), "perk": {"atkp": 0.07}, "dmg": 15.0,
@@ -828,16 +820,13 @@ const PETS := {
 		"desc": "Gólem de hielo. Golpea el suelo y brota una hilera de púas heladas", "perk_name": "defensa"},
 	"rex": {"view": 0.88, "name": "Tirano", "r": 3, "color": Color("#ff5a3a"), "perk": {"atkp": 0.12}, "dmg": 30.0,
 		"desc": "T-Rex. Mordiscos brutales y un rugido que deja débil a la horda", "perk_name": "daño"},
-	"licantropo": {"view": 0.95, "name": "Colmillo", "r": 2, "color": Color("#c060ff"), "perk": {"atkp": 0.07}, "dmg": 17.0,
-		"desc": "Hombre lobo. Salta sobre su presa y la destroza a zarpazos", "perk_name": "daño"},
-	"corcel": {"view": 1.0, "name": "Apocalipsis", "r": 3, "color": Color("#ff7a2a"), "perk": {"atkp": 0.12}, "dmg": 17.0,
-		"desc": "Corcel infernal. Lanza llamaradas que explotan", "perk_name": "daño"},
 }
 # mascotas de versiones anteriores -> su equivalente de ahora (para no perder lo conseguido)
 const PET_OLD := {
-	"huesitos": "sable", "pinchin": "grifo", "hongo": "wendigo", "fantasma": "lobo", "dino": "licantropo", "diablillo": "corcel",
-	"perro": "sable", "abeja": "grifo", "panda": "wendigo", "pinguino": "lobo", "tigre": "licantropo", "leon": "corcel",
-	"guiverno": "grifo", "fenix": "wendigo", "mamut": "lobo", "hidra": "licantropo", "dragon": "corcel",
+	"huesitos": "raptor", "pinchin": "hueso", "hongo": "tricera", "fantasma": "glacial", "dino": "toro", "diablillo": "rex",
+	"perro": "raptor", "abeja": "hueso", "panda": "tricera", "pinguino": "glacial", "tigre": "toro", "leon": "rex",
+	"guiverno": "hueso", "fenix": "tricera", "mamut": "glacial", "hidra": "toro", "dragon": "rex", "sable": "raptor",
+	"grifo": "hueso", "wendigo": "tricera", "lobo": "glacial", "licantropo": "toro", "corcel": "rex",
 }
 const EGG_COST := 1500
 const EGG_ODDS := [0.50, 0.33, 0.14, 0.03]
