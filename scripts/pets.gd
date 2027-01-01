@@ -11,6 +11,8 @@ var def := {}
 var c := {}                   # modelo
 var pos := Vector2.ZERO
 var face := 0.0
+var look_at := 0.0
+var vel := Vector2.ZERO
 var mult := 1.0
 var cd := 1.0
 var act := 0.0                # tiempo que queda de la animacion de ataque
@@ -154,21 +156,27 @@ func update(delta: float) -> void:
 					_anim("cast")
 					_fireball(z.pos)
 	var d := goal - pos
-	if act <= 0.0 or not dash.is_empty():
-		if pos.distance_to(g.pos) > 16.0:
-			pos = g.pos + Vector2(2.4 * side, 1.2)
-		elif d.length() > 0.35:
-			pos += d.limit_length(1.0) * minf(spd, d.length() * 5.0) * delta
-			face = lerp_angle(face, atan2(d.x, d.y), minf(1.0, delta * 10.0))
+	var want := Vector2.ZERO
+	if pos.distance_to(g.pos) > 16.0:
+		pos = g.pos + Vector2(2.4 * side, 1.2)
+		vel = Vector2.ZERO
+	elif act <= 0.0 or not dash.is_empty():
+		if d.length() > 0.35:
+			want = d.limit_length(1.0) * minf(spd, d.length() * 4.0)
+			look_at = atan2(d.x, d.y)
 			_anim("run" if d.length() > 1.6 else "walk")
 		else:
 			_anim("idle")
+	# acelera y frena con peso; mientras ataca todavia se desliza con el impulso que traia
+	vel = vel.lerp(want, 1.0 - exp(-(9.0 if dash.is_empty() else 16.0) * delta))
+	pos += vel * delta
+	face = lerp_angle(face, look_at, 1.0 - exp(-13.0 * delta))
 	c.root.position = Vector3(pos.x, 0, pos.y)
 	c.root.rotation.y = face
 
 
 func _look(p: Vector2) -> void:
-	face = atan2(p.x - pos.x, p.y - pos.y)
+	look_at = atan2(p.x - pos.x, p.y - pos.y)
 
 
 func _strike(z: Dictionary, k: float) -> void:

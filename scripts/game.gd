@@ -4,6 +4,7 @@ extends Node3D
 
 const Data = preload("res://scripts/data.gd")
 const Bosses = preload("res://scripts/bosses.gd")
+const HeroAnim = preload("res://scripts/hero_anim.gd")
 const Beasts = preload("res://scripts/beasts.gd")
 const Creatures = preload("res://scripts/creatures.gd")
 const UI = preload("res://scripts/ui.gd")
@@ -43,7 +44,7 @@ var level := 1
 var xp := 0
 var xp_next := 6
 var hero: Dictionary
-var htree: AnimationTree
+var moves                     # animacion del heroe (hero_anim.gd)
 var hblend := 0.0
 var aim_lock := 0.0
 
@@ -238,64 +239,9 @@ func _ready() -> void:
 func _make_hero() -> void:
 	hero = Models.character(Save.hero_look(), true)
 	add_child(hero.root)
-	var ap: AnimationPlayer = hero.anim
-	htree = AnimationTree.new()
-	hero.model.add_child(htree)
-	htree.anim_player = htree.get_path_to(ap)
-	var bt := AnimationNodeBlendTree.new()
-	var loco := AnimationNodeBlendSpace1D.new()
-	var a_idle := AnimationNodeAnimation.new()
-	a_idle.animation = "Idle_A" if style.type == "melee" else ("Ranged_Bow_Idle" if hero_id == "ranger" else "Idle_B")
-	var a_run := AnimationNodeAnimation.new()
-	a_run.animation = "Running_A"
-	loco.add_blend_point(a_idle, 0.0)
-	loco.add_blend_point(a_run, 1.0)
-	var atk := AnimationNodeAnimation.new()
-	atk.animation = style.anim
-	var shot := AnimationNodeOneShot.new()
-	shot.fadein_time = 0.06
-	shot.fadeout_time = 0.15
-	shot.filter_enabled = true
-	for b in ["spine", "chest", "upperarm.l", "lowerarm.l", "wrist.l", "hand.l", "handslot.l", "upperarm.r", "lowerarm.r", "wrist.r", "hand.r", "handslot.r", "head"]:
-		shot.set_filter_path(NodePath("Rig_Medium/Skeleton3D:" + b), true)
-	var hit := AnimationNodeAnimation.new()
-	hit.animation = "Hit_A"
-	var hshot := AnimationNodeOneShot.new()
-	hshot.fadein_time = 0.05
-	hshot.fadeout_time = 0.1
-	var ts := AnimationNodeTimeScale.new()
-	bt.add_node("loco", loco)
-	bt.add_node("atk", atk)
-	bt.add_node("shot", shot)
-	bt.add_node("hit", hit)
-	bt.add_node("hshot", hshot)
-	bt.add_node("ts", ts)
-	bt.connect_node("ts", 0, "atk")
-	if hero_id == "ranger":
-		# el arco se lleva siempre de pie: el brazo izquierdo usa la pose de arco tambien al correr
-		var hold := AnimationNodeAnimation.new()
-		hold.animation = "Ranged_Bow_Idle"
-		var arm := AnimationNodeBlend2.new()
-		arm.filter_enabled = true
-		for b in ["upperarm.l", "lowerarm.l", "wrist.l", "hand.l", "handslot.l"]:
-			arm.set_filter_path(NodePath("Rig_Medium/Skeleton3D:" + b), true)
-		bt.add_node("hold", hold)
-		bt.add_node("arm", arm)
-		bt.connect_node("arm", 0, "loco")
-		bt.connect_node("arm", 1, "hold")
-		bt.connect_node("shot", 0, "arm")
-	else:
-		bt.connect_node("shot", 0, "loco")
-	bt.connect_node("shot", 1, "ts")
-	bt.connect_node("hshot", 0, "shot")
-	bt.connect_node("hshot", 1, "hit")
-	bt.connect_node("output", 0, "hshot")
-	htree.tree_root = bt
-	htree.active = true
-	if hero_id == "ranger":
-		htree.set("parameters/arm/blend_amount", 1.0)
-	var atk_len: float = ap.get_animation(style.anim).length
-	htree.set("parameters/ts/scale", clampf(atk_len / maxf(0.35, style.cd * 0.9), 1.0, 2.6))
+	moves = HeroAnim.new()
+	add_child(moves)
+	moves.setup(self, hero, hero_id, style)
 	# anillo bajo el heroe
 	var ring := fx.flat("fx_aura", Vector3.ZERO, 2.0, Color(hdef.color, 0.6), true)
 	ring.reparent(hero.root, false)
@@ -545,9 +491,8 @@ func _update_player(delta: float) -> void:
 	if moving and aim_lock <= 0.0:
 		facing = lerp_angle(facing, atan2(v.x, v.y), minf(1.0, delta * 14.0))
 	hblend = move_toward(hblend, v.length() if moving else 0.0, delta * 6.0)
-	htree.set("parameters/loco/blend_position", hblend)
 	hero.root.position = Vector3(pos.x, 0, pos.y)
-	hero.root.rotation.y = facing
+	moves.tick(delta)
 	hurt_cd = maxf(0.0, hurt_cd - delta)
 	if regen > 0.0:
 		hp = minf(max_hp, hp + max_hp * regen * delta)
@@ -767,7 +712,8 @@ func _spawn_trial_boss() -> void:
 func _place_enemy(z: Dictionary) -> void:
 	var c: Dictionary = z.c
 	c.root.position = Vector3(z.pos.x, 0, z.pos.y)
-	c.root.rotation.y = z.face
+	# giran con peso: los jefes mas despacio que los pequeños
+	c.root.rotation.y = lerp_angle(c.root.rotation.y, z.face, 1.0 - exp(-(8.0 if z.boss else 15.0) * get_process_delta_time()))
 
 
 # ================================================================== ENEMIGOS
@@ -1013,7 +959,7 @@ func _hurt(dmg: float) -> void:
 		stomp_cd = 3.0
 		_stomp()
 	Models.set_overlay(hero.meshes, Models.hurt_mat)
-	htree.set("parameters/hshot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	moves.hurt()
 	fx.number(Vector3(pos.x, 3.0, pos.y), str(int(ceil(d))), Color("#ff4a4a"), 1.2)
 	if hp <= 0.0:
 		if sets.get("fenix", 0) >= 6 and not revived:
@@ -1160,7 +1106,7 @@ func _do_main(lv: int) -> bool:
 func _aim(d: Vector2) -> void:
 	facing = atan2(d.x, d.y)
 	aim_lock = 0.3
-	htree.set("parameters/shot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	moves.strike()
 
 
 ## Corte con barrido: el dibujo y el daño usan el MISMO radio y angulo; cada enemigo
@@ -1633,6 +1579,8 @@ func _hit(z: Dictionary, dmg: float, knock: Vector2, can_crit := true) -> void:
 	if z.flash <= 0.0:
 		Models.set_overlay(z.c.meshes, Models.boss_flash_mat if z.boss else Models.flash_mat)
 	z.flash = 0.06 if z.boss else 0.09
+	if z.c.has("beast"):
+		z.c.anim.flinch()
 	# aplastamiento al recibir el golpe
 	if not z.boss:
 		var m: Node3D = z.c.model
@@ -2101,7 +2049,7 @@ func _end_trial(win: bool) -> void:
 	if sim_mode:
 		Save.last_run = {"win": win, "wave": 0, "gold": 0, "xp": 0}
 		return
-	htree.active = false
+	moves.stop()
 	hero.anim.play(("Cheering" if hero.anim.has_animation("Cheering") else "Idle_A") if win else "Death_A", 0.2)
 	Sfx.play("levelup" if win else "gameover")
 	var v := _open_overlay(Color(0.02, 0.1, 0.08, 0.7) if win else Color(0.2, 0.02, 0.05, 0.7))
@@ -2172,7 +2120,7 @@ func _end(win: bool) -> void:
 	Engine.time_scale = 1.0
 	joy_on = false
 	if not sim_mode:
-		htree.active = false
+		moves.stop()
 		if not win:
 			hero.anim.play("Death_A", 0.1)
 		else:

@@ -133,6 +133,15 @@ func _anim(z: Dictionary, kind: String, speed := 1.0) -> void:
 			z.c.anim.seek(0.0)
 
 
+## Bestias: el zarpazo cae justo a los `hit` segundos. Los demas jefes usan la velocidad de siempre.
+func _strike(z: Dictionary, kind: String, hit: float, speed: float) -> void:
+	var b: Dictionary = Data.BOSSES[z.def]
+	if b.has("beast"):
+		_anim(z, kind, {"attack": 0.87, "swipe": 0.88, "land": 0.07}.get(kind, hit) / hit)
+	else:
+		_anim(z, "attack", speed)
+
+
 func _to_player(z: Dictionary) -> Vector2:
 	var d: Vector2 = g.pos - z.pos
 	return d.normalized() if d.length() > 0.01 else Vector2.RIGHT
@@ -168,12 +177,12 @@ func _start(z: Dictionary, move: String) -> float:
 	var col: Color = Data.BOSSES[z.def].color
 	match move:
 		"slam":
-			_anim(z, "attack", 0.8)
+			_strike(z, "attack", 0.95, 0.8)
 			g.fx.telegraph(z.pos, 5.5, 0.95, RED)
 			_later(z, 0.95, func(): g._shockwave(z.pos, 5.5, z.dmg * 1.3))
 			return 1.35
 		"double_slam":
-			_anim(z, "attack", 0.8)
+			_strike(z, "attack", 0.9, 0.8)
 			var p: Vector2 = z.pos
 			g.fx.telegraph(p, 4.2, 0.9, RED)
 			_later(z, 0.9, func():
@@ -189,7 +198,10 @@ func _start(z: Dictionary, move: String) -> float:
 					var dd := _to_player(z)
 					_face(z, dd)
 					z.dir = dd
-					_anim(z, "attack", 0.6)
+					if Data.BOSSES[z.def].has("windup"):
+						_anim(z, "windup", 1.25)
+					else:
+						_anim(z, "attack", 0.6)
 					g.fx.line_warn(z.pos, dd, 12.0, 0.75)
 					_later(z, 0.75, func():
 						_anim(z, "run", 1.7)
@@ -199,7 +211,7 @@ func _start(z: Dictionary, move: String) -> float:
 		"leap":
 			var from: Vector2 = z.pos
 			var to: Vector2 = g.pos
-			_anim(z, "attack", 0.7)
+			_anim(z, "takeoff", 0.7)
 			g.fx.telegraph(to, 4.0, 1.05, RED)
 			var st := {"t": 0.0}
 			movers.append({"z": z, "fn": func(delta):
@@ -212,6 +224,8 @@ func _start(z: Dictionary, move: String) -> float:
 				if st.t < 1.05:
 					return true
 				z.c.model.position.y = 0.0
+				if Data.BOSSES[z.def].has("land"):
+					_anim(z, "land")
 				g._shockwave(to, 4.0, z.dmg * 1.4)
 				return false})
 			return 1.5
@@ -390,7 +404,7 @@ func _start(z: Dictionary, move: String) -> float:
 			return 3.2
 		"trident":
 			# tres cabezas, tres rayos: la segunda rafaga cae justo en los huecos de la primera
-			_anim(z, "breath", 1.1)
+			_anim(z, "triple")
 			var p: Vector2 = z.pos
 			var a0 := d.angle()
 			for w in range(3):
@@ -447,7 +461,7 @@ func _start(z: Dictionary, move: String) -> float:
 			return 3.1
 		"dive":
 			# sube hasta perderse de vista, la sombra te busca y cae en picado
-			_anim(z, "run", 1.4)
+			_anim(z, "takeoff", 0.85)
 			Sfx.play("whoosh")
 			g.fx.ring(z.pos, 4.0, col, 0.4)
 			g.fx.burst(_v3(z.pos, 0.3), Color(0.75, 0.68, 0.55, 0.7), 16, 6.0, 1.2, 0.7)
@@ -460,7 +474,7 @@ func _start(z: Dictionary, move: String) -> float:
 					m.position.y = 0.0
 					return false
 				if st.t < 0.55:
-					m.position.y = pow(st.t / 0.55, 2.0) * 17.0
+					m.position.y = pow(maxf(0.0, st.t - 0.2) / 0.35, 2.0) * 17.0
 				elif st.t < 1.35:
 					m.position.y = 17.0
 					z.pos = z.pos.move_toward(g.pos, 13.0 * delta)
@@ -474,7 +488,7 @@ func _start(z: Dictionary, move: String) -> float:
 				elif not st.hit:
 					st.hit = true
 					m.position.y = 0.0
-					_anim(z, "attack", 1.6)
+					_anim(z, "land")
 					g._shockwave(st.to, 4.6, z.dmg * 1.4)
 					for i in range(8):
 						g._enemy_shot(st.to, Vector2.RIGHT.rotated(TAU * i / 8.0), z.dmg * 0.4, "boss", 6.0, col)
@@ -483,7 +497,7 @@ func _start(z: Dictionary, move: String) -> float:
 			return 2.9
 		"glacier":
 			# pisotea y del suelo brotan hileras de hielo que frenan
-			_anim(z, "attack", 0.9)
+			_strike(z, "attack", 0.9, 0.9)
 			var p: Vector2 = z.pos
 			var off := d.angle()
 			g.fx.telegraph(p, 3.4, 0.9, RED)
@@ -527,7 +541,7 @@ func _start(z: Dictionary, move: String) -> float:
 
 
 func _cleave(z: Dictionary, d: Vector2) -> void:
-	_anim(z, "attack", 0.75)
+	_strike(z, "swipe", 0.75, 0.75)
 	_face(z, d)
 	var p: Vector2 = z.pos
 	var r := 6.0

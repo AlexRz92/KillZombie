@@ -42,8 +42,11 @@ func _ready() -> void:
 			var b: AABB = m.global_transform * m.get_aabb()
 			bb = b if first else bb.merge(b)
 			first = false
-		if c.anim.skel != null:
-			bb = AABB(Vector3(-0.8, 0, -0.6), Vector3(1.6, 1.9, 1.2))
+		# los modelos con esqueleto se miden por sus huesos
+		for i in range(c.anim.skel.get_bone_count()):
+			var q: Vector3 = c.anim.skel.global_transform * c.anim.skel.get_bone_global_pose(i).origin
+			bb = AABB(q, Vector3.ZERO) if i == 0 else bb.expand(q)
+		bb = bb.grow(0.18)
 		var cam := Camera3D.new()
 		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 		cam.size = maxf(bb.size.y, maxf(bb.size.x, bb.size.z)) * 1.6

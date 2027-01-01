@@ -9,3 +9,6 @@ Aviso del autor: hechas con ayuda de IA (Meshy) y retocadas en Blender. Algunas 
 Geres/new-3d-game: lobo (races/b_wolf), obra propia de ese proyecto, CC0.
 
 Cambios para KillZone (tools/beasts/make.py): repintado, mapa de brillo (grietas y ojos) y pesos de movimiento.
+
+Animaciones del hombre lobo: Universal Animation Library 1 y 2 de Quaternius (quaternius.com), CC0.
+Esqueletos y pesos: tools/beasts/rig.py.
