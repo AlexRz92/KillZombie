@@ -150,8 +150,12 @@ func _put(root: Node3D, path: String, x: float, z: float, sc: float, rot := 0.0,
 func _who(root: Node3D, model: String, x: float, z: float, sc: float, rot: float, anim := "Idle_A") -> void:
 	var def: Dictionary = Data.MODELS[model].duplicate()
 	def["scale"] = sc
-	var c: Dictionary = preload("res://scripts/creatures.gd").build(def) if def.has("file") else Models.character(def)
-	if def.has("file"):
+	var c: Dictionary
+	if def.has("beast"):
+		c = preload("res://scripts/beasts.gd").build(def.beast, sc)
+	else:
+		c = preload("res://scripts/creatures.gd").build(def) if def.has("file") else Models.character(def)
+	if def.has("file") or def.has("beast"):
 		anim = "walk"
 	c.root.position = Vector3(x, 0, z)
 	c.root.rotation.y = rot
@@ -289,6 +293,6 @@ func _volcano(root: Node3D) -> void:
 	for q in [[-5.2, -1.0], [5.3, -0.6], [-3.9, 4.2]]:
 		w._spikes(root, Vector2(q[0], q[1]), rng, cells)
 	_put(root, World.DEAD_TREES[1], -5.0, 1.8, 0.8, 0.4, false, Color(0.3, 0.24, 0.26))
-	_who(root, "magma", 1.5, 2.9, 1.0, -0.1)
+	_who(root, "dragon", 1.3, 2.9, 1.55, -0.15)
 	_who(root, "imp", -1.9, 4.0, 0.62, 0.2)
 	_who(root, "vA", 4.0, 3.6, 1.05, -0.3)

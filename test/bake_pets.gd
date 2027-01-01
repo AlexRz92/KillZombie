@@ -1,9 +1,9 @@
 extends Node
-## Hornea los retratos de las mascotas (assets/ui/pet_*.png).
+## Hornea los retratos de las bestias (assets/ui/pet_*.png).
 const Data = preload("res://scripts/data.gd")
-const Pets = preload("res://scripts/pets.gd")
+const Beasts = preload("res://scripts/beasts.gd")
 func _ready() -> void:
-	for id in Data.PETS:
+	for id in (OS.get_environment("IDS").split(",") if OS.has_environment("IDS") else PackedStringArray(Beasts.DEFS.keys())):
 		var vp := SubViewport.new()
 		vp.size = Vector2i(768, 768)
 		vp.own_world_3d = true
@@ -27,13 +27,13 @@ func _ready() -> void:
 			li.light_color = l[1]
 			li.light_energy = l[2]
 			vp.add_child(li)
-		var c: Dictionary = Pets.build(id)
+		var c: Dictionary = Beasts.build(id)
 		vp.add_child(c.root)
 		for em in c.root.find_children("*", "CPUParticles3D", true, false):
 			em.visible = false
 		c.root.rotation.y = 0.4
-		c.anim.play("idle")
-		c.anim.seek(0.12, true)
+		c.anim.play(OS.get_environment("ANIM") if OS.has_environment("ANIM") else "idle")
+		c.anim.seek(float(OS.get_environment("SEEK")) if OS.has_environment("SEEK") else 0.12, true)
 		await get_tree().process_frame
 		# encuadre segun el tamaño real del modelo
 		var bb := AABB()
@@ -42,6 +42,8 @@ func _ready() -> void:
 			var b: AABB = m.global_transform * m.get_aabb()
 			bb = b if first else bb.merge(b)
 			first = false
+		if c.anim.skel != null:
+			bb = AABB(Vector3(-0.8, 0, -0.6), Vector3(1.6, 1.9, 1.2))
 		var cam := Camera3D.new()
 		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 		cam.size = maxf(bb.size.y, maxf(bb.size.x, bb.size.z)) * 1.6

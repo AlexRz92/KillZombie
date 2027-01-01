@@ -334,6 +334,10 @@ func size_of(path: String) -> Vector3:
 
 func set_overlay(ms: Array, mat: Material) -> void:
 	for mi in ms:
+		if mi.material_override is ShaderMaterial and mi.material_override.get_shader_parameter("rim_col") != null:
+			# bestias: la malla se deforma en el shader, asi que el destello va dentro y no encima
+			mi.material_override.set_shader_parameter("over", mat.albedo_color if mat is BaseMaterial3D else Color(0, 0, 0, 0))
+			continue
 		mi.material_overlay = mat
 
 

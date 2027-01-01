@@ -1,7 +1,0 @@
-Bestias (sable, guiverno, fenix, mamut, hidra, dragon)
-Modelos originales: Grab3D (grab3d.com): Saber-Toothed Cat, Wyvern, Phoenix, Woolly Mammoth, Three-Headed Hydra, Red Dragon.
-Licencia: CC0 1.0 Universal (dominio publico). https://creativecommons.org/publicdomain/zero/1.0/
-Copias tomadas de github.com/oosawak/cc0-monsters y github.com/Geres/new-3d-game (version ligera).
-Aviso del autor: modelos hechos con ayuda de IA (Meshy) y retocados en Blender. Algunas tiendas (Steam) piden declararlo.
-
-Cambios para KillZone (tools/beasts/make.py): repintado oscuro, mapa de brillo (grietas y ojos) y pesos de movimiento.

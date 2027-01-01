@@ -382,6 +382,11 @@ const MODELS := {
 	"vC": {"model": "Knight", "tex": "zombie_knight", "tint": Color(1.0, 0.42, 0.3), "hide": ["HelmetVisor", "Cape"]},
 	"imp": {"file": "Demon.gltf", "scale": 0.5},
 	"magmito": {"file": "Mushnub.gltf", "scale": 0.62, "tint": Color(1.0, 0.42, 0.22)},
+	"hidra": {"beast": "hidra", "scale": 3.0},
+	"dragon": {"beast": "dragon", "scale": 2.6},
+	"guiverno": {"beast": "guiverno", "scale": 2.5},
+	"mamut": {"beast": "mamut", "scale": 2.9},
+	"fenix": {"beast": "fenix", "scale": 2.4},
 	"magma": {"model": "Barbarian_Large", "rig": "L", "tint": Color(0.62, 0.36, 0.34), "scale": 1.2, "lava": true, "crown": "magma", "weapon_r": "skel/Skeleton_Mace_Large.gltf", "hide": ["BearHat"]},
 	"cactito": {"file": "Cactoro.gltf", "scale": 0.5},
 	"pharaoh": {"model": "Skeleton_Mage", "tint": Color(1.0, 0.76, 0.28), "scale": 2.5, "hide": ["_Hat"], "crown": "nemes", "weapon_r": "items/staff.gltf"},
@@ -473,6 +478,21 @@ const BOSSES := [
 	{"id": "magma", "name": "Señor del Magma", "model": "magma", "hp": 1.3, "speed": 1.8, "r": 1.8, "dmg": 1.12,
 		"walk": "Walking_A", "run": "Running_A", "attack": "Melee_2H_Slam", "color": Color(1.0, 0.4, 0.08),
 		"moves": ["erupt", "rain", "triple_charge", "slam", "leap"], "rage": ["cross"], "minion": "imp"},
+	{"id": "hidra", "name": "Hidra Trifauces", "model": "hidra", "hp": 1.2, "speed": 1.9, "r": 2.0, "dmg": 1.05,
+		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "breath": "breath", "color": Color(0.8, 0.35, 1.0),
+		"moves": ["trident", "pools", "charge", "cleave", "summon"], "rage": ["spiral"], "minion": "snake"},
+	{"id": "dragon", "name": "Dragón Ignarok", "model": "dragon", "hp": 1.35, "speed": 1.9, "r": 2.1, "dmg": 1.15,
+		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "breath": "breath", "color": Color(1.0, 0.45, 0.12),
+		"moves": ["fire_breath", "dive", "rain", "cleave", "erupt"], "rage": ["triple_charge"], "minion": "imp"},
+	{"id": "guiverno", "name": "Guiverno Ponzoñoso", "model": "guiverno", "hp": 1.0, "speed": 2.4, "r": 1.8, "dmg": 1.0,
+		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "breath": "breath", "color": Color(0.6, 0.95, 0.2), "kite": true,
+		"moves": ["dive", "fan", "pools", "charge", "volley_ring"], "rage": ["sweep"], "minion": "bat"},
+	{"id": "mamut", "name": "Mamut Glaciar", "model": "mamut", "hp": 1.35, "speed": 1.6, "r": 2.1, "dmg": 1.15,
+		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "breath": "breath", "color": Color(0.45, 0.85, 1.0),
+		"moves": ["glacier", "triple_charge", "slam", "double_slam", "summon"], "rage": ["cross"], "minion": "skeleton"},
+	{"id": "fenix", "name": "Fénix Eterno", "model": "fenix", "hp": 0.95, "speed": 2.3, "r": 1.7, "dmg": 1.0,
+		"walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "summon": "summon", "breath": "breath", "color": Color(1.0, 0.6, 0.15), "kite": true,
+		"moves": ["strafe", "fan", "volley_ring", "erupt", "summon"], "rage": ["spiral"], "minion": "imp"},
 ]
 # vida y daño base segun que jefe de la partida es (1.º a 5.º)
 const BOSS_SLOT_HP := [600.0, 800.0, 1100.0, 1050.0, 1350.0]
@@ -485,19 +505,19 @@ const CHAPTERS := [
 	{"id": "pradera", "name": "Pradera Maldita", "color": Color("#7ad85a"), "hp": 1.0, "dmg": 1.0, "gold": 1.0,
 		"desc": "Donde empezó todo. Hordas de zombis entre árboles y flores.", "short": "Ninguno",
 		"normal": ["zA", "zB", "zC", "zD"], "special": ["runner", "rat", "bat", "frog", "slime", "spider", "snake", "skeleton", "archer", "brute", "bomber", "shaman"],
-		"bosses": [3, 4, 7, 8, 9], "final": 0},
+		"bosses": [3, 4, 7, 9, 13, 15], "final": 0},
 	{"id": "cementerio", "name": "Cementerio Olvidado", "color": Color("#6ad8d0"), "hp": 1.3, "dmg": 1.12, "gold": 1.2,
 		"desc": "De noche los muertos no descansan. Esqueletos, fantasmas y brujos.", "short": "Manos de hueso",
 		"normal": ["gA", "gB", "skel", "zD"], "special": ["runner", "bat", "skeleton", "ghost", "spitter", "spider", "archer", "brute", "bomber", "shaman", "rat"],
-		"bosses": [1, 2, 5, 6, 4], "final": 10},
+		"bosses": [1, 2, 5, 4, 16, 15], "final": 10},
 	{"id": "desierto", "name": "Dunas Ardientes", "color": Color("#ffb648"), "hp": 1.6, "dmg": 1.25, "gold": 1.4,
 		"desc": "Momias, serpientes y cactus vivos bajo un sol que quema.", "short": "Tormentas",
 		"normal": ["mA", "mB"], "special": ["cactling", "snake", "rat", "bat", "runner", "spider", "spitter", "skeleton", "bomber", "brute", "archer"],
-		"bosses": [9, 8, 6, 2, 3], "final": 11},
+		"bosses": [9, 8, 6, 3, 17, 13], "final": 11},
 	{"id": "volcan", "name": "Corazón del Volcán", "color": Color("#ff6a3a"), "hp": 2.2, "dmg": 1.5, "gold": 1.7,
 		"desc": "Tierra partida por la lava. Todo aquí arde y quiere quemarte.", "short": "Erupciones",
 		"normal": ["vA", "vB", "vC"], "special": ["imp", "magmito", "runner", "bat", "skeleton", "bomber", "brute", "spitter", "spider", "archer", "shaman"],
-		"bosses": [6, 2, 3, 8, 5], "final": 12},
+		"bosses": [12, 6, 8, 17, 13, 16], "final": 14},
 ]
 
 const FINAL_WAVE := 20
@@ -664,23 +684,24 @@ static func give_set(it: Dictionary) -> Dictionary:
 # ------------------------------------------------------------------ MASCOTAS
 ## perk = bono fijo para el heroe a nivel 1 (crece 6 % por nivel). dmg = golpe base; ver pets.gd
 const PETS := {
-	"sable": {"view": 1.15, "name": "Sombra", "r": 0, "color": Color("#ff5a48"), "rim": Color("#8f9cff"), "hip": 0.6, "perk": {"spd": 0.03}, "dmg": 6.0,
+	"sable": {"view": 1.15, "name": "Sombra", "r": 0, "color": Color("#ff5a48"), "perk": {"spd": 0.03}, "dmg": 6.0,
 		"desc": "Dientes de sable. Caza gemas y monedas y muerde a quien se cruce", "perk_name": "velocidad"},
-	"guiverno": {"view": 0.88, "name": "Ponzoña", "r": 0, "color": Color("#a6f04a"), "rim": Color("#a8ff80"), "fly": 0.45, "hinge": Vector2(0.24, 0.95), "perk": {"crit": 0.03}, "dmg": 10.0,
-		"desc": "Guiverno. Escupe púas de veneno que atraviesan a los enemigos", "perk_name": "crítico"},
-	"fenix": {"view": 0.88, "name": "Ceniza", "r": 1, "color": Color("#ffa04a"), "rim": Color("#ffb050"), "fly": 0.5, "hinge": Vector2(0.16, 0.95), "embers": 12, "perk": {"hpp": 0.06}, "dmg": 10.0,
-		"desc": "Fénix. Su fuego te cura cada pocos segundos", "perk_name": "vida"},
-	"mamut": {"view": 1.05, "name": "Glaciar", "r": 1, "color": Color("#8adcff"), "rim": Color("#9fe0ff"), "hip": 0.6, "stride": 0.5, "perk": {"cdr": 0.03}, "dmg": 8.0,
-		"desc": "Mamut de hielo. Congela de golpe a grupos enteros", "perk_name": "enfriamiento"},
-	"hidra": {"name": "Trifauces", "r": 2, "color": Color("#d070ff"), "rim": Color("#d080ff"), "hip": 0.48, "sway": 0.12, "perk": {"atkp": 0.07}, "dmg": 17.0,
-		"desc": "Hidra. Embiste y muerde con sus tres cabezas", "perk_name": "ataque"},
-	"dragon": {"view": 0.8, "name": "Ignarok", "r": 3, "color": Color("#ff7a2a"), "rim": Color("#ff8a40"), "hip": 0.65, "stride": 0.55, "hinge": Vector2(0.28, 1.2), "embers": 18, "perk": {"atkp": 0.12}, "dmg": 17.0,
-		"desc": "Dragón de lava. Lanza bolas de fuego que explotan", "perk_name": "ataque"},
+	"grifo": {"view": 0.95, "name": "Tempestad", "r": 0, "color": Color("#ffc84a"), "perk": {"crit": 0.03}, "dmg": 10.0,
+		"desc": "Grifo de tormenta. Lanza plumas como cuchillas que atraviesan", "perk_name": "crítico"},
+	"wendigo": {"view": 0.95, "name": "Ánima", "r": 1, "color": Color("#50ff9a"), "perk": {"hpp": 0.06}, "dmg": 10.0,
+		"desc": "Wendigo. Roba almas y te cura cada pocos segundos", "perk_name": "vida"},
+	"lobo": {"view": 1.1, "name": "Invierno", "r": 1, "color": Color("#8adcff"), "perk": {"cdr": 0.03}, "dmg": 8.0,
+		"desc": "Lobo de escarcha. Su aullido congela a grupos enteros", "perk_name": "enfriamiento"},
+	"licantropo": {"view": 0.95, "name": "Colmillo", "r": 2, "color": Color("#c060ff"), "perk": {"atkp": 0.07}, "dmg": 17.0,
+		"desc": "Hombre lobo. Salta sobre su presa y la destroza a zarpazos", "perk_name": "ataque"},
+	"corcel": {"view": 1.0, "name": "Apocalipsis", "r": 3, "color": Color("#ff7a2a"), "perk": {"atkp": 0.12}, "dmg": 17.0,
+		"desc": "Corcel infernal. Lanza llamaradas que explotan", "perk_name": "ataque"},
 }
 # mascotas de versiones anteriores -> su equivalente de ahora (para no perder lo conseguido)
 const PET_OLD := {
-	"huesitos": "sable", "pinchin": "guiverno", "hongo": "fenix", "fantasma": "mamut", "dino": "hidra", "diablillo": "dragon",
-	"perro": "sable", "abeja": "guiverno", "panda": "fenix", "pinguino": "mamut", "tigre": "hidra", "leon": "dragon",
+	"huesitos": "sable", "pinchin": "grifo", "hongo": "wendigo", "fantasma": "lobo", "dino": "licantropo", "diablillo": "corcel",
+	"perro": "sable", "abeja": "grifo", "panda": "wendigo", "pinguino": "lobo", "tigre": "licantropo", "leon": "corcel",
+	"guiverno": "grifo", "fenix": "wendigo", "mamut": "lobo", "hidra": "licantropo", "dragon": "corcel",
 }
 const EGG_COST := 1500
 const EGG_ODDS := [0.50, 0.33, 0.14, 0.03]

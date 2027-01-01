@@ -2,9 +2,8 @@ extends RefCounted
 ## Mascota que acompaña al heroe en la partida. Cada una ayuda a su manera (ver Data.PETS).
 
 const Data = preload("res://scripts/data.gd")
-const DIR := "res://assets/models/pets/"
 const SIZE := 1.4             # en la partida, para que se luzcan al lado del heroe (2,5)
-const Rig = preload("res://scripts/beast_rig.gd")
+const Beasts = preload("res://scripts/beasts.gd")
 
 var g                         # la partida (game.gd)
 var id := ""
@@ -15,78 +14,8 @@ var face := 0.0
 var mult := 1.0
 var cd := 1.0
 var act := 0.0                # tiempo que queda de la animacion de ataque
-var dash := {}                # embestida de la hidra
+var dash := {}                # salto del hombre lobo
 var side := 1.0
-
-
-## Modelo de una mascota (Grab3D, CC0). La usan la partida y la pantalla de mascotas.
-static func build(pid: String) -> Dictionary:
-	var d: Dictionary = Data.PETS[pid]
-	var root := Node3D.new()
-	var model := Node3D.new()
-	root.add_child(model)
-	var inst: Node3D = load(DIR + pid + ".glb").instantiate()
-	model.add_child(inst)
-	var m := ShaderMaterial.new()
-	m.shader = load(DIR + "beast.gdshader")
-	var ms: Array = Models.meshes(inst)
-	var skin: BaseMaterial3D = ms[0].mesh.surface_get_material(0)
-	m.set_shader_parameter("tex", skin.albedo_texture)
-	m.set_shader_parameter("glow", skin.emission_texture)
-	m.set_shader_parameter("rim_col", d.rim)
-	m.set_shader_parameter("hinge", d.get("hinge", Vector2(0.2, 1.0)))
-	m.set_shader_parameter("hip", d.get("hip", 0.5))
-	m.set_shader_parameter("stride", d.get("stride", 0.7))
-	m.set_shader_parameter("neck_sway", d.get("sway", 0.05))
-	for mi in ms:
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.material_override = m
-		mi.extra_cull_margin = 1.0
-	var rig := Rig.new()
-	rig.mats = [m]
-	rig.model = model
-	rig.fly = d.get("fly", 0.0)
-	rig.wings = d.has("hinge")
-	root.add_child(rig)
-	if d.has("embers"):
-		model.add_child(_embers(d.embers, d.color, 0.9 + rig.fly))
-	return {"root": root, "model": model, "anim": rig, "meshes": ms}
-
-
-## Brasas que suben del cuerpo.
-static func _embers(n: int, col: Color, y: float) -> CPUParticles3D:
-	var em := CPUParticles3D.new()
-	em.amount = n
-	em.lifetime = 0.9
-	em.preprocess = 0.9
-	em.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	em.emission_sphere_radius = 0.55
-	em.direction = Vector3.UP
-	em.spread = 14.0
-	em.gravity = Vector3(0, 1.3, 0)
-	em.initial_velocity_min = 0.4
-	em.initial_velocity_max = 0.9
-	em.scale_amount_min = 0.07
-	em.scale_amount_max = 0.18
-	var gr := Gradient.new()
-	gr.set_color(0, Color(col.lightened(0.5), 0.0))
-	gr.add_point(0.25, Color(col, 0.85))
-	gr.set_color(gr.get_point_count() - 1, Color(col.darkened(0.4), 0.0))
-	em.color_ramp = gr
-	var q := QuadMesh.new()
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.albedo_texture = load("res://assets/sprites/fx_glow.png")
-	m.vertex_color_use_as_albedo = true
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.billboard_keep_scale = true
-	q.material = m
-	em.mesh = q
-	em.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	em.position = Vector3(0, y, -0.1)
-	return em
 
 
 func setup(game) -> void:
@@ -97,8 +26,7 @@ func setup(game) -> void:
 		return
 	def = Data.PETS[id]
 	mult = Data.pet_mult(Save.pets[id].lvl)
-	c = build(id)
-	c.model.scale = Vector3.ONE * SIZE
+	c = Beasts.build(id, SIZE)
 	var sh: MeshInstance3D = g.fx.flat("fx_shadow", Vector3.ZERO, 1.0, Color(0, 0, 0, 0.45), false)
 	sh.reparent(c.root, false)
 	sh.position = Vector3(0, 0.03, 0)
@@ -150,7 +78,7 @@ func update(delta: float) -> void:
 				if z != null:
 					cd = 0.9
 					_strike(z, 1.0)
-		"guiverno":
+		"grifo":
 			if cd <= 0.0:
 				var z = g._nearest(pos, 9.0)
 				if z != null:
@@ -159,18 +87,18 @@ func update(delta: float) -> void:
 					for i in range(3):
 						_spine(((z.pos - pos) as Vector2).normalized().rotated((i - 1) * 0.22))
 					Sfx.play("kunai", -12.0)
-		"fenix":
+		"wendigo":
 			if cd <= 0.0 and g.hp < g.max_hp:
 				cd = 7.0
 				act = 0.8
 				_anim("cast")
 				g.hp = minf(g.max_hp, g.hp + g.max_hp * 0.045 * mult)
-				var col := Color(1.0, 0.62, 0.2)
+				var col := Color(0.3, 1.0, 0.6)
 				g.fx.ring(g.pos, 1.8, col, 0.5, 0.08, 0.2)
 				g.fx.burst(Vector3(g.pos.x, 0.8, g.pos.y), col, 12, 1.6, 0.4, 0.9, 2.5, "fx_glow", true)
 				g.fx.number(Vector3(g.pos.x, 3.2, g.pos.y), "+%d" % int(g.max_hp * 0.045 * mult), Color("#7aff9a"), 1.0)
 				Sfx.play("upgrade", -12.0)
-		"mamut":
+		"lobo":
 			if cd <= 0.0:
 				var z = g._nearest(pos, 7.0)
 				if z != null:
@@ -189,7 +117,7 @@ func update(delta: float) -> void:
 								o["stun"] = maxf(o.get("stun", 0.0), 0.8)
 							g._hit(o, _dmg(), Vector2.ZERO, false)
 					Sfx.play("frost", -12.0)
-		"hidra":
+		"licantropo":
 			if not dash.is_empty():
 				dash.t -= delta
 				var z: Dictionary = dash.z
@@ -198,14 +126,14 @@ func update(delta: float) -> void:
 				if z.dead or dash.t <= 0.0:
 					dash = {}
 				elif pos.distance_to(z.pos) < z.r + 1.3:
-					# una mordida por cabeza
+					# tres zarpazos seguidos
 					_strike(z, 0.4)
 					var tw: Tween = c.root.create_tween()
 					for i in range(3):
 						tw.tween_callback(func():
 							if g.state != "play":
 								return
-							g.fx.impact(Vector3(z.pos.x + (i - 1) * 0.5, 1.0 + 0.3 * i, z.pos.y), Color(0.85, 0.4, 1.0))
+							g.fx.impact(Vector3(z.pos.x + (i - 1) * 0.5, 1.0 + 0.3 * i, z.pos.y), Color(0.8, 0.5, 1.0))
 							if i > 0 and not z.dead:
 								_anim("idle")
 								_strike(z, 0.4))
@@ -216,7 +144,7 @@ func update(delta: float) -> void:
 				if z != null:
 					cd = 1.5
 					dash = {"z": z, "t": 0.7}
-		"dragon":
+		"corcel":
 			if cd <= 0.0:
 				var z = g._nearest(pos, 9.0)
 				if z != null:
@@ -261,7 +189,7 @@ func _spine(d: Vector2) -> void:
 	m.radial_segments = 6
 	var mi := MeshInstance3D.new()
 	mi.mesh = m
-	mi.material_override = g.fx._flat_mat(Color(0.8, 1.0, 0.45))
+	mi.material_override = g.fx._flat_mat(Color(1.0, 0.82, 0.35))
 	mi.rotation.x = PI / 2.0
 	n.add_child(mi)
 	g.add_child(n)

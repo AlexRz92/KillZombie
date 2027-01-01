@@ -1,7 +1,7 @@
 extends "res://scripts/page_kit.gd"
 ## Mascotas: la elegida se ve en 3D, abajo la coleccion y los huevos.
 
-const Pets = preload("res://scripts/pets.gd")
+const Beasts = preload("res://scripts/beasts.gd")
 
 var sel := ""
 var content: VBoxContainer
@@ -94,7 +94,7 @@ func _show_model() -> void:
 		return
 	shown = sel
 	clear(spin)
-	model = Pets.build(sel)
+	model = Beasts.build(sel)
 	model.model.scale = Vector3.ONE * Data.PETS[sel].get("view", 1.0)
 	spin.add_child(model.root)
 	model.anim.play("idle")
