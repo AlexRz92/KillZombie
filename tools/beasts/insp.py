@@ -1,7 +1,7 @@
 import json,struct,sys,io,os,numpy as np
 from PIL import Image,ImageDraw
 B=os.environ.get('BEASTS','new-3d-game/game/assets/beasts')+'/'   # copia de github.com/Geres/new-3d-game
-SRC={'hidra':B+'hydra.glb','guiverno':B+'wyvern.glb','fenix':B+'phoenix.glb','mamut':B+'mammoth.glb','sable':B+'sabertooth_tiger.glb','dragon':B+'dragon.glb','grifo':B+'griffin.glb','wendigo':B+'spirit_stag.glb','lobo':B+'../races/b_wolf.glb','corcel':B+'unicorn.glb'}
+SRC={'devorador':B+'horror_monster.glb','guiverno':B+'wyvern.glb','fenix':B+'phoenix.glb','mamut':B+'mammoth.glb','sable':B+'sabertooth_tiger.glb','dragon':B+'dragon.glb','grifo':B+'griffin.glb','wendigo':B+'spirit_stag.glb','lobo':B+'../races/b_wolf.glb','corcel':B+'unicorn.glb'}
 RIG={'licantropo':B+'werewolf.glb'}
 CT={5120:np.int8,5121:np.uint8,5122:np.int16,5123:np.uint16,5125:np.uint32,5126:np.float32}
 N={'SCALAR':1,'VEC2':2,'VEC3':3,'VEC4':4,'MAT4':16}

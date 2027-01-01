@@ -7,7 +7,7 @@ from scipy.spatial.transform import Rotation as Ro, Slerp
 MAP={'Hips':'pelvis','Spine02':'spine_01','Spine01':'spine_02','Spine':'spine_03','neck':'neck_01','Head':'Head'}
 for S,s in(('Left','_l'),('Right','_r')): MAP.update({S+'UpLeg':'thigh'+s,S+'Leg':'calf'+s,S+'Foot':'foot'+s,S+'ToeBase':'ball'+s,S+'Shoulder':'clavicle'+s,S+'Arm':'upperarm'+s,S+'ForeArm':'lowerarm'+s,S+'Hand':'hand'+s})
 CLIPS={'idle':('UAL2','Zombie_Idle_Loop'),'walk':('UAL2','Zombie_Walk_Fwd_Loop'),'jog':('UAL1','Jog_Fwd_Loop'),'run':('UAL1','Sprint_Loop'),'claw_a':('UAL2','Sword_Regular_A'),'claw_a_rec':('UAL2','Sword_Regular_A_Rec'),'claw_b':('UAL2','Sword_Regular_B'),'claw_b_rec':('UAL2','Sword_Regular_B_Rec'),
- 'hook':('UAL2','Melee_Hook'),'hook_rec':('UAL2','Melee_Hook_Rec'),'combo':('UAL2','Sword_Regular_Combo'),'scratch':('UAL2','Zombie_Scratch'),'roar':('UAL2','Chest_Open'),'death':('UAL1','Death01'),'hit':('UAL1','Hit_Chest'),'leap':('UAL2','NinjaJump_Start'),'land':('UAL2','NinjaJump_Land'),'smash':('UAL2','OverhandThrow')}
+ 'hook':('UAL2','Melee_Hook'),'hook_rec':('UAL2','Melee_Hook_Rec'),'combo':('UAL2','Sword_Regular_Combo'),'scratch':('UAL2','Zombie_Scratch'),'roar':('UAL2','Chest_Open'),'death':('UAL1','Death01'),'hit':('UAL1','Hit_Chest'),'leap':('UAL2','NinjaJump_Start'),'land':('UAL2','NinjaJump_Land'),'smash':('UAL2','OverhandThrow'),'spell_in':('UAL1','Spell_Simple_Enter'),'spell':('UAL1','Spell_Simple_Idle_Loop'),'spell_shoot':('UAL1','Spell_Simple_Shoot'),'spell_out':('UAL1','Spell_Simple_Exit'),'crouch':('UAL1','Crouch_Idle_Loop')}
 def quat(a): return Ro.from_quat(a)
 class Sk:
     def __init__(s,f):
@@ -39,6 +39,7 @@ class Sk:
 def arc(a,b):
     a=a/np.linalg.norm(a); b=b/np.linalg.norm(b); return Ro.align_vectors([b],[a])[0]
 if __name__=='__main__':
+    digit='devorador' in sys.argv[1]   # apoya la punta del pie: se respeta su postura
     t=Sk(sys.argv[1]); src={k:Sk(sys.argv[2]+'/'+k+'.glb') for k in('UAL1','UAL2')}; tn={n:i for i,n in enumerate(t.names)}
     # reposo del objetivo = matrices inversas de la piel
     Gt,Pt=t.fk(t.T,t.Q); sk=t.j['skins'][0]; ib=t.acc(sk['inverseBindMatrices']).reshape(-1,4,4).transpose(0,2,1)
@@ -54,7 +55,7 @@ if __name__=='__main__':
         ts,T,Q=s.clip(nm); C={}
         for b,c in child.items():
             if b in MAP and c in MAP and b not in('Hips','Spine02','Spine01','Spine','neck'):
-                C[b]=arc(RP[tn[c]]-RP[tn[b]],SP[sn[MAP[c]]]-SP[sn[MAP[b]]])
+                C[b]=Ro.identity() if digit and b.endswith('Foot') else arc(RP[tn[c]]-RP[tn[b]],SP[sn[MAP[c]]]-SP[sn[MAP[b]]])
         hs=sn['pelvis']; ratio=(RP[tn['Hips']][1]-min(RP[tn['LeftFoot']][1],RP[tn['RightFoot']][1]))/(SP[hs][1]-min(SP[sn['foot_l']][1],SP[sn['foot_r']][1]))
         RQ={b:[] for b in MAP}; HT=[]
         for f in range(len(ts)):
@@ -69,6 +70,8 @@ if __name__=='__main__':
             d=(P[hs]-SP[hs])*ratio
             if nm.endswith('Loop') or 'Sword' in nm or 'Jump' in nm: d[[0,2]]*=0.6
             HT.append(RP[tn['Hips']]+d)
+        hx=np.array([s.fk(T[f],Q[f])[1][sn['hand_r']]*1 for f in range(len(ts))]); v=np.linalg.norm(np.diff(hx,axis=0),axis=1)*30; hx2=np.array([s.fk(T[f],Q[f])[1][sn['hand_l']]*1 for f in range(len(ts))]); v2=np.linalg.norm(np.diff(hx2,axis=0),axis=1)*30
+        print('%-11s %.2fs'%(key,ts[-1]),'D',[int(round(x)) for x in v[::2]],'I',[int(round(x)) for x in v2[::2]])
         anims.append((key,ts,RQ,np.array(HT)))
     # escribe: se conserva el modelo y se cambian las animaciones
     j=t.j; raw=[t.bn]; off=len(t.bn); off+=-off%4; raw=[t.bn+b'\0'*(off-len(t.bn))]; ba=j['accessors']; bv=j['bufferViews']

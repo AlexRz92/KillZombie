@@ -137,7 +137,9 @@ func _anim(z: Dictionary, kind: String, speed := 1.0) -> void:
 ## Bestias: el zarpazo cae justo a los `hit` segundos. Los demas jefes usan la velocidad de siempre.
 func _strike(z: Dictionary, kind: String, hit: float, speed: float) -> void:
 	var b: Dictionary = Data.BOSSES[z.def]
-	if b.has("beast"):
+	if z.c.anim.has_method("timed"):
+		z.c.anim.timed(kind, hit)
+	elif b.has("beast"):
 		_anim(z, kind, {"attack": 0.87, "swipe": 0.88, "land": 0.07}.get(kind, hit) / hit)
 	else:
 		_anim(z, "attack", speed)
@@ -488,33 +490,58 @@ func _start(z: Dictionary, move: String) -> float:
 				return true})
 			_later(z, 0.9, func(): Sfx.play("bolt"))
 			return 3.2
-		"trident":
-			# tres cabezas, tres rayos: la segunda rafaga cae justo en los huecos de la primera
-			_anim(z, "triple")
-			var p: Vector2 = z.pos
-			var a0 := d.angle()
-			for h in range(3):
-				_charge(z, 0.72, col, 0.38, h)
-			for w in range(3):
-				_later(z, 0.85 * w + 0.01, func():
-					var dirs: Array = []
-					for i in range(-1, 2):
-						dirs.append(Vector2.RIGHT.rotated(a0 + i * 0.52 + (0.26 if w == 1 else 0.0)))
-					for dd in dirs:
-						g.fx.line_warn(p + dd * 1.6, dd, 13.5, 0.75, 1.9)
-					_later(z, 0.75, func():
-						# cada rayo sale de la boca de su cabeza, una detras de otra
-						for h in range(3):
-							var dd: Vector2 = dirs[[1, 2, 0][h]]
-							_later(z, 0.01 + 0.1 * h, func():
-								g.fx.spark(_mz(z, h), 2.4, col.lightened(0.4), 0.14, 3.0)
-								g.fx.beam(_mz(z, h), _v3(p + dd * 15.0, 0.4), 0.42, col, 0.4)
-								g.fx.blast(p + dd * 13.0, 1.6, col.lightened(0.6), col)
-								if _line_hit(p, dd, 15.0, 0.9):
-									g._hurt(z.dmg * 0.9)
-								g.shake = maxf(g.shake, 0.6)
-								Sfx.play("bolt", -5.0))))
-			return 2.7
+		"frenzy":
+			# tres zarpazos seguidos, cada uno echandose encima
+			for i in range(3):
+				_later(z, 0.82 * i + 0.01, func():
+					var from: Vector2 = z.pos
+					var dd := _to_player(z)
+					_face(z, dd)
+					var hitp := from + dd * 4.4
+					g.fx.telegraph(hitp, 2.7, 0.6, RED)
+					z.c.anim.timed(["claw_a", "claw_b", "swipe"][i], 0.6)
+					var st := {"t": 0.0}
+					movers.append({"z": z, "fn": func(delta):
+						st.t += delta
+						if z.dead:
+							return false
+						z.pos = from + dd * 2.2 * smoothstep(0.36, 0.6, st.t)
+						return st.t < 0.6})
+					_later(z, 0.6, func():
+						g.fx.slash(_v3(z.pos), dd.angle(), 4.6, 0.95, Color(1.0, 0.2, 0.28), 0.22, false, i % 2 == 0)
+						g.fx.spark(Muzzle.bone(z.c, "RightHand" if i % 2 == 0 else "LeftHand"), 1.8, Color(1.0, 0.5, 0.5), 0.12, 3.0)
+						g.shake = maxf(g.shake, 0.6)
+						Sfx.play("slash")
+						if hitp.distance_to(g.pos) < 2.9:
+							g._hurt(z.dmg)))
+			return 2.75
+		"shriek":
+			# alarido: se echa atras, grita y la onda sale de la boca en abanico
+			z["turn"] = 14.0
+			for w in range(2):
+				_later(z, 1.25 * w + 0.01, func():
+					var dd := _to_player(z)
+					_face(z, dd)
+					_anim(z, "scream")
+					_charge(z, 0.55, col, 0.4)
+					for k in range(-1, 2):
+						g.fx.line_warn(z.pos + dd * 1.0, dd.rotated(k * 0.34), 11.0, 0.62, 2.9)
+					_later(z, 0.62, func():
+						Sfx.play("roar", 1.0)
+						Sfx.buzz(120)
+						g.shake = maxf(g.shake, 1.0)
+						var m := _mz(z)
+						g.fx.spark(m, 2.6, Color(1.0, 0.6, 0.6), 0.2, 3.0)
+						for k in range(6):
+							_later(z, 0.01 + 0.055 * k, func(): _sonic(m, dd, 1.5 + 1.9 * k, col))
+						var rel: Vector2 = g.pos - z.pos
+						_later(z, 0.02 + 0.03 * minf(10.0, rel.length()), func():
+							rel = g.pos - z.pos
+							if rel.length() < 12.0 and (rel.length() < 1.6 or absf(dd.angle_to(rel)) < 0.56):
+								g.player_slow = maxf(g.player_slow, 1.0)
+								g._hurt(z.dmg * 1.15))))
+			_later(z, 2.5, func(): z.erase("turn"))
+			return 2.6
 		"fire_breath":
 			# chorro de fuego que te persigue despacio: hay que rodear al dragon
 			_anim(z, "breath", 0.8)
@@ -805,3 +832,31 @@ func rebirth(z: Dictionary) -> bool:
 		Sfx.play("roar", 2.0)
 		Sfx.buzz(260))
 	return true
+
+
+## Un arco de la onda de un grito: aro vertical que se abre al alejarse de la boca.
+func _sonic(m: Vector3, d: Vector2, far: float, col: Color) -> void:
+	var t := TorusMesh.new()
+	t.inner_radius = 0.9
+	t.outer_radius = 1.0
+	t.rings = 24
+	t.ring_segments = 6
+	var mi := MeshInstance3D.new()
+	mi.mesh = t
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mt.albedo_color = Color(col.lightened(0.35), 0.75)
+	mi.material_override = mt
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.add_child(mi)
+	var end := _v3(_xz(m) + d * far, lerpf(m.y, 1.1, clampf(far / 9.0, 0.0, 1.0)))
+	mi.position = m.lerp(end, 0.6)
+	mi.quaternion = Quaternion(Vector3.UP, (end - m).normalized())
+	var r := 0.45 + far * 0.34
+	mi.scale = Vector3(r * 0.5, 1.0, r * 0.5)
+	var tw := mi.create_tween().set_parallel()
+	tw.tween_property(mi, "position", end, 0.22)
+	tw.tween_property(mi, "scale", Vector3(r, 1.0, r), 0.28).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mt, "albedo_color:a", 0.0, 0.3)
+	tw.chain().tween_callback(mi.queue_free)

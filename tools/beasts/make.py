@@ -27,7 +27,7 @@ CFG={
  'guiverno':dict(h=1.75,wing=(.13,.45),hip=0,mid=0,tail=-.25,neck=.2,rad=.7),
  'fenix':dict(h=1.7,wing=(.09,.30),hip=0,mid=0,tail=-9,neck=.2,rad=.7),
  'mamut':dict(h=1.55,hip=.38,mid=0,tail=-.95,neck=.35,rad=.9),
- 'hidra':dict(h=1.55,hip=.30,mid=.12,tail=-.3,neck=.25,rad=.8),
+ 'devorador':dict(h=2.0,hip=0,mid=0,tail=-9,neck=9,rad=.6),
  'grifo':dict(h=1.55,wing=(.16,.42),hip=.30,mid=0,tail=-.45,neck=.25,rad=.8),
  'wendigo':dict(h=1.95,hip=.42,mid=0,tail=-.75,neck=.3,rad=.7),
  'corcel':dict(h=1.75,hip=.42,mid=0,tail=-.55,neck=.4,rad=.7),
@@ -160,14 +160,14 @@ for n,f in SRC.items():
         B=ramp(np.clip((lum-.05)*1.7,0,1),['070b16','142036','2c4664','6f9cc0','e6f6ff'])*(1-white)+hexc('f2f8ff')*white
         fr=ss(.62,.95,Y)[...,None]*np.clip(noise(PM*9),0,1)[...,None]; B=B*(1-.55*fr)+hexc('d8f0ff')*.55*fr
         cr=cracks(PM,3.6,.10)*ss(.12,.3,Y); E+=cr[...,None]*hexc('38c8ff')*1.0
-    if n=='hidra':
-        red=np.clip((A[...,0]-A[...,1]*1.35)*5,0,1)[...,None]
-        B=ramp(np.clip((lum-.05)*1.5,0,1),['0a0610','25123a','4c2670','a884c0','f2e6d8'])*(1-red)+ramp(np.clip(lum*2.2,0,1),['1a0512','7a0f4a','ff3aa0'])*red
-        cr=cracks(PM,4.2,.08)*ss(.1,.3,Y); E+=cr[...,None]*hexc('c030ff')*.9+red*np.clip(lum*1.6,0,1)*hexc('ff2a90')*.45
+    if n=='devorador':
+        B=ramp(np.clip((lum-.10)*1.55,0,1),['12060a','4a141c','8a5148','c9a890','f2e6d2'])      # carne oscura en los huecos, hueso palido en lo que sobresale
+        rib=(ss(.50,.56,Y)*(1-ss(.80,.84,Y)))[...,None]; E+=rib*np.clip(.34-lum,0,1)*3.2*hexc('ff1a30')          # el pecho arde por dentro, entre las costillas
+        hand=ss(.34,.40,np.abs(PM[...,0]))[...,None]*(1-ss(.42,.50,Y))[...,None]; B=B*(1-.55*hand)+hexc('5a0a12')*.55*hand
     if n=='dragon':
         w=np.clip((lum-.6)*5,0,1)
         B=ramp(np.clip((lum-.04)*1.55,0,1),['0a0405','2a0a0a','7a1410','e0481c','ffd08a'])*(1-w)+hexc('ffeccc')*w
-        cr=cracks(PM,3.4,.10)*ss(.06,.2,Y); E+=cr[...,None]*hexc('ff7a10')*1.1; B*=1-.5*cr[...,None]
+        cara=ss(.56,.61,Y)*ss(.50,.60,PM[...,2])*(np.abs(PM[...,0]+.1)<.42); cr=cracks(PM,3.4,.10)*ss(.06,.2,Y)*(1-cara); E+=cr[...,None]*hexc('ff7a10')*1.1; B*=1-.5*cr[...,None]
         mem=ss(.35,.8,np.abs(PM[...,0]))*ss(.45,.6,Y); E+=(mem*np.clip(lum[...,0]-.2,0,1))[...,None]*hexc('ff4a08')*.9
     if n=='grifo':
         gold=np.clip((A[...,0]-A[...,2])*3-.25,0,1)[...,None]

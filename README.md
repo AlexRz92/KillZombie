@@ -32,7 +32,7 @@ Sobrevive a hordas de zombis, esqueletos, bestias y espectros vistos desde arrib
 ## Arte
 - Personajes, armas y escenario: paquetes **KayKit** de Kay Lousberg (www.kaylousberg.com), licencia CC0.
 - Monstruos: **Ultimate Monsters** y **Easy Animated Enemies** de Quaternius (quaternius.com), licencia CC0.
-- Bestias (mascotas y cinco jefes): modelos de **Grab3D** (grab3d.com), hechos con ayuda de IA según su autor, y el lobo de **Geres/new-3d-game**; todo CC0. Repintados y animados para KillZone con `tools/beasts/make.py`. El esqueleto lo ponen `tools/beasts/rig.py` y `scripts/beast_rig.gd`; las animaciones del hombre lobo son de la **Universal Animation Library** de Quaternius (CC0), pasadas con `tools/beasts/retarget.py`.
+- Bestias (mascotas y cinco jefes): modelos de **Grab3D** (grab3d.com), hechos con ayuda de IA según su autor, y el lobo de **Geres/new-3d-game**; todo CC0. Repintados y animados para KillZone con `tools/beasts/make.py`. El esqueleto lo ponen `tools/beasts/rig.py` y `scripts/beast_rig.gd`; las animaciones del hombre lobo y del Devorador son de la **Universal Animation Library** de Quaternius (CC0), pasadas con `tools/beasts/retarget.py`.
 - Zombis: texturas de KayKit recoloreadas con `tools/gen_zombie_tex.py`.
 - Efectos, suelo, íconos, interfaz y sonidos: creados por código (`scripts/fx.gd`, `scripts/world.gd`, `tools/gen_items.py`, `tools/gen_sfx.py`).
 

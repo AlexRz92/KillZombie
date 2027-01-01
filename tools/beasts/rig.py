@@ -22,10 +22,7 @@ R['wendigo']=dict(body=[[-.28,.86,-.38],[-.13,.84,-.10],[.0,.86,.18]],neck=[[.0,
 R['mamut']=dict(body=[[-.09,.82,-.66],[-.09,.92,-.25],[-.09,1.0,.15]],neck=[[-.05,1.10,.40]],head=[[0,1.15,.58],[.03,1.0,.78]],tail=[[-.09,.85,-.96],[-.07,.62,-1.08],[-.05,.38,-1.12]],trunk=[[.05,.95,.84],[.10,.74,.90],[.13,.52,.92],[.14,.38,.84],[.14,.40,.72]],
  hx=[[[.17,.88,.86],[.42,.66,1.12]],[[-.08,.88,.84],[-.08,.62,.96]]],
  fl=[[.13,.74,.10],[.17,.42,.14],[.15,.14,.09],[.14,.02,.13]],fr=[[-.31,.74,.24],[-.35,.42,.26],[-.31,.14,.25],[-.34,.02,.30]],bl=[[.12,.72,-.72],[.17,.45,-.68],[.10,.18,-.87],[.11,.02,-.84]],br=[[-.30,.72,-.70],[-.33,.45,-.66],[-.34,.18,-.80],[-.34,.02,-.76]])
-R['hidra']=dict(body=[[-.04,.50,.02],[-.07,.51,.28],[-.10,.54,.55]],neck=[[-.09,.74,.60],[-.11,1.0,.57],[-.09,1.22,.60]],head=[[.03,1.34,.66],[.28,1.21,.70]],
- necka=[[-.24,.70,.54],[-.29,.90,.44],[-.30,1.05,.35]],heada=[[-.36,1.15,.31],[-.41,1.0,.36]],neckb=[[.09,.70,.64],[.12,.90,.71],[.15,1.04,.76]],headb=[[.26,1.12,.83],[.45,1.0,.99]],
- tail=[[.02,.42,-.14],[.10,.28,-.33],[.30,.11,-.49],[.52,.13,-.67],[.62,.28,-.90],[.45,.48,-.98],[.25,.53,-.90]],
- fl=[[.05,.52,.58],[.07,.34,.49],[.19,.15,.56],[.21,.03,.74]],fr=[[-.32,.52,.56],[-.43,.34,.48],[-.47,.15,.56],[-.5,.03,.74]],bl=[[.04,.46,.0],[.09,.34,.10],[.19,.16,-.10],[.26,.03,.07]],br=[[-.18,.46,.05],[-.22,.33,.17],[-.28,.16,-.02],[-.32,.03,.15]])
+R['devorador']=dict(human=True,body=[[0,1.15,.03],[0,1.28,.04],[0,1.53,.0]])
 R['dragon']=dict(body=[[.15,.80,-.32],[-.04,.83,.02],[-.28,.90,.36]],neck=[[-.34,1.18,.50],[-.33,1.43,.54]],head=[[-.22,1.62,.68],[.06,1.47,.92]],
  tail=[[.34,.74,-.48],[.62,.58,-.62],[.90,.40,-.72],[1.20,.25,-.76],[1.42,.35,-.82],[1.45,.62,-.86]],
  wl=[[.08,1.10,None],[.45,1.32,None],[.32,2.03,None],[.90,1.86,None],[1.40,1.42,None]],wr=[[-.42,1.22,None],[-.62,1.40,None],[-.86,2.03,None],[-1.10,1.90,None],[-1.42,1.5,None]],
@@ -55,8 +52,6 @@ def build(n,src,out):
         if k in c: c[k]=[[i,zfix(a),zfix(b)] for i,a,b in c[k]]
     B=[]; ix={}   # nombre, padre, posicion, segmentos, factor
     def add(nm,par,pos,segs,fac=1.0,sub=0.0): ix[nm]=len(B); B.append([nm,ix.get(par,-1),np.array(pos,float),segs,fac,sub])
-    b=c['body']; wid=np.percentile(np.abs(P[:,0]-b[1][0])[(np.abs(P[:,2]-b[1][2])<.1)&(P[:,1]>b[1][1]-.15)],60)
-    add('root',None,b[0],[(b[0],b[1])],1,wid*.55); add('spine','root',b[1],[(b[1],b[2])],1,wid*.55); nk=c['neck']; add('chest','spine',b[2],[(b[2],nk[0])],1,wid*.55)
     def chain(pre,par,pts,end=None,fac=1.0,sub=0):
         for i,q in enumerate(pts):
             e=pts[i+1] if i+1<len(pts) else end
@@ -64,19 +59,31 @@ def build(n,src,out):
             add(pre+str(i+1),par if i==0 else pre+str(i),q,[(q,e)],fac,sub)
     def headf(nk,hd,pre,hn,extra):
         chain(pre,'chest',nk,hd[0]); add(hn,pre+str(len(nk)),hd[0],[(hd[0],hd[1])]+[tuple(x) for x in extra]); add(hn+'_end',hn,hd[1],[])
-    headf(nk,c['head'],'neck','head',c.get('hx',[]))
-    for s in 'ab':
-        if 'neck'+s in c: headf(c['neck'+s],c['head'+s],'neck'+s,'head'+s,[])
-    if 'trunk' in c: chain('trunk','head',c['trunk'])
-    chain('tail','root',c['tail'])
-    for s in('wl','wr'):
-        if s in c:
-            chain(s,'chest',c[s])
-            for i,a,q in c.get(s+'x',[]): B[ix[s+str(i)]][3].append((a,q))
-    for s in('fl','fr','bl','br'):
-        if s in c:
-            q=c[s]; par='chest' if s[0]=='f' else 'root'
-            add(s+'1',par,q[0],[(np.array(q[0])*.55+np.array(q[1])*.45,q[1])],1.0); add(s+'2',s+'1',q[1],[(q[1],q[2])]); add(s+'3',s+'2',q[2],[(q[2],q[3])]); add(s+'4',s+'3',q[3],[])
+    b=c['body']
+    if c.get('human'):   # esqueleto de persona, con los nombres que espera retarget.py
+        wid=.16
+        add('Hips',None,[0,1.15,.03],[([-.07,1.12,.05],[.07,1.12,.05]),([0,1.12,.04],[0,1.27,.04])],1,.05); add('Spine02','Hips',[0,1.28,.04],[([0,1.28,.04],[0,1.40,.03])],1,.06); add('Spine01','Spine02',[0,1.40,.03],[([0,1.40,.03],[0,1.53,.02])],1,.08)
+        add('Spine','Spine01',[0,1.53,.01],[([0,1.53,.02],[0,1.72,.0]),([-.10,1.66,.0],[.10,1.66,.0])],1,.06); add('neck','Spine',[0,1.72,.0],[([0,1.74,.0],[0,1.83,.05])]); add('Head','neck',[0,1.84,.05],[([0,1.85,.07],[0,1.94,.07]),([0,1.86,.12],[0,1.78,.13])],1,.02); add('head_end','Head',[0,2.0,.07],[]); add('headfront','Head',[0,1.79,.18],[])
+        for S,g in(('Left',1),('Right',-1)):
+            q=lambda x,y,z:[x*g,y,z]
+            add(S+'Shoulder','Spine',q(.06,1.68,-.03),[(q(.10,1.69,-.03),q(.19,1.66,-.05))]); add(S+'Arm',S+'Shoulder',q(.20,1.64,-.05),[(q(.215,1.60,-.06),q(.30,1.33,-.10))]); add(S+'ForeArm',S+'Arm',q(.30,1.33,-.10),[(q(.30,1.33,-.10),q(.37,1.05,-.0))]); add(S+'Hand',S+'ForeArm',q(.37,1.05,.0),[(q(.37,1.04,.0),q(.42,.78,.06)),(q(.37,1.0,.0),q(.28,.84,.02))])
+            add(S+'UpLeg','Hips',q(.10,1.08,.06),[(q(.115,1.02,.07),q(.15,.66,.06))]); add(S+'Leg',S+'UpLeg',q(.15,.66,.06),[(q(.15,.66,.06),q(.17,.24,-.09))]); add(S+'Foot',S+'Leg',q(.17,.22,-.10),[(q(.17,.22,-.10),q(.22,.07,.03))]); add(S+'ToeBase',S+'Foot',q(.22,.06,.04),[(q(.22,.05,.04),q(.27,.03,.13))]); add(S+'Toe_end',S+'ToeBase',q(.27,.02,.15),[])
+    else:
+        wid=np.percentile(np.abs(P[:,0]-b[1][0])[(np.abs(P[:,2]-b[1][2])<.1)&(P[:,1]>b[1][1]-.15)],60)
+        add('root',None,b[0],[(b[0],b[1])],1,wid*.55); add('spine','root',b[1],[(b[1],b[2])],1,wid*.55); nk=c['neck']; add('chest','spine',b[2],[(b[2],nk[0])],1,wid*.55)
+        headf(nk,c['head'],'neck','head',c.get('hx',[]))
+        for s in 'ab':
+            if 'neck'+s in c: headf(c['neck'+s],c['head'+s],'neck'+s,'head'+s,[])
+        if 'trunk' in c: chain('trunk','head',c['trunk'])
+        chain('tail','root',c['tail'])
+        for s in('wl','wr'):
+            if s in c:
+                chain(s,'chest',c[s])
+                for i,a,q in c.get(s+'x',[]): B[ix[s+str(i)]][3].append((a,q))
+        for s in('fl','fr','bl','br'):
+            if s in c:
+                q=c[s]; par='chest' if s[0]=='f' else 'root'
+                add(s+'1',par,q[0],[(np.array(q[0])*.55+np.array(q[1])*.45,q[1])],1.0); add(s+'2',s+'1',q[1],[(q[1],q[2])]); add(s+'3',s+'2',q[2],[(q[2],q[3])]); add(s+'4',s+'3',q[3],[])
     # --- pesos
     key,fi,inv=np.unique(np.round(P,4),axis=0,return_index=True,return_inverse=True); V=P[fi]; T=inv.reshape(-1)[I]; T=T[(T[:,0]!=T[:,1])&(T[:,1]!=T[:,2])&(T[:,0]!=T[:,2])]; nv=len(V)
     D=np.full((nv,len(B)),9.)
@@ -107,7 +114,7 @@ def build(n,src,out):
     X/=X.sum(1,keepdims=True); o=np.argsort(-X,1)[:,:4]; w4=np.take_along_axis(X,o,1); w4[w4<.02]=0; w4/=w4.sum(1,keepdims=True)
     J=o[inv.reshape(-1)].astype(np.uint8); Wt=w4[inv.reshape(-1)].astype(np.float32)
     # el cuerpo se endereza: muchos modelos posan en diagonal
-    d=np.array(b[2])-np.array(b[0]); ang=-np.arctan2(d[0],d[2]); cs,sn=np.cos(ang),np.sin(ang); M=np.array([[cs,0,sn],[0,1,0],[-sn,0,cs]]); cen=(np.array(b[0])+np.array(b[2]))/2*[1,0,1]
+    d=np.array(b[2])-np.array(b[0]); ang=0. if c.get('human') else -np.arctan2(d[0],d[2]); cs,sn=np.cos(ang),np.sin(ang); M=np.array([[cs,0,sn],[0,1,0],[-sn,0,cs]]); cen=(np.array(b[0])+np.array(b[2]))/2*[1,0,1]*(0 if c.get('human') else 1)
     P2=((P-cen)@M.T).astype(np.float32); N2=(N@M.T).astype(np.float32); pos=[(x[2]-cen)@M.T for x in B]
     # --- glb
     arrs=[(P2,'VEC3',5126),(N2,'VEC3',5126)]; atn=dict(POSITION=0,NORMAL=1)

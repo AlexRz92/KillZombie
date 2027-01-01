@@ -2,7 +2,7 @@ extends RefCounted
 ## De donde sale un poder: la boca de las bestias, la punta del baston o del arma, la mano o la cara.
 ## Siempre se lee del esqueleto en ese instante, asi que sigue a la animacion.
 
-## c = diccionario de un personaje. i = que cabeza (la hidra tiene tres).
+## c = diccionario de un personaje. i = que cabeza, si tiene varias.
 static func point(c: Dictionary, i := 0) -> Vector3:
 	if c.has("beast"):
 		return c.anim.mouth(i)
