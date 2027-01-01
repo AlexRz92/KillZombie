@@ -99,7 +99,10 @@ func _read_entry(src: Dictionary) -> Dictionary:
 	var pp = src.get("pts", {})
 	if typeof(pp) == TYPE_DICTIONARY:
 		for k in Data.POINT_ORDER:
-			e.pts[k] = clampi(int(pp.get(k, 0)), 0, Data.POINT_STATS[k].max)
+			e.pts[k] = clampi(int(pp.get(k, 0)), 0, Data.POINT_MAX)
+		# Ataque, Velocidad y Enfriamiento ya no existen: esos puntos se devuelven para repartirlos otra vez
+		for k in ["atk", "spd", "cdr"]:
+			e.free += clampi(int(pp.get(k, 0)), 0, Data.POINT_MAX)
 	return e
 
 
@@ -743,10 +746,27 @@ func add_hero_xp(id: String, xp: int) -> Dictionary:
 
 func spend_point(stat: String, id := "") -> bool:
 	var e := hdata(id)
-	if e.free <= 0 or e.pts[stat] >= Data.POINT_STATS[stat].max:
+	if e.free <= 0 or e.pts[stat] >= Data.POINT_MAX:
 		return false
 	e.free -= 1
 	e.pts[stat] += 1
+	save_game()
+	return true
+
+
+## Reparte varios puntos de una vez: {atributo: cuantos}.
+func spend_points(add: Dictionary) -> bool:
+	var e := hdata()
+	var n := 0
+	for k in add:
+		n += int(add[k])
+		if e.pts[k] + int(add[k]) > Data.POINT_MAX:
+			return false
+	if n <= 0 or n > e.free:
+		return false
+	e.free -= n
+	for k in add:
+		e.pts[k] += int(add[k])
 	save_game()
 	return true
 
@@ -790,17 +810,11 @@ func trial_cost(id: String) -> int:
 	return Data.trial_info(id, r).gold
 
 
-## Puede entrar a la prueba: nivel, puntos especificos y oro.
+## Puede entrar a la prueba: solo hace falta el oro.
 func can_trial(id: String) -> bool:
 	var r := trial_rank(id)
 	if r == 0 or gold < trial_cost(id):
 		return false
-	var info := Data.trial_info(id, r)
-	if hdata().lvl < info.level:
-		return false
-	for k in info.req.keys():
-		if hdata().pts[k] < info.req[k]:
-			return false
 	return true
 
 
@@ -817,8 +831,8 @@ func complete_trial(id: String) -> void:
 
 
 ## Estadisticas del heroe: base + rama y rango + puntos + equipo.
-## Con otra rama o rango se calcula como quedaria (para comparar).
-func hero_stats(id := "", rank := 0) -> Dictionary:
+## Con otra rama, rango o reparto de atributos se calcula como quedaria (para comparar).
+func hero_stats(id := "", rank := 0, pts = null) -> Dictionary:
 	if id == "":
 		id = hero
 	if rank <= 0:
@@ -830,8 +844,9 @@ func hero_stats(id := "", rank := 0) -> Dictionary:
 	for k in h.growth.keys():
 		st[k] += h.growth[k] * (rank - 1)
 	var e := hdata(id)
-	for k in Data.POINT_ORDER:
-		st[k] += Data.POINT_STATS[k].per * e.pts[k] * Data.affinity(id, k)
+	var at := Data.attr_stats(id, e.pts if pts == null else pts)
+	for k in at:
+		st[k] += at[k] * Data.affinity(id, k)
 	for s in Data.SLOTS:
 		var it = equipped_item(s)
 		if it == null:

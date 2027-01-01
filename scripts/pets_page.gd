@@ -129,8 +129,8 @@ func fill() -> void:
 		var val: float = Data.pet_perk(sel, lv)[k] * 100.0
 		var nxt := ""
 		if have and lv < Save.pet_cap(sel):
-			nxt = "   >  %.1f%%" % (Data.pet_perk(sel, lv + 1)[k] * 100.0)
-		v.add_child(UI.label("%s%.1f%% de %s mientras te acompaña%s" % ["-" if k == "cdr" else "+", val, d.perk_name, nxt], 16, Color("#8dff8d"), 4))
+			nxt = "   >  %s" % _amount_text(k, Data.pet_perk(sel, lv + 1)[k] * 100.0)
+		v.add_child(UI.label("+%s de %s mientras te acompaña%s" % [_amount_text(k, val), d.perk_name, nxt], 16, Color("#8dff8d"), 4))
 	if have:
 		var br := UI.hbox(8)
 		v.add_child(br)
@@ -164,7 +164,10 @@ func fill() -> void:
 			tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			v.add_child(tip)
 	# coleccion
-	var g := UI.hbox(6)
+	var g := GridContainer.new()
+	g.columns = 6
+	g.add_theme_constant_override("h_separation", 6)
+	g.add_theme_constant_override("v_separation", 6)
 	content.add_child(g)
 	for id in Data.PETS:
 		g.add_child(_tile(id))
@@ -204,11 +207,15 @@ func fill() -> void:
 	eb.add_child(bu)
 
 
+func _amount_text(k: String, v: float) -> String:
+	return "%.1f" % (v / 100.0) if k == "def" else "%.1f%%" % v
+
+
 func _tile(id: String) -> Control:
 	var d: Dictionary = Data.PETS[id]
 	var have: bool = Save.pets.has(id)
 	var b := UI.tap_area()
-	b.custom_minimum_size = Vector2(80, 80)
+	b.custom_minimum_size = Vector2(76, 76)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var fr := UI.ui_image("ui_slot_%d" % d.r if have else "ui_slot_empty", Vector2.ZERO)
 	fr.set_anchors_preset(Control.PRESET_FULL_RECT)

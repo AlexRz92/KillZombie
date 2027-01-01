@@ -192,15 +192,17 @@ func grip(path: String, wp: Node3D, side: String) -> void:
 			library("M")
 			wp.basis = _left_gun
 		return
-	if path.contains("shield") or path.contains("Shield") or path.contains("bow"):
+	if path.contains("shield") or path.contains("Shield"):
 		return
+	if path.contains("fistweapon_B") and side == "l":
+		return      # la mano izquierda va en espejo: asi las cuchillas miran adelante en las dos
 	var b := local_bounds(wp)
 	if absf(b.position.x) > b.end.x * 1.25:
 		wp.rotation.y = PI
 
 
 static func is_gun(path: String) -> bool:
-	return path.contains("Gun_") or path.contains("shotgun")
+	return path.contains("Gun_") or path.contains("shotgun") or path.contains("rossbow")
 
 
 ## Material caricatura (sombreado en escalones + borde iluminado) a partir del original.
@@ -291,16 +293,11 @@ func character(def: Dictionary, shadow := true) -> Dictionary:
 			var ba := BoneAttachment3D.new()
 			ba.bone_name = "handslot." + side
 			skel.add_child(ba)
-			var wp := prop(w, shadow)
+			var wp := prop(w, shadow, def.get("wtint", Color.WHITE))
 			ba.add_child(wp)
 			grip(w, wp, side)
 			if def.has("wscale"):
 				wp.scale = Vector3.ONE * float(def.wscale)
-			if String(w).contains("bow"):
-				# el modelo trae la cuerda hacia delante: se gira para que quede del lado del cuerpo
-				wp.rotation.y = 0.0
-				wp.rotation.z = PI
-				wp.scale = Vector3.ONE * 0.85
 			if dressed and String(w).contains("shield") and int(def.outfit.gear.guantes) >= 1:
 				for smi in meshes(wp):
 					smi.set_surface_override_material(0, Outfit.new().shield_material(def.outfit.cls, def.outfit.gear.guantes))
@@ -611,7 +608,7 @@ func _weapon_fx(c: Dictionary, wnode: Node3D, wt: int, col: Color, light: bool) 
 	var center := box.get_center()
 	var length: float = box.size[axis]
 	# el arco se agarra por el centro; en las demas el efecto va hacia el extremo alejado del mango
-	var bow := String(wnode.scene_file_path).contains("bow")
+	var bow := false
 	var dir := Vector3.ZERO
 	dir[axis] = 1.0 if center[axis] >= 0.0 else -1.0
 	var tip := center + dir * length * 0.4

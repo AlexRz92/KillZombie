@@ -18,8 +18,15 @@ const COMBO := {
 const GUN_COMBO := [
 	[["Ranged_1H_Shooting", 0.0, 0.05, 0.36]], [["Dual_Shoot", 0.0, 0.05, 0.36]],
 	[["Ranged_2H_Shoot", 0.28, 0.31, 0.62]], [["Ranged_2H_Shooting", 0.0, 0.04, 0.3]],
+	[["Ranged_2H_Shoot", 0.28, 0.31, 0.62]],
 ]
-const GUN_HOLD := ["Gun_Hold", "Dual_Hold", "Gun_Hold2", "Gun_Hold2"]
+## armas que se mueven distinto a las de siempre de su clase
+const WEAPON_COMBO := {
+	"mandoble": [["Melee_2H_Attack_Slice", 0.1, 0.38, 0.95], ["Melee_2H_Attack_Chop", 0.45, 0.83, 1.4]],
+	"katana": [["Melee_1H_Attack_Slice_Diagonal", 0.22, 0.41, 0.8], ["Melee_1H_Attack_Slice_Horizontal", 0.05, 0.25, 0.7], ["Melee_1H_Attack_Stab", 0.14, 0.38, 0.8]],
+	"garras": [["Melee_Dualwield_Attack_Stab", 0.16, 0.39, 0.78], ["Melee_Unarmed_Attack_Punch_A", 0.2, 0.42, 0.8], ["Melee_Dualwield_Attack_Slice", 0.34, 0.56, 1.0]],
+}
+const GUN_HOLD := ["Gun_Hold", "Dual_Hold", "Gun_Hold2", "Gun_Hold2", "Gun_Hold2"]
 const ARM_R := ["upperarm.r", "lowerarm.r", "wrist.r", "hand.r", "handslot.r"]
 const ARM_L := ["upperarm.l", "lowerarm.l", "wrist.l", "hand.l", "handslot.l"]
 
@@ -56,6 +63,9 @@ func setup(game, h: Dictionary, id: String, style: Dictionary) -> void:
 	ranged = style.type == "ranged"
 	gun = id == "ranger"
 	combo = COMBO.get(id, COMBO.knight) if not gun else GUN_COMBO[g.guns.kind]
+	var w = Save.weapon_item()
+	if w != null and WEAPON_COMBO.has(w.type):
+		combo = WEAPON_COMBO[w.type]
 	var ap: AnimationPlayer = h.anim
 	tree = AnimationTree.new()
 	h.model.add_child(tree)

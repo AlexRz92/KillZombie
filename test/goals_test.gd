@@ -37,10 +37,10 @@ func _ready() -> void:
 	Save.goals.stats["kills"] = 5200
 	ok(g.ach_ready("kills") and g.claim_ach("kills").gold == 400 and g.claim_ach("kills").eggs == 1 and not g.ach_ready("kills"), "logro por escalones")
 	# mascotas
-	Save.eggs = 400
-	for i in range(400):
+	Save.eggs = 900
+	for i in range(900):
 		ok(not Save.hatch().is_empty(), "abre")
-	ok(Save.hatch().is_empty() and Save.pets.size() == 6 and Save.pet != "", "todas las mascotas")
+	ok(Save.hatch().is_empty() and Save.pets.size() == Data.PETS.size() and Save.pet != "", "todas las mascotas")
 	ok(Save.pets.values().all(func(p): return p.dup <= Data.PET_MAX_DUP), "tope de repetidas")
 	Save.gold = 99999999
 	while Save.pet_up("grifo"): pass

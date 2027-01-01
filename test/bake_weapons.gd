@@ -6,11 +6,11 @@ const Data = preload("res://scripts/data.gd")
 func _ready() -> void:
 	for w in Data.WEAPON_LOOK:
 		for r in range(4):
-			await _bake(w, r, Data.WEAPON_LOOK[w][r][0])
+			await _bake(w, r, Data.WEAPON_LOOK[w][r])
 	get_tree().quit()
 
 
-func _bake(w: String, r: int, path: String) -> void:
+func _bake(w: String, r: int, look: Array) -> void:
 	var vp := SubViewport.new()
 	vp.size = Vector2i(192, 192)
 	vp.own_world_3d = true
@@ -33,13 +33,27 @@ func _bake(w: String, r: int, path: String) -> void:
 	vp.add_child(key)
 	var root := Node3D.new()
 	vp.add_child(root)
-	var pair := w == "dagas" or (w == "arco" and r == 1)
+	var path: String = look[0]
+	var pair := w in ["dagas", "garras"] or (w == "arco" and r == 1)
 	for s in ([-1.0, 1.0] if pair else [1.0]):
-		var n: Node3D = Models.prop(path, false)
+		var n: Node3D = Models.prop(path if s > 0.0 else path.replace("_right", "_left"), false, look[2] if look.size() > 2 else Color.WHITE)
 		var h := Node3D.new()
 		root.add_child(h)
 		h.add_child(n)
-		if w == "arco":
+		if w == "garras":
+			# cada modelo se agarra distinto: nudilleras de canto, garras en aspa y puños de frente
+			if path.contains("_A"):
+				n.rotation_degrees = Vector3(0, 0, 90)
+				h.rotation_degrees = Vector3(0, 90, 0)
+				h.position = Vector3(0, 0.13 * s, 0)
+			elif path.contains("_B"):
+				h.scale = Vector3(-s, 1, 1)
+				h.rotation_degrees = Vector3(90, 0, 0)
+				n.rotation_degrees = Vector3(0, 52, 0)
+				h.position = Vector3(0.02 * s, 0.1, 0)
+			else:
+				h.position = Vector3(0.3 * s, 0, 0)
+		elif w in ["arco", "ballesta"]:
 			n.rotation.y = PI / 2.0
 			if pair:
 				h.scale = Vector3(s, 1, 1)

@@ -34,7 +34,7 @@ const ACH := {
 	"evolve": {"name": "Maestro de poderes", "text": "Evoluciona %s poderes", "one": "Evoluciona 1 poder", "key": "evolve", "n": [1, 15, 60, 200], "icon": "e_meteor"},
 	"fuse": {"name": "Herrero", "text": "Fusiona %s piezas", "key": "fuse", "n": [3, 20, 80, 250], "icon": "u_fuse"},
 	"chest": {"name": "Buscatesoros", "text": "Abre %s cofres", "key": "chest", "n": [10, 50, 200, 600], "icon": "chest_3"},
-	"pets": {"name": "Amigo fiel", "text": "Consigue %s mascotas distintas", "one": "Consigue 1 mascota", "key": "=pets", "n": [1, 3, 5, 6], "icon": "u_paw"},
+	"pets": {"name": "Amigo fiel", "text": "Consigue %s mascotas distintas", "one": "Consigue 1 mascota", "key": "=pets", "n": [1, 3, 6, 12], "icon": "u_paw"},
 	"level": {"name": "Leyenda", "text": "Lleva a tu héroe al nivel %s", "key": "=level", "n": [10, 20, 35, 50], "icon": "u_star"},
 }
 const ACH_REWARD := [{"gold": 400}, {"gold": 1000, "eggs": 1}, {"gold": 3000, "chest": "gold"}, {"gold": 8000, "eggs": 3}]

@@ -5,13 +5,13 @@ extends RefCounted
 const Data = preload("res://scripts/data.gd")
 
 var g                 # la partida (game.gd)
-var kind := 0         # 0 pistola, 1 dos pistolas, 2 escopeta, 3 rifle
+var kind := 0         # 0 pistola, 1 dos pistolas, 2 escopeta, 3 rifle, 4 ballesta
 
 
 func setup(game) -> void:
 	g = game
 	var w = Save.weapon_item()
-	kind = clampi(int(w.r), 0, 3) if w != null and w.type == "arco" else 0
+	kind = 0 if w == null else (4 if w.type == "ballesta" else clampi(int(w.r), 0, 3))
 
 
 ## Boca del cañon que lleva en la mano `i` (0 derecha, 1 izquierda), en este instante.
@@ -93,7 +93,7 @@ func shoot(from: Vector3, d: Vector2, dmg: float, pierce: int, spd := 30.0, life
 
 ## Ataque basico. El daño total es parecido en las cuatro; lo que cambia es como se reparte.
 func attack(lv: int, mult: float) -> bool:
-	var reach: float = g.style.range * [1.0, 0.95, 0.72, 1.15][kind]
+	var reach: float = g.style.range * [1.0, 0.95, 0.72, 1.15, 1.1][kind]
 	var t = g._nearest(g.pos, reach)
 	if t == null:
 		return false
@@ -118,6 +118,22 @@ func attack(lv: int, mult: float) -> bool:
 			g.moves.push_v -= 2.2
 			g.shake = maxf(g.shake, 0.22)
 			Sfx.play("shotgun", -7.0)
+		4:
+			# virote pesado: pocos, lentos, y atraviesan media horda
+			var p := muzzle(g.hero)
+			var d := _dir(p)
+			for i in range(n):
+				var v := d.rotated((i - (n - 1) / 2.0) * 0.16)
+				var b: Node3D = Models.prop("items/arrow_crossbow.gltf", false)
+				b.scale = Vector3.ONE * 1.7
+				g.add_child(b)
+				b.position = p
+				g.fx.trail(b, Vector3.ZERO, 9, 0.2, Color(1.0, 1.0, 0.9), g.style.fx, 1.8, 0.0)
+				g.shots.append({"k": "bolt", "node": b, "pos": Vector2(p.x, p.z), "vel": v * 25.0, "life": 0.62,
+					"dmg": dmg * 1.12, "pierce": pierce + 4, "hit": {}, "y": p.y, "kb": 5.0, "col": g.style.fx})
+			g.fx.spark(p, 1.3, g.style.fx, 0.1, 3.0)
+			g.moves.push_v -= 1.4
+			Sfx.play("kunai", -4.0)
 		3:
 			for i in range(3):
 				g.powers._later(0.005 + 0.065 * i, func(): _volley(0, n, dmg * 0.4, pierce + 1, 0.12, 36.0))

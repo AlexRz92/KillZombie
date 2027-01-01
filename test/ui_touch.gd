@@ -61,6 +61,8 @@ func _ready() -> void:
 	check("fusiona con el dedo", Save.gold == 4700 and Save.items.any(func(i): return i.type == "casco" and i.r == 1) and Save.items.size() == 3)
 	await tap(button(m.overlay, "¡GENIAL!"))
 	check("cierra la celebracion", m.overlay == null)
+	Save.tips["attrs"] = true
+	Save.tips["ascend"] = true      # la leccion de la primera vez taparia el arbol
 	m._popup_ascension("knight")
 	await wait(20)
 	var tree = m.tree_scroll.get_child(0)

@@ -7,6 +7,7 @@ const HeroSelect = preload("res://scripts/hero_select.gd")
 const UI = preload("res://scripts/ui.gd")
 const WorldMap = preload("res://scripts/world_map.gd")
 const Guide = preload("res://scripts/guide.gd")
+const AttrsPanel = preload("res://scripts/attrs_panel.gd")
 const GoalsPage = preload("res://scripts/goals_page.gd")
 const PetsPage = preload("res://scripts/pets_page.gd")
 const PageKit = preload("res://scripts/page_kit.gd")
@@ -452,6 +453,8 @@ func _popup_ascension(selected: String, rank := 0) -> void:
 	bg.stretch_mode = TextureRect.STRETCH_SCALE
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.add_child(bg)
+	if not Save.tips.has("ascend"):
+		_lesson.call_deferred("ascend")
 	var v := UI.vbox(8)
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	v.offset_left = 12
@@ -568,8 +571,8 @@ func _tree_detail(c: VBoxContainer, id: String, rank: int) -> void:
 ## Las seis estadisticas en una fila: el valor que tendrias y cuanto cambia.
 func _stat_compare(before: Dictionary, after: Dictionary) -> HBoxContainer:
 	var h := UI.hbox(2)
-	var short := {"hp": "Vida", "atk": "Ataque", "def": "Defensa", "crit": "Crítico", "spd": "Veloc.", "cdr": "Enfr."}
-	for k in Data.POINT_ORDER:
+	var short := {"spd": "Vel. atq."}
+	for k in Data.STAT_ORDER:
 		var diff: float = after[k] - before[k]
 		var shown: int = int(round(diff * (100.0 if k in ["crit", "spd", "cdr"] else 1.0)))
 		var col := Color.WHITE if shown == 0 else (Color("#8dff8d") if shown > 0 else Color("#ff8a8a"))
@@ -585,26 +588,20 @@ func _stat_compare(before: Dictionary, after: Dictionary) -> HBoxContainer:
 	return h
 
 
-func _req_line(text: String, have: int, need: int) -> Control:
-	var ok := have >= need
-	var l := UI.label("%s %s  %s/%s" % ["✔" if ok else "✖", text, UI.fmt_num(mini(have, need)), UI.fmt_num(need)], 15, Color("#8dff8d") if ok else Color("#ff9a9a"), 4)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	return l
-
-
-## Requisitos de la siguiente prueba y el boton para entrar.
+## La siguiente prueba: solo pide oro, y se cobra si se gana.
 func _trial_block(c: Control, id: String) -> void:
+	var cost := Save.trial_cost(id)
+	var enough := Save.gold >= cost
+	c.add_child(_wrapped("Derrota al guardián para conseguirlo. Llega con buen equipo y con los atributos de tu clase bien subidos.", 15, Color("#c9cdf0")))
+	var row := UI.hbox(8)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(UI.label("Cuesta", 17, Color("#a9addb"), 4))
+	row.add_child(UI.icon("coin", 28))
+	row.add_child(UI.label(UI.fmt_num(cost), 22, Color("#ffd84a") if enough else Color("#ff8a8a"), 5))
+	row.add_child(UI.label("solo si ganas" if enough else "te faltan %s" % UI.fmt_num(cost - Save.gold), 17, Color("#8dff8d") if enough else Color("#ff8a8a"), 4))
+	c.add_child(row)
 	var rank := Save.trial_rank(id)
-	var info := Data.trial_info(id, rank)
-	var g := GridContainer.new()
-	g.columns = 2
-	g.add_theme_constant_override("h_separation", 12)
-	g.add_child(_req_line("Nivel de cuenta", Save.hdata().lvl, info.level))
-	for k in info.req.keys():
-		g.add_child(_req_line("Puntos en %s" % Data.POINT_STATS[k].name, Save.hdata().pts[k], info.req[k]))
-	g.add_child(_req_line("Oro (si ganas)", Save.gold, Save.trial_cost(id)))
-	c.add_child(g)
-	var go := UI.button("DESAFIAR AL GUARDIÁN", "orange", 22, Vector2(0, 58))
+	var go := UI.button("DESAFIAR AL GUARDIÁN", "orange", 22, Vector2(0, 62))
 	go.disabled = not Save.can_trial(id)
 	go.pressed.connect(func():
 		if not Save.can_trial(id):
@@ -1034,7 +1031,7 @@ func _show_stage_hero(swap = null) -> void:
 		stage_hero.root.queue_free()
 	stage_hero = Models.character(look, true)
 	stage_root.add_child(stage_hero.root)
-	stage_hero.anim.play(Data.idle_pose(Save.hero, int(w.r) if w != null else 0))
+	stage_hero.anim.play(Data.idle_pose(Save.hero, w))
 	stage_hero.anim.seek(randf() * 1.0, true)
 	Models.apply_gear_fx(stage_hero, w, Save.body_tier(), Save.body_rarity(), Save.full_stars())
 	if not first:
@@ -1659,103 +1656,33 @@ func _fill_hero() -> void:
 	var mg := UI.margin(v, 14, 6, 14, 12)
 	mg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(mg)
-	var id := Save.hero
-	var e := Save.hdata(id)
-	var hd: Dictionary = Data.HEROES[id]
-	var title := UI.label("HÉROE", 36, Color("#e9c46a"), 8)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(title)
-	# tarjeta de nivel
-	var card := UI.panel("dark")
-	v.add_child(card)
-	var ch := UI.hbox(14)
-	card.add_child(ch)
-	ch.add_child(UI.badge(e.lvl, 96))
-	var cv := UI.vbox(4)
-	cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cv.alignment = BoxContainer.ALIGNMENT_CENTER
-	ch.add_child(cv)
-	cv.add_child(UI.label(hd.name, 32, hd.color.lightened(0.35), 7))
-	var need := Data.hero_xp_need(e.lvl)
-	var xr := Control.new()
-	xr.custom_minimum_size = Vector2(0, 26)
-	var xb := UI.bar("blue", 26)
-	xb.set_anchors_preset(Control.PRESET_FULL_RECT)
-	xb.max_value = need
-	xb.value = e.xp
-	xr.add_child(xb)
-	var xl := UI.label("%d / %d XP" % [e.xp, need] if e.lvl < Data.HERO_MAX_LEVEL else "NIVEL MÁXIMO", 15, Color.WHITE, 4)
-	xl.set_anchors_preset(Control.PRESET_FULL_RECT)
-	xl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	xl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	xr.add_child(xl)
-	cv.add_child(xr)
-	var pts_l := UI.label("Puntos disponibles: %d" % e.free, 22, Color("#ffe27a") if e.free > 0 else Color(1, 1, 1, 0.6), 6)
-	cv.add_child(pts_l)
+	var ap := AttrsPanel.new()
+	ap.changed.connect(_refresh_top)
+	v.add_child(ap)
 	v.add_child(_ascend_row())
 	var sw := UI.button("CAMBIAR DE PERSONAJE  (%d/%d)" % [Save.slots_used(), Save.SLOTS], "blue", 19, Vector2(0, 56))
 	sw.pressed.connect(func():
 		Sfx.play("click")
 		_popup_heroes(Save.slot))
 	v.add_child(sw)
-	# estadisticas
-	var sp := UI.panel("deep")
-	v.add_child(sp)
-	var sv := UI.vbox(6)
-	sp.add_child(sv)
-	if Data.AFFINITY.has(id):
-		var af := UI.label("★ " + Data.affinity_text(id), 15, Color("#ffe27a"), 4)
-		af.autowrap_mode = TextServer.AUTOWRAP_WORD
-		af.custom_minimum_size = Vector2(440, 0)
-		sv.add_child(af)
-	for k in Data.POINT_ORDER:
-		var ps: Dictionary = Data.POINT_STATS[k]
-		var used: int = e.pts[k]
-		var r := UI.hbox(10)
-		r.add_child(UI.icon(ps.icon, 44))
-		var nv := UI.vbox(0)
-		nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var nr := UI.hbox(6)
-		nr.add_child(UI.label(ps.name, 20, Color.WHITE, 5))
-		var aff := Data.affinity(id, k)
-		var bonus := UI.label((Data.fmt_point_bonus(k, used, aff) + (" ★" if aff > 1.0 else "")) if used > 0 else "", 18, Color("#8dff8d") if aff <= 1.0 else Color("#ffe27a"), 4)
-		nr.add_child(bonus)
-		nv.add_child(nr)
-		var pr := Control.new()
-		pr.custom_minimum_size = Vector2(0, 18)
-		var pb := UI.bar("gold", 18)
-		pb.set_anchors_preset(Control.PRESET_FULL_RECT)
-		pb.max_value = ps.max
-		pb.value = used
-		pr.add_child(pb)
-		nv.add_child(pr)
-		r.add_child(nv)
-		var cl := UI.label("%d/%d" % [used, ps.max], 16, Color(1, 1, 1, 0.8), 4)
-		cl.custom_minimum_size = Vector2(56, 0)
-		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		r.add_child(cl)
-		var plus := UI.button("+", "green", 34, Vector2(60, 56))
-		plus.disabled = e.free <= 0 or used >= ps.max
-		var key: String = k
-		plus.pressed.connect(func():
-			if Save.spend_point(key):
-				Sfx.play("upgrade")
-				_fill_hero()
-				_refresh_top())
-		r.add_child(plus)
-		sv.add_child(r)
-	var rb := UI.button("REINICIAR PUNTOS  %d" % Data.RESET_POINTS_COST, "gray", 18, Vector2(0, 54))
-	rb.icon = UI.tex("coin")
-	var spent := 0
-	for k in Data.POINT_ORDER:
-		spent += e.pts[k]
-	rb.disabled = spent == 0 or Save.gold < Data.RESET_POINTS_COST
-	rb.pressed.connect(func():
-		if Save.reset_points():
-			Sfx.play("coin")
-			_fill_hero()
-			_refresh_top())
-	v.add_child(rb)
+	# la primera vez se explica con dibujos
+	if not Save.tips.has("attrs"):
+		_lesson.call_deferred("attrs")
+
+
+## Leccion suelta del tutorial, solo la primera vez que se entra a una pantalla.
+func _lesson(id: String) -> void:
+	if Save.tips.has(id) or has_node("Lesson"):
+		return
+	Save.tips[id] = true
+	Save.save_game()
+	var g := Guide.new()
+	g.only = id
+	g.name = "Lesson"
+	g.closed.connect(g.queue_free)
+	add_child(g)
+
+
 # ================================================================== TIENDA
 
 func _fill_shop() -> void:
@@ -2070,7 +1997,7 @@ func _popup_settings() -> void:
 		_close_overlay()
 		_goto("home", true))
 	c.add_child(rs)
-	var ver := UI.label("KillZone 6.7 · Gráficos 3D: KayKit, Quaternius, Kenney y Grab3D (CC0)", 13, Color(1, 1, 1, 0.5), 3)
+	var ver := UI.label("KillZone 6.8 · Gráficos 3D: KayKit, Quaternius, Kenney y Grab3D (CC0)", 13, Color(1, 1, 1, 0.5), 3)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(ver)
 	var cl := UI.button("CERRAR", "orange", 26, Vector2(0, 66))

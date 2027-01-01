@@ -49,8 +49,8 @@ func _ready() -> void:
 		var left := lv - 1
 		var i := 0
 		while left > 0:
-			var k: String = Data.POINT_ORDER[i % Data.POINT_ORDER.size()]
-			if e.pts[k] < Data.POINT_STATS[k].max:
+			var k := Data.advise(Save.hero, e.pts)
+			if k != "":
 				e.pts[k] += 1
 				left -= 1
 			i += 1
@@ -68,9 +68,9 @@ func _ready() -> void:
 			Save.hero = tc
 			Save.ranks = {tc: target - 1}
 		var info := Data.trial_info(tc, target)
-		pe.lvl = info.level
+		pe.lvl = 8
 		for k in Data.POINT_ORDER:
-			pe.pts[k] = info.req.get(k, 0)
+			pe.pts[k] = 0 if OS.has_environment("SIM_SHORT") else info.req.get(k, 0)
 	Save.ensure_weapon()
 	super._ready()
 

@@ -2,6 +2,7 @@ extends RefCounted
 ## Bestias (Grab3D y new-3d-game, CC0): las usan las mascotas y los jefes. Mismo diccionario que Models.character().
 
 const Rig = preload("res://scripts/beast_rig.gd")
+const Minis = preload("res://scripts/minis.gd")
 const Biped = preload("res://scripts/biped_rig.gd")
 const DIR := "res://assets/models/beasts/"
 
@@ -17,6 +18,8 @@ const DEFS := {
 
 
 static func build(id: String, scale := 1.0) -> Dictionary:
+	if Minis.DEFS.has(id):
+		return Minis.build(id, scale)
 	var d: Dictionary = DEFS[id]
 	var root := Node3D.new()
 	var model := Node3D.new()

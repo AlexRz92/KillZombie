@@ -5,7 +5,7 @@ extends Node
 const FxScript = preload("res://scripts/fx.gd")
 const Data = preload("res://scripts/data.gd")
 const SIZE := 160
-const CACHE_VER := "v5"
+const CACHE_VER := "v6"
 
 signal finished
 

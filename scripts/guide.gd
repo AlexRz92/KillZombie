@@ -28,12 +28,20 @@ func _ready() -> void:
 		["ELIGE TUS PODERES", "Recoge las gemas que sueltan los enemigos. Con cada nivel eliges un poder. Tócalo en la barra de abajo para ver qué hace.", _art_level],
 		["HAZLOS EVOLUCIONAR", "Lleva un ataque al nivel 5 y consigue la pasiva que le hace pareja. En tu próximo nivel saldrá la carta dorada.", _art_evolve],
 		["TUS COMBINACIONES", "Estas son las parejas de tu clase. Puedes volver a verlas en Ajustes.", _art_recipes],
+		["SUBE TUS ATRIBUTOS", "Cada nivel de tu héroe te da un punto. Gástalo en Héroe: Fuerza para Guerrero y Bárbaro, Agilidad para Dagas y Pistolero, Inteligencia para Mago.", _art_attrs],
+		["ASCIENDE", "Reúne oro, entra al Árbol y vence al guardián. Ganarás un rango con un poder nuevo. Si pierdes, no gastas nada.", _art_ascend],
 		["FORJA TU EQUIPO", "Tres piezas iguales se fusionan en una mejor. Los legendarios de los jefes solo caen en Pesadilla.", _art_fuse],
 		["CONQUISTA LAS ISLAS", "Aguanta 20 oleadas y derrota al señor de cada isla para despejar el camino a la siguiente.", _art_isles],
 		["VUELVE CADA DÍA", "Hay misiones y un premio diario. De los huevos salen mascotas que pelean a tu lado.", _art_daily],
 	]
 	if only == "evolve":
 		pages = [["¡TU PODER PUEDE EVOLUCIONAR!", "Ya está al máximo. Consigue su pareja y en tu próximo nivel saldrá la carta dorada.", _art_evolve]]
+	elif only == "attrs":
+		pages = [
+			["SUBE TUS ATRIBUTOS", "Cada nivel te da un punto. Toca un atributo para ver qué hace, súbelo y pulsa CONFIRMAR.", _art_attrs],
+			["CADA CLASE, SU DAÑO", "Solo el atributo de tu clase sube tu daño. Un Bárbaro con mucha Inteligencia no pega más fuerte.", _art_main]]
+	elif only == "ascend":
+		pages = [["ASCIENDE", "Solo necesitas el oro y vencer al guardián. Cada rango trae un poder nuevo. Si llegas flojo de atributos, pegará más fuerte.", _art_ascend]]
 	var dim := ColorRect.new()
 	dim.color = Color(0.03, 0.01, 0.08, 0.86)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -266,6 +274,90 @@ func _art_evolve() -> void:
 			b.scale = Vector2.ONE)
 
 
+## El hexagono de atributos se va llenando punto a punto.
+func _art_attrs() -> void:
+	var c0 := Vector2(220, 166)
+	_glow(c0, 420, Color(0.6, 0.5, 1.0, 0.35))
+	var web := Control.new()
+	web.position = c0
+	art.add_child(web)
+	var vals := [0.45, 0.35, 0.3, 0.4, 0.25, 0.35]
+	var main := Data.POINT_ORDER.find(Data.main_attr(Save.hero))
+	var ics: Array = []
+	for i in range(6):
+		ics.append(_img(UI.tex(Data.ATTRS[Data.POINT_ORDER[i]].icon), c0 + Vector2.UP.rotated(TAU * i / 6.0) * 126.0, Vector2(62, 62)))
+	web.draw.connect(func():
+		for k in [1.0, 0.66, 0.33]:
+			var ring := PackedVector2Array()
+			for i in range(7):
+				ring.append(Vector2.UP.rotated(TAU * i / 6.0) * 88.0 * k)
+			web.draw_polyline(ring, Color(0.7, 0.72, 1.0, 0.35), 2.0, true)
+		var p := PackedVector2Array()
+		for i in range(6):
+			p.append(Vector2.UP.rotated(TAU * i / 6.0) * 88.0 * vals[i])
+		web.draw_colored_polygon(p, Color(1.0, 0.8, 0.3, 0.45))
+		p.append(p[0])
+		web.draw_polyline(p, Color("#ffd84a"), 3.5, true))
+	var plus := _txt("+1", Vector2.ZERO, 30, Color("#8dff8d"))
+	anim.append(func():
+		var u := fmod(t, 1.3) / 1.3
+		var n := int(t / 1.3) % 5
+		vals[main] = 0.35 + 0.12 * (n + smoothstep(0.35, 0.6, u))
+		web.queue_redraw()
+		var at_i := c0 + Vector2.UP.rotated(TAU * main / 6.0) * 126.0
+		plus.position = at_i + Vector2(0, -20 - 34.0 * u) - plus.size / 2.0
+		plus.modulate.a = 1.0 - u
+		ics[main].scale = Vector2.ONE * (1.0 + 0.22 * sin(minf(1.0, u * 2.2) * PI)))
+
+
+## Que atributo da el daño a cada clase.
+func _art_main() -> void:
+	var rows := [["str", ["h_knight", "h_barbarian"]], ["agi", ["h_rogue", "h_ranger"]], ["int", ["h_mage"]]]
+	for i in range(3):
+		var y := 60.0 + 105.0 * i
+		var a: Dictionary = Data.ATTRS[rows[i][0]]
+		_glow(Vector2(72, y), 150, Color(a.color, 0.5))
+		_img(UI.tex(a.icon), Vector2(72, y - 8), Vector2(74, 74))
+		_txt(a.name, Vector2(72, y + 38), 16, a.color.lightened(0.3))
+		_txt("=", Vector2(150, y - 4), 34, Color("#ffd84a"))
+		var who: Array = rows[i][1]
+		for k in range(who.size()):
+			var h := _img(UI.tex(who[k]), Vector2(218 + 108 * k, y - 4), Vector2(92, 92))
+			anim.append(func(): h.scale = Vector2.ONE * (1.0 + 0.04 * sin(t * 3.0 + i + k)))
+
+
+## El heroe desafia al guardian y sube de rango.
+func _art_ascend() -> void:
+	_glow(Vector2(220, 150), 420, Color(1.0, 0.7, 0.3, 0.35))
+	var hero := _img(UI.tex("h_" + Save.hero), Vector2(96, 150), Vector2(124, 124))
+	var boss := _img(UI.tex("u_skull"), Vector2(344, 150), Vector2(124, 124))
+	var coin := _img(UI.tex("coin"), Vector2(220, 58), Vector2(58, 58))
+	var crown := _img(UI.tex("u_crown"), Vector2(96, 60), Vector2(82, 82))
+	var vs := _txt("VS", Vector2(220, 150), 40, Color("#ff8a5a"))
+	var stars := Control.new()
+	art.add_child(stars)
+	stars.draw.connect(func():
+		for i in range(5):
+			var c := Vector2(108 + 56 * i, 276)
+			var on: bool = i <= int(t / 3.4) % 5
+			stars.draw_circle(c, 21.0, UI.OUTLINE)
+			stars.draw_circle(c, 17.0, Color("#ffc93a") if on else Color("#3b3f62")))
+	for i in range(5):
+		_txt(Data.ROMAN[i + 1], Vector2(108 + 56 * i, 275), 16)
+	anim.append(func():
+		var u := fmod(t, 3.4)
+		var hit := smoothstep(1.0, 1.25, u) * (1.0 - smoothstep(1.3, 1.6, u))
+		hero.position.x = 96.0 + 130.0 * hit - 62.0
+		boss.rotation = 0.5 * smoothstep(1.2, 1.5, u) * (1.0 - smoothstep(3.1, 3.4, u))
+		boss.modulate.a = 1.0 - 0.85 * smoothstep(1.3, 1.7, u) * (1.0 - smoothstep(3.1, 3.4, u))
+		vs.modulate.a = 1.0 - smoothstep(0.9, 1.1, u)
+		coin.position.y = 29.0 + sin(t * 4.0) * 5.0
+		var s := smoothstep(1.7, 2.0, u) * (1.0 - smoothstep(3.1, 3.4, u))
+		crown.scale = Vector2.ONE * (s + 0.3 * sin(s * PI))
+		crown.visible = s > 0.01
+		stars.queue_redraw())
+
+
 func _art_recipes() -> void:
 	var ids: Array = Data.SKILL_POOL.get(Save.hero, []).filter(func(k): return Data.EVOLVE.has(k))
 	var step := 318.0 / ids.size()
@@ -339,7 +431,7 @@ func _art_daily() -> void:
 	var egg := _img(UI.tex("u_egg"), c0, Vector2(150, 150))
 	egg.pivot_offset = Vector2(75, 140)
 	var pets: Array = []
-	for id in ["sable", "lobo", "corcel"]:
+	for id in ["raptor", "lobo", "rex"]:
 		pets.append(_img(UI.ui("pet_" + id), c0, Vector2(166, 166)))
 	anim.append(func():
 		var u := fmod(t, 2.6)

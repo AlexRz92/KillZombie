@@ -216,6 +216,20 @@ I['set_coloso'] = ('#c8a06a', lambda: badge('coloso', T(P('M58 96 C58 78 82 78 8
 I['set_viento'] = ('#7ae8b0', lambda: badge('viento', L('M56 106 H148 C186 106 184 62 154 64 C140 66 136 80 144 88 M50 138 H186 C216 138 212 182 184 178 C172 176 170 162 178 156 M64 168 H128 C154 168 152 206 128 202', '#ffffff', 17, 'filter="url(#s)"')))
 I['set_vampiro'] = ('#e8406a', lambda: badge('vampiro', T(P('M128 120 C140 96 150 88 158 76 L166 94 C194 84 224 96 240 124 C222 120 210 128 206 142 C190 132 178 138 174 152 C160 146 142 160 128 186 C114 160 96 146 82 152 C78 138 66 132 50 142 C46 128 34 120 16 124 C32 96 62 84 90 94 L98 76 C106 88 116 96 128 120 Z', g('#5a3a6a', '#1c0a2c')) + ''.join(C(x, 116, 6, '#ff4a5a', 'hot') for x in (116, 140)), 24, 22, 0, .81)))
 
+# --- atributos del heroe
+def fist():
+    sk = g('#ffd9b0', '#e8985a', '#a8562a')
+    s = P('M84 168 H176 V232 C176 240 84 240 84 232 Z', g('#c8d4ea', '#6f7fa8')) + P('M76 176 H184 V198 H76 Z', GOLD(), 's')
+    s += P('M62 92 C60 60 88 58 96 74 C98 48 126 46 132 66 C138 48 164 50 166 72 C178 60 200 68 198 94 L196 146 C194 172 176 182 150 182 H104 C78 182 64 168 62 142 Z', sk)
+    s += L('M97 78 V112 M132 72 V112 M166 78 V112', '#7a3a1a', 6, 'opacity=".75"') + thin(P('M60 112 C76 100 128 104 138 118 C146 132 132 146 116 142 L84 138 C66 136 52 122 60 112 Z', sk, 's'))
+    return s
+I['a_str'] = ('#ff8a3a', lambda: ''.join(L('M%s %s L%s %s' % p, '#ffd08a', 10) for p in [(38, 62, 22, 44), (128, 36, 128, 14), (218, 62, 234, 44)]) + out(fist()))
+I['a_hp'] = ('#ff4a6a', lambda: out(T(P(HEART, g('#ff8a9a', '#f0284a', '#8a0a2c')), 128 * .06, 128 * .06, 0, .94)) + thin(P('M112 84 H144 V112 H172 V144 H144 V172 H112 V144 H84 V112 H112 Z', '#ffffff', 's')) + shine(70, 76, 17))
+I['a_agi'] = ('#4ae88a', lambda: L('M26 150 Q70 84 150 40 M44 196 Q104 110 196 62', '#b8ffd0', 15, 'opacity=".75"') + L('M16 104 Q48 62 92 36', '#b8ffd0', 9, 'opacity=".55"') + out(T(sword(g('#ffffff', '#a8f0c0', '#2aa86a', d=(0, 0, 1, .3)), g('#fff3a6', '#ffc93a', '#d98308'), '#2ae07a'), 148, 142, 52, 1.02)) + spark(214, 84, 20, '#eafff0'))
+I['a_crit'] = ('#ffd84a', lambda: out('<circle cx="128" cy="128" r="84" fill="none" stroke="%s" stroke-width="20" filter="url(#v)"/>' % GOLD() + ''.join(T(P('M-9 -116 H9 V-62 H-9 Z', STEEL(), 's'), 128, 128, 90 * i) for i in range(4))) + thin(P(star(128, 128, 44, 19, 4), g('#fff', '#ff5a4a', '#b8142a'), 's')))
+I['a_int'] = ('#9a6aff', lambda: out(P('M128 196 C100 176 62 172 28 182 V92 C62 82 100 86 128 106 C156 86 194 82 228 92 V182 C194 172 156 176 128 196 Z', g('#fffdf2', '#e6dcc8', '#b8a688')) + P('M128 106 V196 C156 176 194 172 228 182 V198 C194 190 156 194 128 214 C100 194 62 190 28 198 V182 C62 172 100 176 128 196 Z', g('#8a5aff', '#4a1ec0'), 's')) + L('M48 112 Q84 104 112 122 M48 136 Q84 128 112 146 M208 112 Q172 104 144 122 M208 136 Q172 128 144 146', '#8a78b8', 6) + out(C(128, 62, 32, g('#ffffff', '#c8a0ff', '#6a2af0', rad=True))) + spark(128, 62, 22) + spark(66, 52, 14, '#d8b8ff') + spark(192, 46, 12, '#d8b8ff'))
+I['a_def'] = ('#4aa8ff', lambda: out(T(shield(STEEL(), g('#6ac8ff', '#1f6ae0', '#0c2f8a'), '#08205e', thin(P(star(128, 116, 42, 18), GOLD(), 's'))), 128 * .05, 126 * .05, 0, .95)))
+
 FILT = '''
 <filter id="v" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
  <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/>

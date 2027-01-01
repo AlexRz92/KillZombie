@@ -203,7 +203,8 @@ func _ready() -> void:
 	base_atk = st.atk
 	defense = st.def
 	crit = st.crit
-	speed = 5.4 * (1.0 + st.spd)
+	speed = 5.7 * float(hdef.get("run", 1.0))
+	style.cd = float(style.cd) / (1.0 + minf(st.spd, 1.0))
 	cdr = st.cdr
 	for k in Data.SKILLS.keys():
 		timers[k] = 0.5
@@ -702,11 +703,12 @@ func _spawn_trial_boss() -> void:
 	var t := Data.trial_info(trial, trial_rank)
 	_spawn_boss(0, t.boss)
 	boss.name = t.name
+	var short := Data.trial_short(t, Save.hdata().pts)
 	# la vida sigue al ataque del jugador y el golpe a su vida y defensa, para que el
 	# combate sea exigente con equipo flojo o muy fuerte
-	boss.maxhp = maxf(Data.TRIAL_BOSS_HP, base_atk * Data.TRIAL_HP_PER_ATK) * pow(float(t.hp), 0.7)
+	boss.maxhp = maxf(Data.TRIAL_BOSS_HP, base_atk * Data.TRIAL_HP_PER_ATK) * pow(float(t.hp), 0.7) * (1.0 + Data.TRIAL_SHORT_HP * short)
 	boss.hp = boss.maxhp
-	boss.dmg = maxf(Data.TRIAL_BOSS_DMG, max_hp * Data.TRIAL_HIT * (30.0 + defense) / 30.0) * float(t.dmg)
+	boss.dmg = maxf(Data.TRIAL_BOSS_DMG, max_hp * Data.TRIAL_HIT * (30.0 + defense) / 30.0) * float(t.dmg) * (1.0 + Data.TRIAL_SHORT_DMG * short)
 	boss.speed *= 1.15
 	boss["rest"] = 1.2
 	boss_name.text = t.name
@@ -760,6 +762,10 @@ func _update_enemies(delta: float) -> void:
 				match z.kind:
 					"imp":
 						_enemy_shot(z.pos, dir, z.dmg, "ember", 7.5, Color.WHITE, mz)
+						Sfx.play("fire", -12.0)
+					"fiend":
+						for q in range(-1, 2):
+							_enemy_shot(z.pos, dir.rotated(q * 0.3), z.dmg, "ember", 7.0, Color.WHITE, mz)
 						Sfx.play("fire", -12.0)
 					"archer":
 						_enemy_shot(z.pos, dir, z.dmg, "bullet", 12.0, Color.WHITE, mz)
@@ -830,7 +836,66 @@ func _update_enemies(delta: float) -> void:
 					Sfx.play("kunai", -6.0)
 		elif z.kind == "bat":
 			vel = (dir + dir.orthogonal() * sin(time * 4.0 + z.id) * 0.9).normalized() * sp
-		elif z.kind == "spider" or z.kind == "frog":
+		elif z.kind == "bear":
+			# el animatronico se descompone a media vida: ojos rojos y a correr
+			if not z.has("mad") and z.hp < z.maxhp * 0.5:
+				z["mad"] = true
+				z.speed *= 2.1
+				z.walk = "Running_A"
+				z.dmg *= 1.25
+				fx.ring(z.pos, 2.4, Color(1.0, 0.2, 0.15), 0.4, 0.12, 0.35)
+				fx.burst(Vector3(z.pos.x, 2.2, z.pos.y), Color(1.0, 0.85, 0.3), 10, 4.0, 0.35, 0.5, -4.0, "fx_spark", true)
+				Sfx.play("roar", -12.0)
+		elif z.kind == "orc":
+			z.atk -= delta
+			if z.atk <= 0.0 and dist < 3.0:
+				# hachazo al suelo, avisado
+				z.atk = 3.0
+				z.act = 1.15
+				c.anim.play(z.attack, 0.12, 0.75)
+				var hit: Vector2 = z.pos + dir * 1.6
+				fx.telegraph(hit, 2.0, 0.8, Color(1.0, 0.18, 0.12, 0.95))
+				bosses._later(z, 0.8, func():
+					fx.ring(hit, 2.0, Color(1.0, 0.6, 0.3), 0.3, 0.12, 0.35)
+					fx.debris(Vector3(hit.x, 0.3, hit.y), Color(0.42, 0.34, 0.26), 6, 6.0)
+					Sfx.play("hit", -4.0)
+					if hit.distance_to(pos) < 2.3:
+						_hurt(z.dmg * 1.3))
+		elif z.kind == "ninja":
+			z.atk -= delta
+			if z.atk <= 0.0 and dist < 10.0:
+				z.atk = 3.6
+				z.act = 1.0
+				_ninja_jump(z)
+		elif z.kind == "templar":
+			# avanza cubierto; baja el escudo para pegar y ahi es cuando hay que darle
+			z.atk -= delta
+			if z.atk <= 0.0:
+				if z.has("guard"):
+					z.erase("guard")
+					z.atk = 2.4
+				else:
+					z["guard"] = true
+					z.atk = 2.8
+				c.anim.play("Melee_Blocking" if z.has("guard") else z.walk, 0.2)
+			if z.has("guard"):
+				z.act = 0.15
+				z.face = atan2(dir.x, dir.y)
+				vel = dir * sp * 3.0
+		elif z.kind == "fiend" or z.kind == "witch":
+			z.atk -= delta
+			if dist < 9.5:
+				vel = Vector2.ZERO if dist > 6.0 else -dir * sp * 0.7
+				z.face = atan2(dir.x, dir.y)
+				if z.atk <= 0.0:
+					z.atk = 3.4
+					z.act = 0.8
+					c.anim.play(z.attack, 0.1)
+					if z.kind == "fiend":
+						z["shoot"] = 0.14
+					else:
+						_witch_brew(z)
+		elif z.kind == "spider" or z.kind == "frog" or z.kind == "wolf":
 			z.atk -= delta
 			var leap: float = z.get("leap", 0.0)
 			if leap > 0.0:
@@ -885,6 +950,45 @@ func _update_enemies(delta: float) -> void:
 					c.anim.play(z.attack, 0.08, 1.4)
 				# rozar a un guardian quita menos que sus ataques: el guerrero tiene que pegarse
 				_hurt(z.dmg * (0.4 if z.boss and trial != "" else 1.0))
+
+
+## Bomba de humo: desaparece y reaparece a tu espalda, con un aviso antes del tajo.
+func _ninja_jump(z: Dictionary) -> void:
+	var smoke := func(p: Vector2):
+		fx.burst(Vector3(p.x, 0.9, p.y), Color(0.35, 0.33, 0.42, 0.85), 12, 2.4, 1.0, 0.55, 0.6)
+	smoke.call(z.pos)
+	Sfx.play("whoosh", -12.0)
+	z.c.root.visible = false
+	var back := Vector2(-sin(facing), -cos(facing))
+	var to: Vector2 = world.push_out(pos + back.rotated(randf_range(-0.7, 0.7)) * 2.3, z.r)
+	bosses._later(z, 0.35, func():
+		z.pos = to
+		z.c.root.visible = true
+		smoke.call(to)
+		var d: Vector2 = (pos - to).normalized()
+		z.face = atan2(d.x, d.y)
+		z.c.anim.play(z.attack, 0.05, 0.8)
+		fx.telegraph(to + d * 1.5, 1.7, 0.5, Color(1.0, 0.18, 0.12, 0.95))
+		bosses._later(z, 0.5, func():
+			fx.slash(Vector3(to.x, 0, to.y), d.angle(), 3.0, 0.9, Color(0.8, 0.9, 1.0), 0.18, false, randf() < 0.5)
+			Sfx.play("slash", -8.0)
+			if (to + d * 1.5).distance_to(pos) < 2.0:
+				_hurt(z.dmg * 1.2)))
+
+
+## Frasco de la bruja: vuela hasta donde estabas y revienta en verde.
+func _witch_brew(z: Dictionary) -> void:
+	var to := pos
+	fx.telegraph(to, 1.9, 0.95, Color(0.55, 1.0, 0.25, 0.95))
+	bosses._later(z, 0.3, func():
+		bosses._lob(z, Muzzle.point(z.c), Vector3(to.x, 0.2, to.y), 3.2, 0.65, Color(0.5, 0.95, 0.2), 0.3))
+	bosses._later(z, 0.95, func():
+		fx.blast(to, 1.9, Color(0.85, 1.0, 0.4), Color(0.3, 0.75, 0.1))
+		fx.poison_pool(to, 1.7, 1.6)
+		Sfx.play("spit", -6.0)
+		if to.distance_to(pos) < 2.1:
+			player_slow = maxf(player_slow, 0.8)
+			_hurt(z.dmg * 1.1))
 
 
 func _enemy_shot(from: Vector2, dir: Vector2, dmg: float, kind: String, spd := 7.0, col := Color.WHITE, start := Vector3.INF) -> void:
@@ -1638,8 +1742,7 @@ func _kill(z: Dictionary) -> void:
 	Models.set_overlay(c.meshes, null)
 	c.anim.play("Death_A" if z.kind not in ["skeleton", "brute", "spitter"] else "Skeletons_Death", 0.08, 1.3)
 	c.model.position.y = 0.0
-	if z.boss:
-		c.root.visible = true
+	c.root.visible = true
 	if z.kind == "slime" and state == "play":
 		for k in [-1.0, 1.0]:
 			var baby := _spawn("slimelet", z.pos + Vector2(0.7 * k, 0.2))
@@ -1776,6 +1879,8 @@ func _update_shots(delta: float) -> void:
 		var a: float = atan2(s.vel.x, s.vel.y)
 		if s.k == "kunai":
 			s.node.basis = Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, PI / 2.0)
+		elif s.k == "bolt":
+			s.node.rotation = Vector3(0, a, 0)
 		elif s.k == "bullet":
 			s.node.basis = Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, PI / 2.0)
 		for z in enemies:
@@ -2046,6 +2151,22 @@ func _teach_evolve(id: String) -> void:
 	overlay.add_child(g)
 
 
+## Pista al perder, sin decir numeros: el atributo que mas le falta para ese guardian.
+func _trial_advice() -> String:
+	var info := Data.trial_info(trial, trial_rank)
+	var worst := ""
+	var gap := 0
+	for k in info.req:
+		var g: int = int(info.req[k]) - int(Save.hdata().pts[k])
+		if g > gap:
+			gap = g
+			worst = k
+	var tip := "Mejora tu equipo y vuelve a intentarlo."
+	if worst != "":
+		tip = "Tu %s es baja para este guardián: súbela y pegará menos." % Data.ATTRS[worst].name
+	return "No perdiste oro.\n" + tip
+
+
 func _end_trial(win: bool) -> void:
 	state = "end"
 	Engine.time_scale = 1.0
@@ -2071,7 +2192,7 @@ func _end_trial(win: bool) -> void:
 	var news: String = "Poder nuevo: %s\n%s" % [info.power, info.desc]
 	if trial_rank == 1:
 		news = "Ataque: %s\nHabilidad: %s\n%s" % [info.power, ab.name, ab.desc]
-	var l := UI.label(news if win else "No perdiste oro. Mejora tu equipo o puntos\ny vuelve a intentarlo.", 20, Color.WHITE, 6)
+	var l := UI.label(news if win else _trial_advice(), 20, Color.WHITE, 6)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD
 	v.add_child(l)

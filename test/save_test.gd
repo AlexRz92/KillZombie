@@ -24,6 +24,7 @@ func _ready() -> void:
 	Save.load_game()
 	ok(Save.slot == 0 and Save.hero == "ranger" and Save.rank_of("ranger") == 4, "rama activa en el espacio 1")
 	ok(Save.gold == 7777 and Save.items.size() == 3 and Save.items[1].r == 3 and Save.hdata().lvl == 31, "oro, equipo y nivel intactos")
+	ok(Save.hdata().free == 9 and Save.hdata().pts.hp == 3 and Save.hdata().pts.str == 0, "devuelve los puntos de ataque viejos")
 	ok(Save.ranks.size() == 1 and Save.difficulty == 2 and not Save.music_on, "una sola rama, dificultad y ajustes")
 	ok(Save.slots_used() == 3, "las otras dos ramas tienen su espacio")
 	var got := {}
@@ -40,7 +41,7 @@ func _ready() -> void:
 	Save.save_game()
 	# releer del disco
 	Save.load_game()
-	ok(Save.gold == 7777 and Save.slots_used() == 3 and Save.hdata().pts.atk == 7 and Save.chapter == 2 and Save.cleared == [2, 1, 0, 0], "se relee igual")
+	ok(Save.gold == 7777 and Save.slots_used() == 3 and Save.hdata().free == 9 and Save.chapter == 2 and Save.cleared == [2, 1, 0, 0], "se relee igual")
 	# personaje nuevo desde cero
 	Save.use_slot(4)
 	ok(Save.hero == Data.NOVICE and Save.gold == 250 and Save.hdata().lvl == 1 and Save.top_diff(0) == 0 and not Save.map_open(1), "personaje nuevo desde 0")

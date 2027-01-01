@@ -3,7 +3,7 @@ extends Node
 const Data = preload("res://scripts/data.gd")
 const Beasts = preload("res://scripts/beasts.gd")
 func _ready() -> void:
-	for id in (OS.get_environment("IDS").split(",") if OS.has_environment("IDS") else PackedStringArray(Beasts.DEFS.keys())):
+	for id in (OS.get_environment("IDS").split(",") if OS.has_environment("IDS") else PackedStringArray(Data.PETS.keys())):
 		var vp := SubViewport.new()
 		vp.size = Vector2i(768, 768)
 		vp.own_world_3d = true
@@ -43,10 +43,11 @@ func _ready() -> void:
 			bb = b if first else bb.merge(b)
 			first = false
 		# los modelos con esqueleto se miden por sus huesos
-		for i in range(c.anim.skel.get_bone_count()):
-			var q: Vector3 = c.anim.skel.global_transform * c.anim.skel.get_bone_global_pose(i).origin
+		var sk: Skeleton3D = c.skel if c.skel != null else c.anim.skel
+		for i in range(sk.get_bone_count()):
+			var q: Vector3 = sk.global_transform * sk.get_bone_global_pose(i).origin
 			bb = AABB(q, Vector3.ZERO) if i == 0 else bb.expand(q)
-		bb = bb.grow(0.18)
+		bb = bb.grow(0.5 if c.skel != null and id in ["hueso", "glacial"] else 0.18)
 		var cam := Camera3D.new()
 		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 		cam.size = maxf(bb.size.y, maxf(bb.size.x, bb.size.z)) * 1.6

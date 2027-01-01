@@ -30,8 +30,9 @@ Sobrevive a hordas de zombis, esqueletos, bestias y espectros vistos desde arrib
 - Mundo infinito con bosques, cementerios, rocas y pasto; luces, sombras, brillo y partículas.
 
 ## Arte
-- Personajes, jefes, armas y escenario: paquetes **KayKit** de Kay Lousberg (www.kaylousberg.com), licencia CC0: Adventurers, Skeletons, Fantasy Weapons Bits, Prototype Bits (armas de fuego, repintadas) y Mystery Monthly series 4, 5 y 6 (Caballero Negro, Gólem de Hielo, Señor Vampiro, Autómata, Engendro y Orco). Se tomaron de copias públicas en GitHub; para apoyar al autor: kaylousberg.itch.io.
+- Personajes, jefes, armas y escenario: paquetes **KayKit** de Kay Lousberg (www.kaylousberg.com), licencia CC0: Adventurers, Skeletons, Fantasy Weapons Bits, Prototype Bits (armas de fuego, repintadas) y Mystery Monthly series 4, 5 y 6 (Caballero Negro, Gólem de Hielo, Señor Vampiro, Autómata, Engendro y Orco; y como enemigos el lobo, el oso animatrónico, el ninja, el orco, la diablesa, la bruja y el paladín). Se tomaron de copias públicas en GitHub; para apoyar al autor: kaylousberg.itch.io.
 - Monstruos: **Ultimate Monsters** y **Easy Animated Enemies** de Quaternius (quaternius.com), licencia CC0.
+- Mascotas nuevas: **Animated Dinosaurs** y **Animated Animals** (toro) de Quaternius (CC0), recoloreadas en `scripts/minis.gd`; Sepulcro y Escarcha son de KayKit.
 - Bestias (mascotas): modelos de **Grab3D** (grab3d.com), hechos con ayuda de IA según su autor, y el lobo de **Geres/new-3d-game**; todo CC0. Repintados y animados para KillZone con `tools/beasts/make.py`. El esqueleto lo ponen `tools/beasts/rig.py` y `scripts/beast_rig.gd`; las animaciones del hombre lobo son de la **Universal Animation Library** de Quaternius (CC0), pasadas con `tools/beasts/retarget.py`.
 - Zombis: texturas de KayKit recoloreadas con `tools/gen_zombie_tex.py`.
 - Efectos, suelo, íconos, interfaz y sonidos: creados por código (`scripts/fx.gd`, `scripts/world.gd`, `tools/gen_items.py`, `tools/gen_sfx.py`).
