@@ -4,6 +4,7 @@ extends Node
 ## enemigos, jefes, botin y las ventanas con sus letras. No toca la partida guardada.
 
 const Data = preload("res://scripts/data.gd")
+const Pets = preload("res://scripts/pets.gd")
 
 ## Materiales usados. Si se soltaran, el motor borraria sus programas y habria que prepararlos de nuevo.
 static var keep: Array = []
@@ -13,6 +14,8 @@ var progress := 0.0
 var g
 var _seen := {}
 var _fresh: Array = []
+var _lights: Array = []
+var _dark := false             # apaga las luces de los efectos: cada uno se dibuja con luz cerca y sin ella
 
 
 func run() -> void:
@@ -47,6 +50,12 @@ func run() -> void:
 		c.root.position = Vector3(g.pos.x - 6.0 + i % 5 * 3.0, 0, g.pos.y - 8.0 - 3.0 * (i / 5))
 		await _wait(1)
 	progress = 0.35
+	# la bestia que se lleva puesta
+	if Data.PETS.has(Save.pet):
+		var c: Dictionary = Pets.build(Save.pet)
+		c.root.position = Vector3(g.pos.x + 2.5, 0, g.pos.y)
+		g.add_child(c.root)
+		keep.append(c.meshes[0].material_override)
 	# una luz fija: todo se prepara tambien en su version "iluminado por un poder"
 	var li := OmniLight3D.new()
 	li.light_energy = 0.4
@@ -57,8 +66,10 @@ func run() -> void:
 	await _wait(2)
 	li.visible = false
 	Models.set_overlay(g.hero.meshes, null)
-	# todos los poderes a la vez, primero normales y luego evolucionados
-	for lv in [Data.MAX_SKILL, Data.EVOLVED]:
+	# todos los poderes a la vez: normales a oscuras, normales y evolucionados
+	for pass_i in range(3):
+		var lv: int = [Data.MAX_SKILL, Data.MAX_SKILL, Data.EVOLVED][pass_i]
+		_dark = pass_i == 0
 		g.skills = {}
 		for id in Data.SKILLS:
 			if Data.SKILLS[id].type == "weapon":
@@ -75,20 +86,30 @@ func run() -> void:
 		var until := Time.get_ticks_msec() + 1300
 		while Time.get_ticks_msec() < until or g.frames_run < 12:
 			await _wait(1)
-			progress = move_toward(progress, from + 0.2, 0.01)
-		progress = from + 0.2
+			progress = move_toward(progress, from + 0.14, 0.01)
+		progress = from + 0.14
 		g.frames_run = 0
 	g.skills = {"slash": 1}
 	# efectos sueltos: subir de nivel, muerte, explosiones, avisos, golpes de jefe y botin
 	var p: Vector2 = g.pos + Vector2(1.5, 1.0)
-	g.fx.level_up(p)
-	g.fx.explosion(p, 3.0)
-	g.fx.death(p)
-	g.fx.telegraph(p, 2.0, 0.4)
-	g.fx.line_warn(p, Vector2.RIGHT, 5.0, 0.4)
-	g.fx.crack_line(p, Vector2.RIGHT, 5.0, 0.4)
-	g.fx.beam(Vector3(p.x, 9, p.y), Vector3(p.x, 0, p.y), 0.6, Color.WHITE, 0.3)
-	g._shockwave(p + Vector2(20, 0), 3.0, 0.0)
+	for k in range(2):
+		_dark = k == 0
+		g.fx.level_up(p)
+		g.fx.explosion(p, 3.0)
+		g.fx.death(p)
+		g.fx.telegraph(p, 2.0, 0.4)
+		g.fx.line_warn(p, Vector2.RIGHT, 5.0, 0.4)
+		g.fx.crack_line(p, Vector2.RIGHT, 5.0, 0.4)
+		g.fx.beam(Vector3(p.x, 9, p.y), Vector3(p.x, 0, p.y), 0.6, Color.WHITE, 0.3)
+		g._shockwave(p + Vector2(20, 0), 3.0, 0.0)
+		g.fx.ring(p, 1.6, Color.WHITE)
+		g.fx.bolt(Vector3(p.x, 9, p.y), Vector3(p.x, 0, p.y))
+		g.fx.debris(Vector3(p.x, 1, p.y), Color.WHITE)
+		var rock: Node3D = g.fx.meteor_rock(0.85)
+		g.add_child(rock)
+		rock.position = Vector3(p.x, 1.5, p.y)
+		await _wait(3)
+		rock.queue_free()
 	for kind in ["acid", "arrow", "boss", "magic", "spike", "ember"]:
 		g._enemy_shot(p + Vector2(4, 4), Vector2.RIGHT, 0.0, kind)
 	for k in [["gem", 1], ["gem", 4], ["gem", 12], ["coin", 1], ["meat", 0], ["magnet", 0], ["chest", 0]]:
@@ -132,11 +153,16 @@ func _tough(z: Dictionary) -> void:
 
 func _wait(n: int) -> void:
 	for i in range(n):
+		_lights = _lights.filter(func(l): return is_instance_valid(l))
+		for l in _lights:
+			l.visible = not _dark
 		await get_tree().process_frame
 		_collect()
 
 
 func _on_node(n: Node) -> void:
+	if n is OmniLight3D:
+		_lights.append(n)
 	if n is GeometryInstance3D or n is CanvasItem:
 		_fresh.append(n)
 
