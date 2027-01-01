@@ -1,7 +1,10 @@
 extends Node3D
 ## Escenario 3D infinito: suelo sin costuras, luz y decoracion por zonas. theme elige el mapa.
 
+const Scenery = preload("res://scripts/scenery.gd")
 var theme := "pradera"
+var props: Array = []          # objetos que se rompen: {pos, node, key, gone, col}
+var smashed := {}              # los ya rotos, para que no vuelvan al pasar otra vez
 
 ## Luz y colores del suelo de cada mapa.
 const LOOK := {
@@ -17,6 +20,12 @@ const LOOK := {
 	"volcan": {"a": Color(0.2, 0.15, 0.17), "b": Color(0.14, 0.1, 0.13), "c": Color(0.28, 0.2, 0.2), "dirt": Color(0.23, 0.16, 0.16), "ripple": 0.0, "lava": 1.0,
 		"amb": Color("#c89ab8"), "amb_e": 0.6, "sun": Color("#ffc9a0"), "sun_e": 1.2, "rot": Vector3(-50, 36, 0), "sat": 1.05, "sky": Color("#2a0f14"),
 		"grass": Color(1.0, 0.35, 0.2), "blades": 1, "mote": Color(1.0, 0.5, 0.12)},
+	"cumbres": {"a": Color(0.6, 0.69, 0.82), "b": Color(0.5, 0.6, 0.77), "c": Color(0.72, 0.79, 0.88), "dirt": Color(0.4, 0.5, 0.64), "ripple": 0.55,
+		"amb": Color("#9ab8ff"), "amb_e": 0.5, "sun": Color("#ffeeda"), "sun_e": 0.84, "rot": Vector3(-44, 40, 0), "sat": 1.08, "sky": Color("#a8c8ec"),
+		"grass": Color(0.62, 0.86, 1.0), "blades": 0, "mote": Color(0.75, 0.9, 1.0)},
+	"ciudadela": {"a": Color(0.31, 0.3, 0.33), "b": Color(0.25, 0.24, 0.28), "c": Color(0.37, 0.35, 0.38), "dirt": Color(0.2, 0.25, 0.2), "ripple": 0.0, "tiles": 1.0,
+		"amb": Color("#aaa2dc"), "amb_e": 0.6, "sun": Color("#d8c8ff"), "sun_e": 1.1, "rot": Vector3(-50, -34, 0), "sat": 1.08, "sky": Color("#150c26"),
+		"grass": Color(0.5, 0.58, 0.55), "blades": 2, "mote": Color(0.8, 0.45, 1.0)},
 }
 const FENCES := ["halloween/fence.gltf", "halloween/fence.gltf", "halloween/fence_broken.gltf"]
 const BONES := ["halloween/skull.gltf", "halloween/bone_A.gltf", "halloween/ribcage.gltf"]
@@ -46,6 +55,8 @@ const GRASS := ["nature/Grass_1_A_Color1.gltf", "nature/Grass_1_C_Color1.gltf", 
 var chunks := {}
 var colliders := {}     # Vector2i(celda de 4) -> [[Vector2, radio]]
 var ground: MeshInstance3D
+var sun: DirectionalLight3D
+var env: Environment
 var grass_meshes: Array = []
 var glow_tex: Texture2D
 var center := Vector2i(99999, 99999)
@@ -64,7 +75,7 @@ func _ready() -> void:
 
 
 func _setup_env() -> void:
-	var env := Environment.new()
+	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	var k: Dictionary = LOOK[theme]
 	env.background_color = k.sky
@@ -86,7 +97,7 @@ func _setup_env() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = k.rot
 	sun.light_color = k.sun
 	sun.light_energy = k.sun_e
@@ -113,6 +124,7 @@ uniform vec3 grass_c : source_color = vec3(0.28, 0.48, 0.18);
 uniform vec3 dirt : source_color = vec3(0.55, 0.43, 0.29);
 uniform float ripple = 0.0;
 uniform float lava = 0.0;
+uniform float tiles = 0.0;
 uniform sampler2D cracks : repeat_enable, filter_linear_mipmap;
 varying vec3 wpos;
 void vertex() {
@@ -131,6 +143,20 @@ void fragment() {
 	float d = smoothstep(0.66, 0.70 + 0.12 * ripple, n3);
 	vec3 dd = dirt * (0.9 + 0.15 * n2);
 	ALBEDO = mix(g, dd, d);
+	if (tiles > 0.0) {
+		// losas trabadas: junta oscura, canto claro y cada piedra con su tono
+		vec2 tp = wpos.xz / vec2(2.3, 1.55);
+		tp.x += 0.5 * mod(floor(tp.y), 2.0) + 0.06 * (n2 - 0.5);
+		vec2 id = floor(tp);
+		vec2 f = fract(tp);
+		vec2 e = min(f, 1.0 - f) * vec2(2.3, 1.55);
+		float edge = min(e.x, e.y);
+		float h = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
+		float keep = 1.0 - d;
+		ALBEDO *= mix(1.0, 0.84 + 0.3 * h, keep);
+		ALBEDO *= mix(1.0, mix(0.45, 1.0, smoothstep(0.03, 0.08, edge + 0.05 * (n2 - 0.5))), keep);
+		ALBEDO += 0.035 * keep * smoothstep(0.08, 0.1, edge) * (1.0 - smoothstep(0.1, 0.17, edge));
+	}
 	if (lava > 0.0) {
 		// grietas: solo en algunas zonas, con un latido lento
 		vec2 cu = wpos.xz * 0.075 + vec2(n1, n2) * 0.1;
@@ -146,7 +172,7 @@ void fragment() {
 	var mat := ShaderMaterial.new()
 	mat.shader = _ground_shader
 	var lk: Dictionary = LOOK[theme]
-	for q in [["grass_a", lk.a], ["grass_b", lk.b], ["grass_c", lk.c], ["dirt", lk.dirt], ["ripple", lk.ripple], ["lava", lk.get("lava", 0.0)], ["cracks", load("res://assets/sprites/fx_lava.png")]]:
+	for q in [["grass_a", lk.a], ["grass_b", lk.b], ["grass_c", lk.c], ["dirt", lk.dirt], ["ripple", lk.ripple], ["lava", lk.get("lava", 0.0)], ["tiles", lk.get("tiles", 0.0)], ["cracks", load("res://assets/sprites/fx_lava.png")]]:
 		mat.set_shader_parameter(q[0], q[1])
 	for p in [["noise_big", 0.9, 256], ["noise_small", 3.0, 256]]:
 		if _noises.has(p[0]):
@@ -223,6 +249,7 @@ func update(player: Vector2, delta := 0.016) -> void:
 			for ck in chunks[k].cells:
 				colliders.erase(ck)
 			chunks.erase(k)
+	props = props.filter(func(q): return not q.gone and is_instance_valid(q.node) and not q.node.is_queued_for_deletion() and q.node.is_inside_tree() and not q.node.get_parent().is_queued_for_deletion())
 
 
 func _add_col(p: Vector2, r: float, cells: Dictionary) -> void:
@@ -253,11 +280,20 @@ func _build_chunk(k: Vector2i) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _hash(k.x, k.y, 1)
 	var o := Vector2(k.x * CHUNK, k.y * CHUNK)
-	match theme:
+	# uno de cada tantos trozos es una ruina; nunca al lado del punto de salida
+	var ruined := theme != "ciudadela" and maxi(absi(k.x), absi(k.y)) >= 1 and k != Vector2i(-1, -1) and k != Vector2i(0, -1) and k != Vector2i(-1, 0) and _hash(k.x, k.y, 77) % 7 == 0
+	if ruined:
+		Scenery.ruin(self, k, root, cells, rng)
+	match theme if not ruined else "ruina":
+		"ruina": pass
+		"cumbres": Scenery.peaks(self, k, root, cells, rng)
+		"ciudadela": Scenery.citadel(self, k, root, cells, rng)
 		"cementerio": _build_graves(k, root, cells, rng)
 		"desierto": _build_desert(k, root, cells, rng)
 		"volcan": _build_volcano(k, root, cells, rng)
 		_: _build_meadow(k, root, cells, rng)
+	if not ruined:
+		Scenery.litter(self, k, root)
 	# pasto (multimesh: muy barato)
 	for gi in range(grass_meshes.size()):
 		var mm := MultiMesh.new()

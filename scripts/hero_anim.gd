@@ -12,6 +12,7 @@ const COMBO := {
 		["Melee_Dualwield_Attack_Chop", 0.2, 0.46, 1.02], ["Melee_1H_Attack_Slice_Horizontal", 0.05, 0.25, 0.7]],
 	"knight": [["Melee_1H_Attack_Slice_Horizontal", 0.05, 0.25, 0.75], ["Melee_1H_Attack_Slice_Diagonal", 0.2, 0.41, 0.85], ["Melee_1H_Attack_Chop", 0.3, 0.56, 1.0]],
 	"barbarian": [["Melee_2H_Attack_Spin", 0.42, 0.66, 1.62]],
+	"necro": [["Ranged_Magic_Shoot", 0.0, 0.12, 0.8], ["Ranged_Magic_Raise", 0.12, 0.3, 0.85]],
 	"mage": [["Ranged_Magic_Shoot", 0.0, 0.12, 0.8], ["Ranged_Magic_Raise", 0.12, 0.3, 0.85]],
 }
 ## Pistolero, segun su arma: disparo, pose de las manos y huesos que la sostienen
@@ -23,6 +24,7 @@ const GUN_COMBO := [
 ## armas que se mueven distinto a las de siempre de su clase
 const WEAPON_COMBO := {
 	"mandoble": [["Melee_2H_Attack_Slice", 0.1, 0.38, 0.95], ["Melee_2H_Attack_Chop", 0.45, 0.83, 1.4]],
+	"guadana": [["Melee_2H_Attack_Slice", 0.1, 0.38, 0.95], ["Melee_2H_Attack_Chop", 0.45, 0.83, 1.4]],
 	"katana": [["Melee_1H_Attack_Slice_Diagonal", 0.22, 0.41, 0.8], ["Melee_1H_Attack_Slice_Horizontal", 0.05, 0.25, 0.7], ["Melee_1H_Attack_Stab", 0.14, 0.38, 0.8]],
 	"garras": [["Melee_Dualwield_Attack_Stab", 0.16, 0.39, 0.78], ["Melee_Unarmed_Attack_Punch_A", 0.2, 0.42, 0.8], ["Melee_Dualwield_Attack_Slice", 0.34, 0.56, 1.0]],
 }

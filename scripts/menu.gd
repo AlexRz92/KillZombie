@@ -9,6 +9,7 @@ const WorldMap = preload("res://scripts/world_map.gd")
 const Guide = preload("res://scripts/guide.gd")
 const AttrsPanel = preload("res://scripts/attrs_panel.gd")
 const GoalsPage = preload("res://scripts/goals_page.gd")
+const Legend = preload("res://scripts/legend.gd")
 const PetsPage = preload("res://scripts/pets_page.gd")
 const PageKit = preload("res://scripts/page_kit.gd")
 
@@ -1517,6 +1518,11 @@ func _fill_detail(dc: VBoxContainer) -> void:
 	info.add_child(UI.label("Nivel %d / %d" % [it.lvl, maxl], 20, Color.WHITE, 5))
 	if it.r == 3:
 		info.add_child(UI.star_row(Data.stars(it), Data.MAX_STARS, 20.0))
+	if it.r == 3 and Legend.INFO.has(it.type):
+		var el: Array = Legend.INFO[it.type]
+		var ll := UI.label("%s: %s" % [el[1], Legend.DESC[el[0]].to_lower()], 15, Color("#ffc86a"), 4)
+		ll.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.add_child(ll)
 	if it.has("set"):
 		# conjunto: ficha pequeña a la derecha, para no alargar el detalle
 		var st: Dictionary = Data.SETS[it.set]
@@ -1997,7 +2003,7 @@ func _popup_settings() -> void:
 		_close_overlay()
 		_goto("home", true))
 	c.add_child(rs)
-	var ver := UI.label("KillZone 6.8 · Gráficos 3D: KayKit, Quaternius, Kenney y Grab3D (CC0)", 13, Color(1, 1, 1, 0.5), 3)
+	var ver := UI.label("KillZone 7.0 · Gráficos 3D: KayKit, Quaternius, Kenney y Grab3D (CC0)", 13, Color(1, 1, 1, 0.5), 3)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(ver)
 	var cl := UI.button("CERRAR", "orange", 26, Vector2(0, 66))

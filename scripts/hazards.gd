@@ -27,6 +27,11 @@ func update(delta: float) -> void:
 		_hands(delta)
 	elif kind == "volcan":
 		_volcano(delta)
+	elif kind == "cumbres":
+		_icicles(delta)
+		_storm(delta)
+	elif kind == "ciudadela":
+		_spikes(delta)
 	else:
 		_sand(delta)
 		_storm(delta)
@@ -167,6 +172,82 @@ func burn(p: Vector2, r: float, life: float) -> void:
 	fires.append({"pos": p, "r": r * 0.85, "t": life})
 
 
+# ------------------------------------------------------------------ CUMBRES: CARAMBANOS
+
+var ices: Array = []          # {pos, t, node}
+
+
+func _icicles(delta: float) -> void:
+	t -= delta
+	if t <= 0.0:
+		t = randf_range(4.5, 7.0)
+		var p: Vector2 = g.pos + g.joy_vec * 2.4 + Vector2(randf_range(-0.8, 0.8), randf_range(-0.8, 0.8))
+		for i in range(2 if g.wave < 8 else (3 if g.wave < 15 else 4)):
+			var q := p + (Vector2.ZERO if i == 0 else Vector2(randf_range(2.6, 4.4), 0).rotated(randf() * TAU))
+			g.fx.telegraph(q, 1.6, 1.0 + 0.15 * i, Color(0.45, 0.8, 1.0, 0.95))
+			var n: MeshInstance3D = g.world._shape(g, g.world._drum(0.0, 0.5, 2.6, 6), Color(0.45, 0.78, 1.0), Vector3(q.x, 20.0, q.y))
+			ices.append({"pos": q, "t": 1.0 + 0.15 * i, "node": n})
+	for q in ices:
+		q.t -= delta
+		q.node.position.y = 1.3 + 17.0 * clampf(q.t / 0.35, 0.0, 1.0)
+		if q.t <= 0.0:
+			q.node.queue_free()
+			g.fx.debris(Vector3(q.pos.x, 0.6, q.pos.y), Color(0.62, 0.86, 1.0), 10, 8.0)
+			g.fx.ring(q.pos, 1.7, Color(0.6, 0.88, 1.0), 0.3, 0.12, 0.35)
+			g.fx.burst(Vector3(q.pos.x, 0.4, q.pos.y), Color(0.9, 0.96, 1.0, 0.8), 7, 3.0, 0.9, 0.5, 0.4)
+			Sfx.play("frost", -12.0)
+			if g.pos.distance_to(q.pos) < 1.8:
+				g._hurt(_dmg())
+				g.player_slow = maxf(g.player_slow, 1.2)
+			for z in g.enemies:
+				if not z.dead and not z.boss and z.pos.distance_to(q.pos) < 1.6 + z.r:
+					z.slow = 2.0
+					z["tint"] = Models.freeze_mat
+					g._hit(z, z.maxhp * 0.25, Vector2.ZERO, false)
+	ices = ices.filter(func(q): return q.t > 0.0)
+
+
+# ------------------------------------------------------------------ CIUDADELA: PUAS
+
+var traps: Array = []         # {pos, t, node}
+
+
+func _spikes(delta: float) -> void:
+	t -= delta
+	if t <= 0.0:
+		t = randf_range(4.5, 6.5)
+		# una fila de losas que cruza por donde va a pasar el heroe
+		var c: Vector2 = g.pos + g.joy_vec * 2.6
+		var d := Vector2.RIGHT.rotated(randf() * TAU)
+		var n := 3 if g.wave < 8 else (4 if g.wave < 15 else 5)
+		for i in range(n):
+			var p: Vector2 = c + d * (i - (n - 1) / 2.0) * 2.9
+			g.fx.telegraph(p, 1.5, 0.95 + 0.1 * i, Color(1.0, 0.3, 0.6, 0.95))
+			var node: Node3D = Models.prop("dungeon/floor_tile_big_spikes.gltf", false, Color(0.8, 0.72, 0.9))
+			node.scale = Vector3.ONE * 0.62
+			node.position = Vector3(p.x, -2.0, p.y)
+			g.add_child(node)
+			traps.append({"pos": p, "t": -0.95 - 0.1 * i, "node": node, "hit": false})
+	for q in traps:
+		q.t += delta
+		if q.t < 0.0:
+			continue
+		if not q.hit:
+			q.hit = true
+			g.fx.debris(Vector3(q.pos.x, 0.3, q.pos.y), Color(0.4, 0.36, 0.46), 7, 6.0)
+			Sfx.play("kunai", -4.0)
+			Sfx.play("rumble", -12.0)
+			if g.pos.distance_to(q.pos) < 1.55:
+				g._hurt(_dmg() * 1.1)
+			for z in g.enemies:
+				if not z.dead and not z.boss and z.pos.distance_to(q.pos) < 1.5 + z.r:
+					g._hit(z, z.maxhp * 0.35, Vector2.ZERO, false)
+		q.node.position.y = lerpf(-1.5, 0.0, minf(1.0, q.t / 0.08)) - 1.6 * clampf((q.t - 0.8) / 0.35, 0.0, 1.0)
+		if q.t > 1.2:
+			q.node.queue_free()
+	traps = traps.filter(func(q): return q.t <= 1.2)
+
+
 # ------------------------------------------------------------------ ARENAS MOVEDIZAS
 
 func _sand(delta: float) -> void:
@@ -203,7 +284,7 @@ func _storm(delta: float) -> void:
 		storm = 9.0
 		storm_dir = Vector2.RIGHT.rotated(randf_range(-0.35, 0.35) + (PI if randf() < 0.5 else 0.0))
 		if g.boss == null:
-			g._banner("¡TORMENTA DE ARENA!", Color("#ffc25a"))
+			g._banner("¡VENTISCA!" if kind == "cumbres" else "¡TORMENTA DE ARENA!", Color("#bfe6ff") if kind == "cumbres" else Color("#ffc25a"))
 		_blow(true)
 		Sfx.play("whoosh", -2.0)
 	if storm > 0.0:
@@ -234,9 +315,10 @@ func _blow(on: bool) -> void:
 		wind.scale_amount_max = 4.2
 		wind.angle_max = 360.0
 		var gr := Gradient.new()
-		gr.set_color(0, Color(0.93, 0.74, 0.45, 0.0))
-		gr.add_point(0.3, Color(0.93, 0.74, 0.45, 0.32))
-		gr.set_color(gr.get_point_count() - 1, Color(0.88, 0.68, 0.4, 0.0))
+		var dust := Color(0.93, 0.74, 0.45) if kind != "cumbres" else Color(0.92, 0.97, 1.0)
+		gr.set_color(0, Color(dust, 0.0))
+		gr.add_point(0.3, Color(dust, 0.32))
+		gr.set_color(gr.get_point_count() - 1, Color(dust, 0.0))
 		wind.color_ramp = gr
 		var q := QuadMesh.new()
 		var m: StandardMaterial3D = g.fx.mat("fx_puff", Color.WHITE, false, true)

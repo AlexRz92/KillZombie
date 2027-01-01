@@ -9,7 +9,7 @@ const Data = preload("res://scripts/data.gd")
 const UI = preload("res://scripts/ui.gd")
 const ISLE := Vector2(500, 470)          # tamaño de las imagenes
 const PANEL_H := 264.0
-const SIDE := [0.29, 0.71, 0.29, 0.72]   # zigzag: posicion horizontal de cada isla
+const SIDE := [0.29, 0.71, 0.29, 0.72, 0.3, 0.7]   # zigzag: posicion horizontal de cada isla
 
 var t := 0.0
 var sel := 0
@@ -20,6 +20,11 @@ var token: Control
 var panel_box: Control
 var clouds: Array = []                   # [nodo, velocidad]
 var isle_w := 250.0
+var scroll := 0.0                        # cuanto se ha subido por el mapa
+var scroll_max := 0.0
+var drag := false
+var fling := 0.0
+var moved := 0.0
 var walking := false
 var glow_tex: Texture2D = preload("res://assets/sprites/fx_glow.png")
 
@@ -49,9 +54,12 @@ func _build() -> void:
 	var bottom := size.y - PANEL_H + 6.0
 	isle_w = clampf((bottom - top) * 0.42, 215.0, 282.0)
 	var ih := isle_w * ISLE.y / ISLE.x
+	# caben cuatro islas en pantalla; el resto se alcanza arrastrando
+	var gap := (bottom - ih * 0.56 - top - ih * 0.5) / 3.0
+	scroll_max = maxf(0.0, gap * (n - 4))
+	scroll = clampf(gap * (sel - 1.5), 0.0, scroll_max)
 	for i in range(n):
-		var u := float(i) / (n - 1)
-		var y := lerpf(bottom - ih * 0.56, top + ih * 0.5, u)
+		var y := bottom - ih * 0.56 - gap * i
 		isles.append({"pos": Vector2(size.x * SIDE[i], y)})
 	# las de arriba quedan detras de las de abajo
 	for i in range(n - 1, -1, -1):
@@ -237,6 +245,23 @@ func _token() -> void:
 
 func _header() -> void:
 	var y := 12.0 + UI.safe_top(self)
+	# velo para que las islas pasen por debajo del titulo al desplazar el mapa
+	var gr := Gradient.new()
+	gr.set_color(0, Color("#1c0d30"))
+	gr.add_point(0.62, Color(Color("#26123e"), 0.92))
+	gr.set_color(gr.get_point_count() - 1, Color(Color("#2a1440"), 0.0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = gr
+	gt.fill_to = Vector2(0, 1)
+	gt.width = 8
+	gt.height = 64
+	var veil := TextureRect.new()
+	veil.texture = gt
+	veil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	veil.stretch_mode = TextureRect.STRETCH_SCALE
+	veil.size = Vector2(size.x, y + 92.0)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(veil)
 	var back := UI.button("", "dark", 20, Vector2(64, 58))
 	var ar := UI.ui_image("ui_arrow", Vector2(30, 30))
 	ar.flip_h = true
@@ -299,10 +324,36 @@ func _reveal(i: int) -> void:
 	_tap(i)
 
 
+## Arrastrar con el dedo sube y baja por el mapa. Se mira antes que los botones para no abrir una isla al soltar.
+func _input(e: InputEvent) -> void:
+	if not is_visible_in_tree() or scroll_max <= 0.0 or panel_box == null:
+		return
+	if e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT):
+		if e.pressed:
+			drag = e.position.y < size.y - PANEL_H and e.position.y > 90.0
+			moved = 0.0
+			fling = 0.0
+		else:
+			drag = false
+	elif drag and (e is InputEventScreenDrag or e is InputEventMouseMotion):
+		moved += absf(e.relative.y)
+		scroll = clampf(scroll + e.relative.y, 0.0, scroll_max)
+		fling = e.relative.y / maxf(get_process_delta_time(), 0.008)
+
+
+func _focus(i: int) -> void:
+	var gap: float = isles[0].pos.y - isles[1].pos.y
+	create_tween().tween_property(self, "scroll", clampf(gap * (i - 1.5), 0.0, scroll_max), 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
 func _process(delta: float) -> void:
 	t += delta
 	if token == null:
 		return
+	if not drag and absf(fling) > 20.0:
+		scroll = clampf(scroll + fling * delta, 0.0, scroll_max)
+		fling = lerpf(fling, 0.0, minf(1.0, delta * 5.0))
+	layer.position.y = scroll
 	for c in clouds:
 		c[0].position.x += c[1] * delta
 		if c[0].position.x > size.x + 20.0:
@@ -320,8 +371,10 @@ func _process(delta: float) -> void:
 
 
 func _tap(i: int) -> void:
-	if walking:
+	if walking or moved > 14.0:
+		moved = 0.0
 		return
+	_focus(i)
 	var r: Control = isles[i].root
 	if i >= Data.CHAPTERS.size() or not Save.map_open(i):
 		Sfx.play("hurt", -8.0)

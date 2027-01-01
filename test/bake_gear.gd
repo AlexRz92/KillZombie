@@ -13,7 +13,9 @@ const VIEW := {
 
 func _ready() -> void:
 	var dir := OS.get_environment("BAKE_DIR")
-	for cls in ["novato", "knight", "barbarian", "rogue", "mage", "ranger"]:
+	for cls in ["novato", "knight", "barbarian", "rogue", "mage", "ranger", "necro"]:
+		if OS.has_environment("BAKE_ONLY") and OS.get_environment("BAKE_ONLY") != cls:
+			continue
 		for slot in VIEW:
 			for r in range(4):
 				await _bake(cls, slot, r, dir)
@@ -56,11 +58,11 @@ func _bake(cls: String, slot: String, r: int, dir: String) -> void:
 	elif slot == "armadura" and r >= 2:
 		v[1] = 0.68
 	elif slot == "casco":
-		var big := cls == "ranger" or (cls == "mage")
+		var big := cls in ["ranger", "mage", "necro"]
 		if big:
 			v[0] = Vector3(0, 2.02, 0)
 			v[1] = 1.12
-		if cls == "mage" and r == 3:
+		if cls in ["mage", "necro"] and r == 3:
 			v[0] = Vector3(0, 2.15, 0)
 			v[1] = 1.2
 	var cam := Camera3D.new()
@@ -84,7 +86,7 @@ func _gauntlet(vp: Node, cls: String, r: int) -> void:
 	var hand: Array = c.metal if plate and r >= 1 else c.leather
 	var cuff: Array = c.leather if r == 0 else (c.metal if plate or cls == "mage" else c.metal2)
 	var dark: Array = c.metal2 if plate and r >= 1 else c.leather
-	if cls == "mage" and r >= 1:
+	if cls in ["mage", "necro"] and r >= 1:
 		hand = c.cloth
 		dark = c.cloth2
 	# palma

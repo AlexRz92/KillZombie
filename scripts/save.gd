@@ -27,8 +27,8 @@ const OLD_HERO_COSTS := {"barbarian": 500, "rogue": 800, "mage": 1100, "ranger":
 var pity := {}               # id de cofre -> aperturas sin premio mayor
 var difficulty := 0
 var chapter := 0             # mapa elegido
-var cleared: Array = [0, 0, 0, 0]   # por mapa, cuantas dificultades seguidas se han ganado (0..3)
-var endless: Array = [0, 0, 0, 0]   # por mapa, mejor oleada en Sin Fin
+var cleared: Array = [0, 0, 0, 0, 0, 0]   # por mapa, cuantas dificultades seguidas se han ganado (0..3)
+var endless: Array = [0, 0, 0, 0, 0, 0]   # por mapa, mejor oleada en Sin Fin
 var endless_run := false     # la proxima partida es Sin Fin (no se guarda)
 var goals := {}              # misiones, logros y premio diario (ver goals.gd)
 var goal: Goals              # la logica de lo anterior
@@ -71,8 +71,8 @@ func reset_defaults() -> void:
 	ranks = {}
 	difficulty = 0
 	chapter = 0
-	cleared = [0, 0, 0, 0]
-	endless = [0, 0, 0, 0]
+	cleared = [0, 0, 0, 0, 0, 0]
+	endless = [0, 0, 0, 0, 0, 0]
 	goals = Goals.blank()
 	eggs = 0
 	pets = {}

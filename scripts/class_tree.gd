@@ -19,6 +19,7 @@ const ICONS := {
 	"barbarian": ["h_barbarian", "s_fury", "i_axe", "s_fire", "s_dragon"],
 	"rogue": ["h_rogue", "s_kunai", "s_poison", "s_guardian", "s_slash"],
 	"mage": ["h_mage", "s_bolt", "s_dragon", "s_frost", "s_meteor"],
+	"necro": ["h_necro", "p_legion", "p_bones", "p_drain", "p_reaper"],
 	"ranger": ["h_ranger", "s_arrows", "i_grenade", "i_turret", "e_arrows"],
 }
 
@@ -43,7 +44,7 @@ func setup(id: String, rank: int, width: float, avail: float) -> void:
 	for i in range(Data.CLASS_ORDER.size()):
 		var cid: String = Data.CLASS_ORDER[i]
 		var x := _col_x(i, width)
-		var head := UI.label(Data.HEROES[cid].name.to_upper(), 15, Data.HEROES[cid].color.lightened(0.45), 5)
+		var head := UI.label(Data.HEROES[cid].name.to_upper(), 12, Data.HEROES[cid].color.lightened(0.45), 5)
 		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		head.position = Vector2(x - 52, BUS_Y + 8)
 		head.size = Vector2(104, 20)

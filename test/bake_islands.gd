@@ -14,7 +14,7 @@ func _ready() -> void:
 	w = World.new()
 	w.glow_tex = load("res://assets/sprites/fx_glow.png")
 	var only := OS.get_environment("BAKE_ONLY")
-	for d in [["pradera", _meadow], ["cementerio", _graves], ["desierto", _desert], ["volcan", _volcano]]:
+	for d in [["pradera", _meadow], ["cementerio", _graves], ["desierto", _desert], ["volcan", _volcano], ["cumbres", _peaks], ["ciudadela", _citadel]]:
 		if only != "" and only != d[0]:
 			continue
 		rng.seed = 7
@@ -259,6 +259,72 @@ func _desert(root: Node3D) -> void:
 	_who(root, "pharaoh", 2.4, 0.9, 2.0, -0.1)
 	_who(root, "mA", -1.4, 3.0, 1.05, 0.2)
 	_who(root, "mB", 3.6, 4.0, 1.05, -0.3)
+
+
+func _peaks(root: Node3D) -> void:
+	w.theme = "cumbres"
+	_land(root, Color(0.66, 0.78, 0.93), Color(0.56, 0.68, 0.86), Color(0.42, 0.5, 0.66), Color(0.34, 0.4, 0.56))
+	var S = World.Scenery
+	# montaña de tres picos nevados
+	for q in [[-2.0, -3.0, 3.0, 5.0], [1.4, -3.6, 2.5, 4.0], [-4.4, -2.0, 1.9, 3.1]]:
+		for part in [[q[2], 0.0, q[3], Color(0.44, 0.52, 0.68), 0.0], [q[2] * 0.52, 0.0, q[3] * 0.53, Color(0.95, 0.98, 1.0), q[3] * 0.49]]:
+			var c := CylinderMesh.new()
+			c.bottom_radius = part[0]
+			c.top_radius = part[1]
+			c.height = part[2]
+			c.radial_segments = 7
+			var mi := _mesh(root, c, part[3])
+			mi.position = Vector3(q[0], part[4] + part[2] / 2.0, q[1])
+			mi.rotation.y = q[0]
+	S.pond(w, root, Vector2(2.9, 2.0), 1.7, rng)
+	var cells := {}
+	for q in [[-4.9, 1.2, 0.75], [4.9, -0.8, 0.85], [0.3, 4.9, 0.55]]:
+		S.crystals(w, root, Vector2(q[0], q[1]), rng, cells, q[2])
+	for q in [[3.6, -3.8, 0], [5.1, -2.5, 2], [-3.6, 3.7, 1], [-5.2, 2.9, 4]]:
+		S.snow(_put(root, World.TREES[q[2]], q[0], q[1], 0.95, rng.randf() * TAU, false, Color(0.55, 0.74, 0.82)))
+	for q in [[2.2, 5.0, 1.0], [-2.0, 4.9, 0.8], [5.5, 1.4, 1.0]]:
+		S.snow(_put(root, World.ROCKS[int(q[2] * 10) % 6], q[0], q[1], q[2], 0.0, true, Color(0.5, 0.58, 0.74)))
+	_who(root, "hielo", -0.6, 1.3, 1.25, 0.05)
+	_who(root, "wolf", 3.2, 3.9, 1.05, -0.4)
+	_who(root, "hA", -2.9, 2.0, 1.0, 0.3)
+
+
+func _citadel(root: Node3D) -> void:
+	w.theme = "ciudadela"
+	_land(root, Color(0.36, 0.31, 0.43), Color(0.28, 0.23, 0.36), Color(0.3, 0.22, 0.34), Color(0.24, 0.19, 0.32))
+	var S = World.Scenery
+	var cells := {}
+	var st: Color = S.STONE.ciudadela
+	_path(root, Color(0.5, 0.45, 0.58), Vector2(0.4, 6.0), Vector2(0.0, -1.2), 0.4)
+	# muralla con puerta entre dos torres
+	for q in [["wall_archedwindow_gated", -3.25, 0.0], ["wall_doorway", 0.0, 0.0], ["wall_archedwindow_gated", 3.25, 0.0]]:
+		S.put(w, root, q[0], Vector2(q[1], -2.4), q[2], 0.82, st)
+	for s in [-1.0, 1.0]:
+		for i in range(3):
+			var c := CylinderMesh.new()
+			c.bottom_radius = 1.25 - 0.06 * i
+			c.top_radius = 1.2 - 0.06 * i
+			c.height = 1.4
+			c.radial_segments = 8
+			var mi := _mesh(root, c, Color(0.42, 0.37, 0.5).lightened(0.05 * (i % 2)))
+			mi.position = Vector3(5.0 * s * 0.93, 0.7 + 1.4 * i, -2.5)
+		var roof := CylinderMesh.new()
+		roof.bottom_radius = 1.5
+		roof.top_radius = 0.0
+		roof.height = 1.7
+		roof.radial_segments = 8
+		_mesh(root, roof, Color(0.42, 0.14, 0.4)).position = Vector3(4.65 * s, 5.05, -2.5)
+		S.torch(w, root, Vector3(1.64 * s, 1.9, -1.95), 0.0)
+		var b: Node3D = S.put(w, root, "banner_patternA_red", Vector2(3.25 * s, -1.9), 0.0, 0.62, Color.WHITE)
+		b.position.y = 0.7
+		S.put(w, root, "pillar", Vector2(3.9 * s, 2.0), 0.0, 0.5, st)
+		w._glow_at(root, Vector3(3.9 * s, 2.4, 2.0), Color(0.75, 0.35, 1.0, 0.8), 2.2)
+	S.put(w, root, "barrel_large", Vector2(-4.7, 3.4), 0.3, 0.55)
+	S.put(w, root, "crates_stacked", Vector2(4.7, 3.7), -0.4, 0.5)
+	S.put(w, root, "rocks", Vector2(-2.4, 4.9), 0.6, 0.28, st.darkened(0.2))
+	_who(root, "vampiro", 0.4, 0.9, 1.9, 0.0)
+	_who(root, "cA", -2.4, 2.6, 1.0, 0.3)
+	_who(root, "cB", 2.7, 3.2, 1.0, -0.3)
 
 
 func _volcano(root: Node3D) -> void:

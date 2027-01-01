@@ -5,7 +5,7 @@ extends Node
 const FxScript = preload("res://scripts/fx.gd")
 const Data = preload("res://scripts/data.gd")
 const SIZE := 160
-const CACHE_VER := "v6"
+const CACHE_VER := "v7"
 
 signal finished
 
@@ -181,6 +181,7 @@ func _defs() -> Dictionary:
 		"meat": _ic_potion, "i_turret": _ic_turret, "i_grenade": _ic_grenade,
 		"h_novato": func(): return _ic_hero("novato"), "h_knight": func(): return _ic_hero("knight"), "h_barbarian": func(): return _ic_hero("barbarian"),
 		"h_rogue": func(): return _ic_hero("rogue"), "h_mage": func(): return _ic_hero("mage"),
+		"h_necro": func(): return _ic_hero("necro"),
 		"h_ranger": func(): return _ic_hero("ranger"),
 	}
 
@@ -353,7 +354,7 @@ func _ic_ring() -> Node3D:
 func _ic_hero(id: String) -> Node3D:
 	var h: Dictionary = Data.HEROES[id]
 	var def := {"model": h.model, "hide": h.get("hide", [])}
-	if id == "ranger":
+	if id in ["ranger", "necro"]:
 		# el modelo trae capucha de arquero: se retrata con su sombrero
 		def["outfit"] = {"cls": id, "gear": {"casco": 1, "armadura": 1, "guantes": 1, "botas": 1}}
 	var c := Models.character(def, false)

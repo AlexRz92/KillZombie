@@ -89,6 +89,10 @@ var frames_run := 0
 static var _sh := {}         # efectos de pantalla compartidos entre partidas
 var diff: Dictionary
 var chapter: Dictionary
+var falls := preload("res://scripts/falls.gd").new()
+var legend := preload("res://scripts/legend.gd").new()
+var weather := preload("res://scripts/weather.gd").new()
+var events := preload("res://scripts/events.gd").new()
 var hazards := preload("res://scripts/hazards.gd").new()
 var prewarm: Array = []        # modelos de enemigos que se crean de a poco, para que no tironeen al salir
 var vortices: Array = []
@@ -167,6 +171,8 @@ var hurt_vig: ColorRect
 func _ready() -> void:
 	bosses.setup(self)
 	guns.setup(self)
+	falls.setup(self)
+	legend.setup(self)
 	randomize()
 	chapter = Data.CHAPTERS[0 if Save.trial != "" else Save.chapter]
 	world = WorldScript.new()
@@ -228,6 +234,8 @@ func _ready() -> void:
 		for i in range(2):
 			prewarm.append(Data.ENEMIES[k].models[0])
 	hazards.setup(self)
+	weather.setup(self)
+	events.setup(self)
 	if warm:
 		return
 	Sfx.start_music(chapter.id)
@@ -251,6 +259,10 @@ func _make_hero() -> void:
 	var ring := fx.flat("fx_aura", Vector3.ZERO, 2.0, Color(hdef.color, 0.6), true)
 	ring.reparent(hero.root, false)
 	ring.position = Vector3(0, 0.04, 0)
+
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
 
 
 func _notification(what: int) -> void:
@@ -375,22 +387,31 @@ func _process(delta: float) -> void:
 		gadgets.update(delta)
 		pet.update(delta)
 		hazards.update(delta)
+		legend.update(delta)
+		events.update(delta)
+		_smash_props()
 		if not prewarm.is_empty() and frames_run % 12 == 0:
 			var pm: String = prewarm.pop_front()
 			_release(_new_enemy_model(pm), pm)
 		_update_atmosphere(delta)
 		enemies = enemies.filter(func(z): return not z.dead)
-		_check_level()
+		if falls.finale.is_empty() or falls.finale.done:
+			_check_level()
 		_update_hud()
 	elif state == "intro":
 		_update_intro(delta)
 	_update_dying(delta)
+	falls.update(delta)
+	weather.update(delta)
 	world.update(pos, delta)
 	shake = maxf(0.0, shake - delta * 2.2)
 	var target := Vector3(pos.x, 0, pos.y) + CAM_OFFSET
 	if state == "intro":
 		target = intro.cam
-	cam.position = cam.position.lerp(target, minf(1.0, delta * (5.0 if state == "intro" or intro_back > 0.0 else 8.0)))
+	elif not falls.finale.is_empty() and not falls.finale.done:
+		target = Vector3(falls.finale.z.pos.x, 0, falls.finale.z.pos.y) + CAM_OFFSET * 0.6 + Vector3(0, 0.8, 0)
+	var fin: bool = not falls.finale.is_empty() and not falls.finale.done
+	cam.position = cam.position.lerp(target, minf(1.0, delta * (16.0 if fin else 5.0 if fin or state == "intro" or intro_back > 0.0 else 8.0)))
 	intro_back = maxf(0.0, intro_back - delta)
 	cam.position += Vector3(randf_range(-1, 1), randf_range(-1, 1) * 0.5, randf_range(-1, 1)) * shake * 0.12
 	joy_draw.queue_redraw()
@@ -460,9 +481,32 @@ func _update_intro(delta: float) -> void:
 			r.offset_bottom = 110.0 * k
 		else:
 			r.offset_top = -110.0 * k
-	var to: Vector2 = pos - z.pos
-	z.face = lerp_angle(z.face, atan2(to.x, to.y), minf(1.0, delta * 10.0))
+	# se presenta de cara a la camara y al final se vuelve hacia el heroe
+	var to: Vector2 = pos - z.pos if t > 2.1 else Vector2(0.25, 1.0)
+	z.face = lerp_angle(z.face, atan2(to.x, to.y), minf(1.0, delta * 14.0))
+	if t < 0.3:
+		z.face = atan2(to.x, to.y)
+		z.c.root.rotation.y = z.face
 	_place_enemy(z)
+	# entrada: unos caen del cielo, otros salen de la tierra y otros cruzan un portal
+	var kind: String = falls.element(intro.b.id)
+	var u := clampf(t / 0.55, 0.0, 1.0)
+	if not intro.roar and t > 0.55 and kind in ["earth", "machine", "ice"]:
+		fx.debris(Vector3(z.pos.x, 0.3, z.pos.y), Color(0.42, 0.34, 0.26), 16, 11.0)
+		fx.scorch(z.pos, z.r * 2.0)
+		Sfx.play("boom", -2.0)
+	z.c.root.scale = Vector3.ONE
+	if u < 1.0:
+		match kind:
+			"earth", "machine", "ice": z.c.root.position.y = 15.0 * (1.0 - u * u)
+			"soul":
+				z.c.root.position.y = -4.5 * (1.0 - ease(u, 0.5))
+				if randf() < 0.3:
+					fx.burst(Vector3(z.pos.x, 0.3, z.pos.y), Color(0.3, 0.25, 0.22, 0.8), 5, 4.0, 1.0, 0.6, 0.5)
+			"fire":
+				z.c.root.scale = Vector3.ONE * maxf(0.05, ease(u, 0.4))
+				if randf() < 0.4:
+					fx.burst(Vector3(z.pos.x, 0.5, z.pos.y), Color(1.0, 0.42, 0.08), 6, 5.0, 0.8, 0.5, 3.0, "fx_puff", true)
 	if not intro.roar and t > 0.55:
 		intro.roar = true
 		bosses._anim(z, "attack", 0.75)
@@ -532,6 +576,8 @@ func _update_waves(delta: float) -> void:
 	if trial != "":
 		if not trial_spawned and time > 2.0:
 			_spawn_trial_boss()
+		return
+	if not falls.finale.is_empty():
 		return
 	if wave_state == "break":
 		break_t -= delta
@@ -627,6 +673,7 @@ func _get_model(m: String) -> Dictionary:
 
 func _release(c: Dictionary, m: String) -> void:
 	c.root.visible = false
+	c.model.rotation = Vector3.ZERO
 	c.anim.stop()
 	Models.set_overlay(c.meshes, null)
 	if not pool.has(m):
@@ -1196,6 +1243,8 @@ func _do_main(lv: int) -> bool:
 	var mult := 1.0 + 0.3 * (int(lv >= 2) + int(lv >= 4))
 	if style.get("proj", "") == "bolt":
 		return powers.mage_attack(lv)
+	if style.get("proj", "") == "soul":
+		return powers.necro.attack(lv)
 	if style.get("proj", "") == "bullet":
 		return guns.attack(lv, mult)
 	var rng: float = style.range * (1.2 if lv >= 4 else 1.0)
@@ -1263,6 +1312,7 @@ func _update_sweeps(delta: float) -> void:
 				var chest := Vector3(z.pos.x, 1.2 if not z.boss else 2.4, z.pos.y)
 				fx.impact(chest - Vector3(d.x, 0, d.y).normalized() * z.r * 0.5, style.fx, s.hit.size() == 1)
 				_hit(z, dmg, d.normalized() * style.kb, true)
+				legend.proc(z)
 				if s.hit.size() == 1:
 					_hitstop(0.045)
 					shake = maxf(shake, 0.35)
@@ -1271,12 +1321,62 @@ func _update_sweeps(delta: float) -> void:
 	sweeps = keep
 
 
+## Camara lenta: dura hasta que el final del jefe la quita.
+func _slow(k: float) -> void:
+	hitstop_cd = 9.0
+	Engine.time_scale = k
+
+
+## Barriles, cajas y vasijas: se rompen al pasar, al golpear cerca o con un disparo.
+func _smash_props() -> void:
+	for q in world.props:
+		if q.gone:
+			continue
+		var d: float = q.pos.distance_to(pos)
+		if d > 14.0:
+			continue
+		var hit: bool = d < 1.35 or (d < float(style.get("range", 3.0)) * 0.9 and not sweeps.is_empty() and style.type == "melee")
+		if not hit:
+			for s in shots:
+				if s.pos.distance_to(q.pos) < 1.0:
+					hit = true
+					break
+		if not hit and boss != null and boss.pos.distance_to(q.pos) < boss.r + 1.0:
+			hit = true
+		if hit:
+			_smash(q)
+
+
+func _smash(q: Dictionary) -> void:
+	q.gone = true
+	world.smashed[q.key] = true
+	if is_instance_valid(q.node):
+		q.node.queue_free()
+	var at := Vector3(q.pos.x, 0.7, q.pos.y)
+	fx.debris(at, q.col, 11, 8.0)
+	fx.burst(at, Color(q.col.lightened(0.35), 0.6), 7, 2.6, 0.8, 0.5, 0.3)
+	Sfx.play("hit", -4.0)
+	shake = maxf(shake, 0.25)
+	var r := randf()
+	if r < 0.45:
+		for i in range(randi_range(1, 3)):
+			_pickup("coin", q.pos + Vector2(randf_range(-0.7, 0.7), randf_range(-0.7, 0.7)), 1)
+	elif r < 0.75:
+		_pickup("gem", q.pos, 2 + wave / 4)
+	elif r < 0.81:
+		_pickup("meat", q.pos, 0)
+	elif r < 0.83:
+		_pickup("magnet", q.pos, 0)
+
+
 func _hitstop(dur: float) -> void:
 	if hitstop_cd > 0.0 or state != "play" or sim_mode or warm:
 		return
 	hitstop_cd = 0.22
 	Engine.time_scale = 0.06
-	get_tree().create_timer(dur, true, false, true).timeout.connect(func(): Engine.time_scale = 1.0)
+	get_tree().create_timer(dur, true, false, true).timeout.connect(func():
+		if falls.finale.is_empty() or falls.finale.done:
+			Engine.time_scale = 1.0)
 
 
 func _do_kunai(lv: int) -> bool:
@@ -1750,7 +1850,11 @@ func _kill(z: Dictionary) -> void:
 	if z.kind == "magmito" and state == "play":
 		hazards.burn(z.pos, 1.5, 2.6)
 	fx.death(z.pos, Color(0.85, 0.85, 0.75) if z.kind in ["skeleton", "brute", "spitter"] else Color(0.6, 0.85, 0.5))
-	dying.append({"c": c, "m": z.m, "t": 0.0, "boss": z.boss})
+	if powers.necro != null:
+		powers.necro.died(z.pos)
+	var d := {"c": c, "m": z.m, "t": 0.0, "boss": z.boss}
+	dying.append(d)
+	falls.drop(d, z)
 	_drop(z)
 
 
@@ -1759,12 +1863,14 @@ func _update_dying(delta: float) -> void:
 	for d in dying:
 		d.t += delta
 		var c: Dictionary = d.c
-		if d.t > 1.1:
+		falls.step(d, delta)
+		if d.t > 1.1 and not d.boss:
 			c.model.position.y = -(d.t - 1.1) * 1.6
-		if d.t > 1.8:
+		if d.t > (1.8 if not d.boss else 3.0):
 			if d.boss:
 				c.root.queue_free()
 			else:
+				falls.clear(d)
 				_release(c, d.m)
 		else:
 			keep.append(d)
@@ -1855,13 +1961,14 @@ func _boss_dead(z: Dictionary) -> void:
 	boss_kills += 1
 	Sfx.buzz(180)
 	boss_panel.visible = false
+	falls.boss_end(z)
+
+
+## El premio sale cuando el jefe termina de estallar.
+func _boss_reward(z: Dictionary) -> void:
 	if trial != "":
-		fx.explosion(z.pos, 5.0)
 		_end(true)
 		return
-	shake = 2.0
-	Sfx.play("boom")
-	fx.explosion(z.pos, 4.0)
 	_pickup("chest", z.pos, 0)
 	for i in range(12):
 		_pickup("coin", z.pos + Vector2.RIGHT.rotated(TAU * i / 12.0) * 2.0, 4)
@@ -1889,6 +1996,8 @@ func _update_shots(delta: float) -> void:
 			if z.pos.distance_to(s.pos) < z.r + 0.35:
 				s.hit[z.id] = true
 				_hit(z, s.dmg, s.vel.normalized() * float(s.get("kb", 3.0)), true)
+				if s.k in ["bullet", "bolt"]:
+					legend.proc(z)
 				fx.impact(Vector3(s.pos.x, 1.3, s.pos.y), s.get("col", Color(1, 1, 0.85)))
 				s.pierce -= 1
 				if s.pierce <= 0:
@@ -2234,7 +2343,7 @@ func _update_atmosphere(delta: float) -> void:
 	dust_t -= delta
 	if moving and dust_t <= 0.0:
 		dust_t = 0.16
-		fx.burst(Vector3(pos.x - sin(facing) * 0.5, 0.15, pos.y - cos(facing) * 0.5), {"pradera": Color(0.72, 0.62, 0.45, 0.55), "cementerio": Color(0.5, 0.52, 0.62, 0.5), "desierto": Color(0.95, 0.78, 0.5, 0.7), "volcan": Color(0.45, 0.36, 0.38, 0.6)}[chapter.id], 3, 0.9, 0.45, 0.5, -0.5)
+		fx.burst(Vector3(pos.x - sin(facing) * 0.5, 0.15, pos.y - cos(facing) * 0.5), {"pradera": Color(0.72, 0.62, 0.45, 0.55), "cementerio": Color(0.5, 0.52, 0.62, 0.5), "desierto": Color(0.95, 0.78, 0.5, 0.7), "volcan": Color(0.45, 0.36, 0.38, 0.6), "cumbres": Color(0.95, 0.98, 1.0, 0.8), "ciudadela": Color(0.5, 0.45, 0.6, 0.5)}[chapter.id], 3, 0.9, 0.45, 0.5, -0.5)
 	var amount := clampf(hurt_cd / 0.55, 0.0, 1.0) * 0.6 if hurt_cd <= 0.55 else 0.0
 	if hp < max_hp * 0.3:
 		amount = maxf(amount, 0.35 + 0.2 * sin(time * 6.0))

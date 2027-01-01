@@ -11,9 +11,11 @@ const COOLDOWNS := {
 	"rogue": {2: 2.8, 3: 6.0, 4: 6.5, 5: 9.0},
 	"mage": {2: 4.5, 3: 6.0, 4: 8.0, 5: 11.0},
 	"ranger": {2: 2.8, 3: 4.0, 4: 0.3, 5: 10.0},
+	"necro": {2: 2.6, 3: 4.6, 4: 6.5, 5: 12.0},
 }
 
 var g                      # la partida (game.gd)
+var necro = null            # muertos del Nigromante (necro.gd)
 var cls := ""
 var rank := 1
 var color := Color.WHITE
@@ -50,6 +52,9 @@ func setup(game) -> void:
 		em.emission_ring_height = 0.1
 		em.local_coords = false
 		g.hero.root.add_child(em)
+	if cls == "necro":
+		necro = preload("res://scripts/necro.gd").new()
+		necro.setup(self)
 	if cls == "ranger" and rank >= 4:
 		_make_turret()
 
@@ -73,6 +78,8 @@ func update(delta: float) -> void:
 		if (m as Callable).call(delta):
 			alive.append(m)
 	movers = alive + movers
+	if necro != null:
+		necro.update(delta)
 	if turret != null:
 		_turret_step(delta)
 	for r in cds.keys():
@@ -100,6 +107,10 @@ func _cast(r: int) -> bool:
 		["mage", 3]: return _nova_and_breath()
 		["mage", 4]: return _blizzard()
 		["mage", 5]: return _tempest()
+		["necro", 2]: return necro.raise_dead()
+		["necro", 3]: return necro.bones()
+		["necro", 4]: return necro.drain()
+		["necro", 5]: return necro.reaper()
 		["ranger", 2]: return _sweep_fire()
 		["ranger", 3]: return _grenade()
 		["ranger", 4]: return _turret_fire()
@@ -193,6 +204,8 @@ func mage_attack(lv: int) -> bool:
 			if rank >= 3 and i == 0:
 				g.fx.bolt(to + Vector3(1.0, 12.0, -1.0), to)
 			g._hit(cur, d, Vector2.ZERO, i == 0)
+			if i == 0:
+				g.legend.proc(cur)
 			from = to
 			d *= 0.65
 			cur = g._nearest(cur.pos, 6.0, hit)

@@ -31,6 +31,8 @@ const ITEMS := {
 	"garras": {"slot": "arma", "name": "Garras", "icon": "i_gloves", "for": ["rogue"], "stats": {"atk": 7.0, "crit": 0.02, "spd": 0.05}},
 	"cetro": {"slot": "arma", "name": "Cetro", "icon": "i_staff", "for": ["mage"], "stats": {"atk": 8.0, "spd": 0.04, "cdr": 0.03}},
 	"ballesta": {"slot": "arma", "name": "Ballesta", "icon": "i_bow", "for": ["ranger"], "stats": {"atk": 11.0, "crit": 0.05}},
+	"baculo": {"slot": "arma", "name": "Báculo de calavera", "icon": "i_staff", "for": ["necro"], "stats": {"atk": 9.0, "atkp": 0.03, "hp": 15.0}},
+	"guadana": {"slot": "arma", "name": "Guadaña", "icon": "i_axe", "for": ["necro"], "stats": {"atk": 11.0, "crit": 0.04}},
 	"casco": {"slot": "casco", "name": "Casco", "icon": "i_helmet", "stats": {"hp": 30.0, "def": 1.0}},
 	"armadura": {"slot": "armadura", "name": "Armadura", "icon": "i_armor", "stats": {"hp": 55.0, "def": 2.0}},
 	"guantes": {"slot": "guantes", "name": "Guantes", "icon": "i_gloves", "stats": {"atk": 4.0, "crit": 0.03}},
@@ -52,6 +54,8 @@ const WEAPON_LOOK := {
 	"katana": [["weapons/sword_C.gltf", "Katana"], ["bosses/Ninja_Katana.gltf", "Katana ninja"], ["weapons/sword_D.gltf", "Estoque"], ["bosses/Vampire_Sword.gltf", "Colmillo del Vampiro"]],
 	"garras": [["weapons/fistweapon_A.gltf", "Nudilleras"], ["weapons/fistweapon_B.gltf", "Garras de acero"], ["weapons/fistweapon_C_right.gltf", "Puños de hierro"], ["weapons/fistweapon_B.gltf", "Garras infernales", Color(1.0, 0.45, 0.25)]],
 	"cetro": [["items/wand.gltf", "Varita"], ["weapons/wand_A.gltf", "Varita de zafiro"], ["items/druid_staff.gltf", "Cuerno del bosque"], ["weapons/wand_B.gltf", "Cetro supremo"]],
+	"baculo": [["skel/Skeleton_Staff.gltf", "Báculo de hueso"], ["reaper/baculo_1.gltf", "Cráneo astado"], ["reaper/baculo_2.gltf", "Jaula de almas"], ["reaper/baculo_3.gltf", "Cetro del Rey Exánime"]],
+	"guadana": [["skel/Skeleton_Scythe.gltf", "Guadaña mellada"], ["reaper/guadana_1.gltf", "Segadora de acero"], ["reaper/guadana_2.gltf", "Espinazo"], ["reaper/guadana_3.gltf", "Parca"]],
 	"ballesta": [["items/crossbow_1handed.gltf", "Ballesta"], ["skel/Skeleton_Crossbow.gltf", "Ballesta de hueso"], ["items/crossbow_2handed.gltf", "Ballesta pesada"], ["items/crossbow_2handed.gltf", "Ballesta dorada", Color(1.0, 0.8, 0.35)]],
 }
 
@@ -69,6 +73,7 @@ const AFFINITY := {
 	"rogue": ["spd", "crit"],
 	"mage": ["atkp", "cdr"],
 	"ranger": ["atk", "crit"],
+	"necro": ["atkp", "hp"],
 }
 const AFFINITY_BONUS := 1.25
 
@@ -80,6 +85,7 @@ const SKILL_POOL := {
 	"rogue": ["slash", "fire", "mines", "guardian", "vortex", "barrier"],
 	"mage": ["slash", "frost", "meteor", "mines", "barrier", "guardian"],
 	"ranger": ["slash", "arrows", "poison", "frost", "barrier", "guardian"],
+	"necro": ["slash", "poison", "bolt", "vortex", "guardian", "barrier"],
 }
 
 # Texto del ataque basico en la subida de nivel.
@@ -89,6 +95,7 @@ const ATTACK_DESC := {
 	"rogue": ["Cortas con tus dagas", "+30% daño del corte", "Cortas también hacia atrás", "+30% daño y alcance", "Corte doble devastador"],
 	"mage": ["Lanzas un rayo", "+30% daño del rayo", "+30% daño del rayo", "+30% daño del rayo", "+30% daño del rayo"],
 	"ranger": ["Disparas tu arma", "+30% daño de bala", "+1 bala por disparo", "+30% daño y atraviesa más", "+1 bala por disparo"],
+	"necro": ["Lanzas almas que persiguen", "+30% daño", "+1 alma por ataque", "+30% daño y atraviesa más", "+1 alma por ataque"],
 }
 
 
@@ -250,8 +257,13 @@ const HEROES := {
 		"run": 1.05,
 		"desc": "Armas de fuego: pistola, dos pistolas, escopeta y rifle.",
 		"style": {"type": "ranged", "proj": "bullet", "range": 13.0, "cd": 0.6, "speed": 30.0, "pierce": 2, "mult": 0.85, "anim": "Ranged_1H_Shoot", "fx": Color(1.0, 0.8, 0.35)}},
+	"necro": {"name": "Nigromante", "model": "Necromancer", "color": Color("#2fd08a"),
+		"weapon_r": "skel/Skeleton_Staff.gltf",
+		"bonus": {"atkp": 0.18, "hp": 35.0, "cdr": 0.05}, "growth": {"atkp": 0.06, "hp": 14.0},
+		"desc": "Levanta a los muertos para que peleen por él. Roba vida.",
+		"style": {"type": "ranged", "proj": "soul", "range": 11.0, "cd": 0.85, "speed": 12.0, "pierce": 0, "mult": 1.0, "anim": "Ranged_Magic_Shoot", "fx": Color(0.35, 1.0, 0.65)}},
 }
-const CLASS_ORDER := ["knight", "barbarian", "rogue", "mage", "ranger"]
+const CLASS_ORDER := ["knight", "barbarian", "rogue", "mage", "necro", "ranger"]
 
 # Habilidad unica de cada rama (boton en la partida). El dano crece con el rango.
 const ABILITIES := {
@@ -260,6 +272,7 @@ const ABILITIES := {
 	"rogue": {"name": "Sombras", "icon": "s_kunai", "cd": 12.0, "desc": "Salta entre enemigos con una cadena de golpes."},
 	"mage": {"name": "Cataclismo", "icon": "s_meteor", "cd": 15.0, "desc": "Nova de hielo y lluvia de meteoros arcanos."},
 	"ranger": {"name": "Plomo", "icon": "s_arrows", "cd": 11.0, "desc": "Giras disparando en todas direcciones; las balas atraviesan."},
+	"necro": {"name": "Legión", "icon": "p_legion", "cd": 17.0, "desc": "Revienta a los caídos y levanta una legión de esqueletos."},
 }
 
 # Prueba de ascenso: basta con tener el oro y vencer al guardian. req son los atributos que convendria traer;
@@ -268,8 +281,9 @@ const TRIALS := {
 	"knight": {"boss": 0, "name": "Guardián del Acero", "req": {"hp": 3, "def": 2}, "base_hp": 0.82},
 	"barbarian": {"boss": 3, "name": "Guardián de la Furia", "req": {"hp": 3, "str": 2}},
 	"rogue": {"boss": 4, "name": "Guardián de las Sombras", "req": {"agi": 3, "crit": 2}},
-	"mage": {"boss": 1, "name": "Guardián Arcano", "req": {"int": 3, "hp": 2}},
-	"ranger": {"boss": 5, "name": "Guardián de la Pólvora", "req": {"agi": 3, "crit": 2}},
+	"mage": {"boss": 1, "name": "Guardián Arcano", "req": {"int": 3, "hp": 2}, "hard": 1.3},
+	"ranger": {"boss": 5, "name": "Guardián de la Pólvora", "req": {"agi": 3, "crit": 2}, "hard": 1.5},
+	"necro": {"boss": 10, "name": "Guardián de los Muertos", "req": {"int": 3, "hp": 2}, "hard": 1.7},
 }
 const TRIAL_BOSS_HP := 6000.0      # vida minima del guardian
 const TRIAL_BOSS_DMG := 30.0       # golpe minimo del guardian
@@ -317,6 +331,13 @@ const RANKS := {
 		{"name": "Maestro Artillero", "fx": Color(1.0, 0.62, 0.35), "power": "Torreta", "desc": "Una torreta te sigue por el mapa, apunta sola y no deja de disparar."},
 		{"name": "Señor de la Pólvora", "fx": Color(1.0, 0.72, 0.25), "power": "Juicio final", "desc": "Un cañonazo atraviesa la pantalla y después llueve un bombardeo."},
 	],
+	"necro": [
+		{"name": "Aprendiz Oscuro", "fx": Color(0.5, 1.0, 0.75), "power": "Almas errantes", "desc": "Calaveras que persiguen al enemigo. Con guadaña, un tajo de almas que atraviesa."},
+		{"name": "Invocador", "fx": Color(0.4, 1.0, 0.65), "power": "Levantar muertos", "desc": "Esqueletos salen de la tierra y pelean por ti. Uno más en cada rango."},
+		{"name": "Nigromante", "fx": Color(0.75, 1.0, 0.7), "power": "Garras de hueso", "desc": "Una hilera de huesos brota del suelo y clava a la horda."},
+		{"name": "Señor de los Muertos", "fx": Color(0.35, 1.0, 0.8), "power": "Cosecha de almas", "desc": "Arranca el alma a varios enemigos a la vez y te cura."},
+		{"name": "Rey Exánime", "fx": Color(0.3, 1.0, 0.6), "power": "La Parca", "desc": "La Muerte en persona siega todo lo que te rodea."},
+	],
 }
 
 # Para subir a cada rango: puntos extra sobre los del primer ascenso, oro y fuerza del guardian.
@@ -352,13 +373,15 @@ static func trial_short(info: Dictionary, pts: Dictionary) -> float:
 ## La prueba para llegar a ese rango de la rama.
 static func trial_info(id: String, rank: int) -> Dictionary:
 	var t: Dictionary = TRIALS[id]
+	# las clases que pelean de lejos reciben menos: su guardian aguanta y pega algo mas
+	var hard := float(t.get("hard", 1.0))
 	if rank <= 1:
-		return {"req": t.req, "gold": 0, "boss": t.boss, "name": t.name, "hp": float(t.get("base_hp", 1.0)), "dmg": 1.0}
+		return {"req": t.req, "gold": 0, "boss": t.boss, "name": t.name, "hp": float(t.get("base_hp", 1.0)) * hard, "dmg": sqrt(hard)}
 	var u: Dictionary = RANK_UPS[rank]
 	var req := {}
 	for k in t.req.keys():
 		req[k] = int(t.req[k]) + int(u.extra)
-	return {"req": req, "gold": u.gold, "boss": t.boss, "name": "%s %s" % [t.name, ROMAN[rank]], "hp": u.hp, "dmg": u.dmg}
+	return {"req": req, "gold": u.gold, "boss": t.boss, "name": "%s %s" % [t.name, ROMAN[rank]], "hp": float(u.hp) * hard, "dmg": float(u.dmg) * sqrt(hard)}
 
 
 ## Definicion del modelo 3D del heroe para Models.character(). r = rareza del arma.
@@ -438,6 +461,12 @@ const MODELS := {
 	"mA": {"model": "Engineer", "tex": "zombie_engineer", "tint": Color(1.0, 0.8, 0.5), "hide": ["Backpack"]},
 	"mB": {"model": "Knight", "tex": "zombie_knight", "tint": Color(1.0, 0.78, 0.48), "hide": ["HelmetVisor", "Cape"]},
 	# volcan
+	"hA": {"model": "Barbarian", "tex": "zombie_barbarian", "tint": Color(0.62, 0.84, 1.0)},
+	"hB": {"model": "Engineer", "tex": "zombie_engineer", "tint": Color(0.66, 0.86, 1.0), "hide": ["Backpack"]},
+	"hC": {"model": "Skeleton_Warrior", "scale": 0.95, "tint": Color(0.66, 0.86, 1.0), "weapon_r": "skel/Skeleton_Axe.gltf"},
+	"cA": {"model": "Knight", "tex": "zombie_knight", "tint": Color(0.82, 0.68, 1.0), "weapon_r": "items/sword_1handed.gltf"},
+	"cB": {"model": "Skeleton_Warrior", "scale": 0.98, "tint": Color(0.86, 0.76, 1.0), "weapon_r": "skel/Skeleton_Blade.gltf", "weapon_l": "skel/Skeleton_Shield_Small_A.gltf"},
+	"cC": {"model": "Rogue", "tex": "zombie_rogue", "tint": Color(0.8, 0.62, 1.0)},
 	"vA": {"model": "Barbarian", "tex": "zombie_barbarian", "tint": Color(1.0, 0.5, 0.42), "hide": ["BearHat"]},
 	"vB": {"model": "Engineer", "tex": "zombie_engineer", "tint": Color(0.62, 0.42, 0.42), "hide": ["Backpack"]},
 	"vC": {"model": "Knight", "tex": "zombie_knight", "tint": Color(1.0, 0.42, 0.3), "hide": ["HelmetVisor", "Cape"]},
@@ -516,7 +545,7 @@ const BOSSES := [
 	{"id": "king", "name": "Rey Zombi", "model": "king", "hp": 1.0, "speed": 1.7, "r": 1.7, "dmg": 1.0,
 		"walk": "Walking_A", "run": "Running_A", "attack": "Melee_2H_Slam", "color": Color(1.0, 0.5, 0.15),
 		"moves": ["slam", "charge", "double_slam", "leap", "summon"], "rage": ["rain"], "minion": "normal"},
-	{"id": "necro", "name": "Nigromante", "model": "necro", "hp": 1.1, "speed": 1.6, "r": 1.3, "dmg": 0.9,
+	{"id": "necro", "name": "Archibrujo de Hueso", "model": "necro", "hp": 1.1, "speed": 1.6, "r": 1.3, "dmg": 0.9,
 		"walk": "Walking_B", "run": "Running_A", "attack": "Ranged_Magic_Summon", "cast": "Ranged_Magic_Shoot", "summon": "Ranged_Magic_Summon",
 		"color": Color(0.7, 0.35, 1.0), "kite": true,
 		"moves": ["volley_ring", "spiral", "summon", "rain", "teleport"], "rage": ["cross"], "minion": "skeleton"},
@@ -604,6 +633,14 @@ const CHAPTERS := [
 		"desc": "Tierra partida por la lava. Todo aquí arde y quiere quemarte.", "short": "Erupciones",
 		"normal": ["vA", "vB", "vC"], "special": ["imp", "magmito", "runner", "bat", "skeleton", "bomber", "brute", "spitter", "spider", "archer", "shaman", "fiend", "ninja", "bear"],
 		"bosses": [12, 6, 8, 17, 18, 15], "final": 14},
+	{"id": "cumbres", "name": "Cumbres Heladas", "color": Color("#8fd4ff"), "hp": 4.6, "dmg": 2.3, "gold": 2.0,
+		"desc": "Nieve, hielo y ventiscas. El frío también quiere matarte.", "short": "Carámbanos",
+		"normal": ["hA", "hB", "hC"], "special": ["wolf", "runner", "skeleton", "archer", "ghost", "bear", "bat", "brute", "orc", "witch", "ninja", "shaman"],
+		"bosses": [15, 13, 8, 5, 18, 2], "final": 16},
+	{"id": "ciudadela", "name": "Ciudadela Caída", "color": Color("#c080ff"), "hp": 7.0, "dmg": 2.9, "gold": 2.4,
+		"desc": "El castillo del Señor Vampiro. Nadie ha salido con vida.", "short": "Trampas de púas",
+		"normal": ["cA", "cB", "cC"], "special": ["templar", "ninja", "fiend", "witch", "archer", "ghost", "bat", "brute", "skeleton", "bomber", "spitter", "imp"],
+		"bosses": [14, 1, 2, 10, 5, 6], "final": 17},
 ]
 
 const FINAL_WAVE := 20
@@ -618,7 +655,7 @@ static func wave_min_time(w: int) -> float:
 
 # hp/dmg/spd/count multiplican a los enemigos. tip = equipo con el que se puede jugar.
 const DIFFICULTY := [
-	{"name": "Normal", "hp": 1.8, "dmg": 1.4, "spd": 1.0, "count": 1.0, "gold": 1.0, "xp": 1.0, "color": Color("#4ade6a"),
+	{"name": "Normal", "hp": 2.1, "dmg": 1.55, "spd": 1.0, "count": 1.0, "gold": 1.0, "xp": 1.0, "color": Color("#4ade6a"),
 		"loot": 2, "tip": "Para equipo blanco y azul"},
 	{"name": "Difícil", "hp": 8.0, "dmg": 3.5, "spd": 1.08, "count": 1.15, "gold": 2.0, "xp": 1.8, "color": Color("#ffb02a"),
 		"loot": 2, "tip": "Azul al máximo o morado · rango 3"},
@@ -837,7 +874,7 @@ const ATTRS := {
 	"def": {"name": "Defensa", "short": "DEF", "icon": "a_def", "color": Color("#6ac0ff")},
 }
 ## De donde saca el daño cada clase. El aventurero usa el mas alto de los tres que tenga.
-const MAIN_ATTR := {"knight": "str", "barbarian": "str", "rogue": "agi", "mage": "int", "ranger": "agi"}
+const MAIN_ATTR := {"knight": "str", "barbarian": "str", "rogue": "agi", "mage": "int", "ranger": "agi", "necro": "int"}
 const MAIN_DMG := {"str": 0.85, "agi": 0.65, "int": 0.85}     # la agilidad da menos porque ademas acelera los golpes
 
 
@@ -872,7 +909,7 @@ static func attr_text(cls: String, k: String) -> String:
 		"crit": return "Más probabilidad de golpes críticos, que hacen el doble de daño."
 	if cls == NOVICE:
 		return {"str": "El daño de Guerreros y Bárbaros.", "agi": "Atacas más rápido. Da daño a Dagas y Pistoleros.",
-			"int": "El daño de los Magos. Recarga antes los poderes."}[k] + " Sin clase, tu daño sale del más alto de los tres."
+			"int": "El daño de Magos y Nigromantes. Recarga antes los poderes."}[k] + " Sin clase, tu daño sale del más alto de los tres."
 	match k:
 		"str": return "Es tu daño: suben tus golpes y todos tus poderes." if mine else "No sube tu daño: el tuyo sale de la %s." % ATTRS[MAIN_ATTR[cls]].name
 		"agi": return "Es tu daño, y además atacas más rápido." if mine else "Atacas más rápido. No sube el daño de cada golpe."

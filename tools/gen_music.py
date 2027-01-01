@@ -141,6 +141,22 @@ def volcan():
     s.drum(taiko, 'X..x..X.x.x.X...', .25, .55); s.drum(kick, 'X.x.X.x.', .5, .5); s.drum(snare, '..X...X.', .5, .36); s.drum(hat, 'xxxxxxxx', .5, .26, .25)
     for b0 in (0, 16, 32, 48): s.put(crash(), b0, .24, 0, .2)
     s.save('volcan', .115)
+def cumbres():
+    s = Song(96, 16); p = [(57, MIN), (53, MAJ), (48, MAJ), (55, MAJ), (57, MIN), (53, MAJ), (50, MIN), (52, MAJ)] * 2
+    chords(s, p, strings, .13); chords(s, p, choir, .08, spread=.5); arp(s, p, bell, .13, [0, 2, 4, 2, 3, 5, 4, 2], .5, up=12, wet=.5); bassline(s, p, bass, .3, '0...5.0.', .5)
+    a = '76:2 79:1 81:1 84:1.5 83:.5 81:2 79:1.5 76:.5 72:1 74:1 74:3 76:1 '
+    b = '81:2 84:1 88:1 86:1.5 84:.5 81:2 77:1 81:1 84:1 86:1 83:3 80:1 '
+    s.mel(flute, a + b, 0, .3, .1, .5); s.mel(strings, a + b, 32, .22, -.1, .45); s.mel(bell, a, 32, .16, .2, .5, 12)
+    s.drum(taiko, 'X...x.x.', .5, .42, 0, .25); s.drum(shaker, 'x.xxx.xx', .5, .3, .3, .2); s.drum(tek, '......x.', .5, .2, -.3, .4, bars=range(8, 16)); s.save('cumbres', .1)
+def ciudadela():
+    s = Song(118, 16); H = (0, 4, 7); p = [(50, MIN), (50, MIN), (46, MAJ), (45, H), (55, MIN), (50, MIN), (52, (0, 3, 6)), (45, H)] * 2
+    chords(s, p, organ, .15); chords(s, p, choir, .12, spread=.5); arp(s, p, stac, .2, [0, 2, 3, 2, 4, 2, 3, 2], .5, up=12); bassline(s, p, grit, .24, '0..0.05.', .5)
+    a = '74:1.5 76:.5 77:1 74:1 81:2 79:1 77:1 76:1.5 74:.5 70:1 74:1 73:3 -:1 '
+    b = '82:1.5 81:.5 79:1 74:1 77:1.5 76:.5 74:2 76:1 79:1 82:1 79:1 81:2 73:2 '
+    s.mel(organ, a + b, 0, .22, 0, .5); s.mel(lead, a + b, 32, .22, -.1); s.mel(strings, a + b, 32, .2, .2, .4, 12)
+    s.drum(taiko, 'X..x..x.X.x.x...', .25, .5); s.drum(kick, 'X...X...', .5, .45, bars=range(8, 16)); s.drum(snare, '..x...X.', .5, .26, bars=range(8, 16)); s.drum(tek, 'x.x.x.x.', .5, .2, .3)
+    for b0 in (0, 32): s.put(crash(), b0, .22, 0, .25)
+    s.save('ciudadela', .11)
 def jefe():
     s = Song(152, 16); p = [(48, MIN), (48, MIN), (44, MAJ), (46, MAJ), (48, MIN), (53, MIN), (44, MAJ), (43, MAJ)] * 2
     chords(s, p, choir, .16, spread=.5); arp(s, p, stac, .27, [0, 2, 3, 2, 0, 2, 4, 3, 0, 2, 3, 2, 5, 4, 3, 2], .25, up=12); bassline(s, p, grit, .33, '00.00.05', .5)
@@ -151,4 +167,4 @@ def jefe():
     for b0 in range(0, 64, 16): s.put(crash(), b0, .28, 0, .2)
     s.save('jefe', .125)
 if __name__ == '__main__':
-    for n in (sys.argv[1:] or ['menu', 'pradera', 'cementerio', 'desierto', 'volcan', 'jefe']): globals()[n]()
+    for n in (sys.argv[1:] or ['menu', 'pradera', 'cementerio', 'desierto', 'volcan', 'cumbres', 'ciudadela', 'jefe']): globals()[n]()

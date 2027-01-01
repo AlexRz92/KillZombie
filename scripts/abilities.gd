@@ -136,6 +136,8 @@ func use() -> void:
 				g.fx.telegraph(target, 2.6, dur, Color(0.75, 0.35, 1.0, 0.9))
 				g.timed.append({"t": dur, "dur": dur, "k": "meteor", "pos": target, "r": 2.6, "node": ball, "dmg": g._dmg(38.0) * power})
 			Sfx.play("frost")
+		"necro":
+			g.powers.necro.legion(power)
 		"ranger":
 			# gira sobre si mismo vaciando el cargador en espiral
 			var n := 20 + 2 * Save.rank_of("ranger")

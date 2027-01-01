@@ -312,7 +312,7 @@ func _art_attrs() -> void:
 
 ## Que atributo da el daño a cada clase.
 func _art_main() -> void:
-	var rows := [["str", ["h_knight", "h_barbarian"]], ["agi", ["h_rogue", "h_ranger"]], ["int", ["h_mage"]]]
+	var rows := [["str", ["h_knight", "h_barbarian"]], ["agi", ["h_rogue", "h_ranger"]], ["int", ["h_mage", "h_necro"]]]
 	for i in range(3):
 		var y := 60.0 + 105.0 * i
 		var a: Dictionary = Data.ATTRS[rows[i][0]]

@@ -68,14 +68,14 @@ func _ready() -> void:
 	Save.save_game()
 	var goals0: Dictionary = Save.goals.duplicate(true)
 	Save.load_game()
-	ok(Save.goals == goals0 and Save.endless == [0, 33, 0, 0] and Save.pet == "licantropo" and Save.pets.grifo.lvl == 30 and Save.items[0].set == "coloso", "se relee igual")
+	ok(Save.goals == goals0 and Save.endless == [0, 33, 0, 0, 0, 0] and Save.pet == "licantropo" and Save.pets.grifo.lvl == 30 and Save.items[0].set == "coloso", "se relee igual")
 	# partida vieja: tres mapas y piezas sin conjunto
 	var d: Dictionary = Save._dump()
 	for k in ["goals", "eggs", "pets", "pet", "endless"]: d.erase(k)
 	d.cleared = [3, 1, 0]
 	for it in d["items"]: it.erase("set")
 	Save._read_slot(d)
-	ok(Save.cleared == [3, 1, 0, 0] and Save.pets.is_empty() and Save.items.filter(func(i): return i.r >= 1).all(func(i): return i.has("set")), "partida vieja")
+	ok(Save.cleared == [3, 1, 0, 0, 0, 0] and Save.pets.is_empty() and Save.items.filter(func(i): return i.r >= 1).all(func(i): return i.has("set")), "partida vieja")
 	Save._read_slot({"pets": {"dino": {"lvl": 8, "dup": 1}, "hongo": {"lvl": 2, "dup": 0}}, "pet": "dino"})
 	ok(Save.pet == "licantropo" and Save.pets.licantropo.lvl == 8 and Save.pets.size() == 2, "mascotas de la version anterior")
 	Save._read_slot({"goals": 5, "pets": [1], "endless": "x", "pet": 3})

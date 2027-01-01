@@ -83,9 +83,10 @@ const CLOTHS := {
 	"barbarian": [["8b6a4a", "6b6058"], ["7a5a3e", "5f544a"], ["456a86", "3a4650"], ["6b3a98", "33244a"], ["8c2418", "3c1a14"]],
 	"rogue": [["8a8f78", "57503f"], ["4c6b4a", "3f3a30"], ["17706f", "1f3a44"], ["4a2590", "241838"], ["2a2632", "17151d"]],
 	"mage": [["9a90a8", "56506a"], ["6a5f86", "3a3556"], ["2a58b8", "1c2c5c"], ["7426b8", "30144e"], ["24308c", "141a46"]],
+	"necro": [["8f8a96", "4e4a56"], ["565a66", "35343e"], ["34506a", "1e2c3c"], ["4a1e78", "1e0f36"], ["1a2026", "0f1216"]],
 	"ranger": [["e0d2b8", "6e5a48"], ["9a6c42", "4c3a2c"], ["3a6a86", "28343e"], ["6a3488", "2c2040"], ["3a2620", "1b1413"]],
 }
-const GLOW := {"novato": "58f0ff", "knight": "ff5a3a", "barbarian": "ff7a1a", "rogue": "b44aff", "mage": "58e8ff", "ranger": "ffb43a"}
+const GLOW := {"necro": "4affa0", "novato": "58f0ff", "knight": "ff5a3a", "barbarian": "ff7a1a", "rogue": "b44aff", "mage": "58e8ff", "ranger": "ffb43a"}
 const FUR := ["8a7a6c", "6f6358", "5b6a78", "e8dcf4", "f2e6d0"]
 
 
@@ -113,6 +114,7 @@ const CELLS := {
 	"Barbarian": {"60": "leather", "61": "leather", "51": "leather", "72": "metal2", "21": "fur", "70": "fur", "71": "cloth2", "32": "leather", "30": "metal", "31": "metal", "01": "metal2", "13": "bone"},
 	"Rogue": {"01": "cloth", "11": "cloth2", "72": "leather", "50": "leather", "60": "leather", "71": "cloth2", "32": "leather", "30": "metal"},
 	"Mage": {"01": "cloth", "71": "cloth2", "50": "leather", "40": "trim", "30": "trim", "11": "cloth", "32": "leather", "22": "cloth2", "02": "white"},
+	"Necromancer": {"22": "cloth", "52": "cloth2", "51": "leather", "30": "trim", "31": "metal2", "62": "cloth2", "11": "bone", "21": "leather"},
 	"Ranger": {"60": "cloth", "50": "cloth", "70": "leather", "72": "leather", "11": "cloth2", "30": "metal", "01": "cloth2", "71": "leather", "32": "leather", "61": "leather", "51": "leather"},
 	"Engineer": {"71": "cloth2", "70": "cloth", "01": "cloth", "12": "leather", "40": "leather", "31": "metal", "50": "leather", "30": "metal", "72": "leather", "02": "white", "51": "leather"},
 	"Druid": {"12": "cloth2", "01": "cloth", "11": "cloth2", "71": "leather", "50": "leather", "60": "leather", "30": "metal", "21": "bone", "10": "leather"},
@@ -161,7 +163,7 @@ static func _src_image(model: String) -> Image:
 
 # ------------------------------------------------------------------ QUE LLEVA CADA RAMA
 
-const HEAD := {"novato": "Knight", "knight": "Knight", "barbarian": "Barbarian", "rogue": "Rogue", "mage": "Mage", "ranger": "Ranger"}
+const HEAD := {"novato": "Knight", "knight": "Knight", "barbarian": "Barbarian", "rogue": "Rogue", "mage": "Mage", "ranger": "Ranger", "necro": "Necromancer"}
 ## Modelo del torso, brazos y piernas por rareza: [sin pieza, comun, raro, epico, legendario]
 const BODY := {
 	"novato": ["Ranger", "Engineer", "Knight", "Knight", "Knight"],
@@ -169,6 +171,7 @@ const BODY := {
 	"barbarian": ["Barbarian", "Barbarian", "Barbarian", "Barbarian", "Barbarian"],
 	"rogue": ["Ranger", "Rogue", "Rogue", "Rogue", "Rogue"],
 	"mage": ["Ranger", "Mage", "Mage", "Mage", "Mage"],
+	"necro": ["Necromancer", "Necromancer", "Necromancer", "Necromancer", "Necromancer"],
 	"ranger": ["Ranger", "Engineer", "Ranger", "Ranger", "Ranger"],
 }
 const ARMS := {
@@ -177,6 +180,7 @@ const ARMS := {
 	"barbarian": ["Barbarian", "Barbarian", "Barbarian", "Barbarian", "Barbarian"],
 	"rogue": ["Mage", "Rogue", "Rogue", "Rogue", "Rogue"],
 	"mage": ["Mage", "Mage", "Mage", "Mage", "Mage"],
+	"necro": ["Necromancer", "Necromancer", "Necromancer", "Necromancer", "Necromancer"],
 	"ranger": ["Mage", "Ranger", "Ranger", "Ranger", "Ranger"],
 }
 const LEGS := {
@@ -185,6 +189,7 @@ const LEGS := {
 	"barbarian": ["Druid", "Barbarian", "Barbarian", "Knight", "Knight"],
 	"rogue": ["Druid", "Rogue", "Rogue", "Rogue", "Rogue"],
 	"mage": ["Druid", "Mage", "Mage", "Mage", "Mage"],
+	"necro": ["Necromancer", "Necromancer", "Necromancer", "Necromancer", "Necromancer"],
 	"ranger": ["Druid", "Ranger", "Ranger", "Ranger", "Ranger"],
 }
 
@@ -247,6 +252,9 @@ func dress(skeleton: Skeleton3D, hero: String, gear: Dictionary, with_shadow := 
 
 func _body_over(r: int) -> Dictionary:
 	match cls:
+		"necro":
+			if r == 3:
+				return {"52": "metal2", "11": "ivory"}
 		"knight", "novato":
 			if r >= 1:
 				# peto claro y faldar de tela
@@ -638,7 +646,7 @@ func _armor_extras(r: int) -> void:
 	if r >= 2:
 		_chest(r, front)
 		_tassets(r)
-	if cls == "mage" or cls == "rogue":
+	if cls in ["mage", "rogue", "necro"]:
 		_collar(r)
 
 
@@ -668,7 +676,7 @@ func _pauldrons(r: int) -> void:
 	match cls:
 		"mage":
 			main = c_body.cloth
-		"rogue", "ranger":
+		"rogue", "ranger", "necro":
 			main = c_body.leather if r < 2 else c_body.metal2
 		"barbarian":
 			main = c_body.leather if r < 1 else c_body.metal2
@@ -717,6 +725,14 @@ func _pauldrons(r: int) -> void:
 						_blade(bone, top + o - Vector3(0, 0.03, 0), top + o + Vector3(-s * 0.1, 0.24 - 0.04 * absf(q - (r - 1) * 0.5), o.z * 0.6), Vector3(0, 0, 1), 0.04, 0.035, c_body.gem, 0.4)
 				else:
 					_gem(bone, top - Vector3(0, 0.02, 0), Vector3(0, 1, 0), 0.04, c_body.gem, edge)
+			"necro":
+				# hombrera de costillas: puas de hueso que se curvan hacia arriba
+				for q in range(1 + r):
+					var z3 := (q - r * 0.5) * 0.1
+					var l3 := (0.2 + 0.05 * r) * (1.0 - 0.22 * absf(q - r * 0.5))
+					_horn(bone, top + Vector3(s * 0.02, -0.05, z3), Vector3(s * 0.55, 1, z3 * 2.0), Vector3(-s * 0.85, 1.0, z3), l3, 0.036, c_body.bone if r < 3 else c_body.ivory, edge if r >= 2 else null)
+				if r >= 2:
+					_gem(bone, top + Vector3(s * 0.05, -0.06, 0.13), Vector3(s * 0.5, 0.6, 1), 0.04, c_body.gem, edge)
 			"rogue":
 				if r >= 2:
 					for q in range(r):
@@ -758,6 +774,13 @@ func _chest(r: int, z: float) -> void:
 				var a := TAU * i / 8.0
 				var d := xf.basis * Vector3(cos(a), sin(a), 0)
 				_blade("chest", c + d * 0.07, c + d * (0.17 if i % 2 == 0 else 0.13), d.cross(xf.basis.z), 0.016, 0.012, e, 0.3)
+		"necro":
+			# costillar por fuera de la tunica, con el alma atrapada en el centro
+			for s in [-1.0, 1.0]:
+				for i in range(3):
+					var y := 0.075 - 0.075 * i
+					_horn("chest", c + Vector3(s * 0.03, y, 0.0), Vector3(s, 0.25, 0.35), Vector3(s * 0.35, -1.0, -0.6), 0.25 - 0.035 * i, 0.024, c_body.bone if r < 3 else c_body.ivory)
+			_tube("chest", [c + Vector3(0, 0.12, 0.0), c + Vector3(0, 0.0, 0.01), c + Vector3(0, -0.14, 0.0)], [0.026, 0.03, 0.012], c_body.bone if r < 3 else c_body.ivory, 6)
 		"ranger":
 			# placa de estrella
 			var star: Array = []
@@ -773,12 +796,12 @@ func _chest(r: int, z: float) -> void:
 func _tassets(r: int) -> void:
 	# faldones a los costados y, en legendario, tambien delante
 	var col: Array = c_body.metal
-	if cls in ["mage", "ranger"]:
+	if cls in ["mage", "ranger", "necro"]:
 		col = c_body.cloth
 	elif cls == "rogue":
 		col = c_body.metal2
 	for s in [-1.0, 1.0]:
-		for i in range(2 if cls != "mage" else 1):
+		for i in range(2 if cls not in ["mage", "necro"] else 1):
 			var d := Vector3(s, 0.0, 0.62 - 1.15 * i).normalized()
 			var p := Vector3(d.x * 0.37, 0.46, d.z * 0.34)
 			var xf := _face(p, d + Vector3(0, 0.28, 0))
@@ -874,7 +897,7 @@ func _helmet(r: int, with_head: bool) -> void:
 		mi.skin = src.skin
 		skel.add_child(mi)
 		mi.skeleton = NodePath("..")
-		_finish(mi, material(_pal(head, {}, {})))
+		_finish(mi, material(_pal(head, {"gem": [hx(GLOW.necro), GEM], "hair": [hx("a9b6c8"), CLOTH]}, {"20": "gem", "10": "hair"}) if cls == "necro" else _pal(head, {}, {})))
 	if r < 0:
 		return
 	var m: Array = c_head.metal
@@ -933,6 +956,23 @@ func _helmet(r: int, with_head: bool) -> void:
 						_blade("head", Vector3(0, 2.08, 0) + d * 0.42, Vector3(0, 2.3 - 0.02 * i, 0) + d * (0.46 + 0.05 * r), d.cross(Vector3.UP), 0.045, 0.02, e, 0.4)
 			if r == 3:
 				_halo()
+		"necro":
+			if r == 0:
+				_lathe("head", Transform3D(Basis(Vector3.RIGHT, 0.1), Vector3(0, 1.86, 0.0)), [Vector2(0.55, -0.05), Vector2(0.575, -0.03), Vector2(0.575, 0.03), Vector2(0.55, 0.05)], c_head.leather, 26, Vector2(1.0, 0.98))
+				for i in range(5):
+					var a := PI / 2.0 + (i - 2) * 0.3
+					var d := Vector3(cos(a), 0, sin(a))
+					_blade("head", Vector3(0, 1.84, 0) + d * 0.57, Vector3(0, 2.02 + 0.05 * (2 - absi(i - 2)), 0) + d * 0.6, d.cross(Vector3.UP), 0.045, 0.03, c_head.bone, 0.35)
+				return
+			_part("Necromancer", "Crown", c_head, {"11": "bone" if r < 3 else "ivory", "21": "leather" if r == 1 else "trim"})
+			if r >= 2:
+				# astas que nacen de la corona
+				for s in [-1.0, 1.0]:
+					_horn("head", Vector3(s * 0.5, 1.95, 0.0), Vector3(s, 0.35, -0.1), Vector3(-s * 0.15, 1.0, 0.25), 0.62 + 0.16 * (r - 2), 0.1, c_head.bone if r == 2 else c_head.ivory, e, 12)
+					_horn("head", Vector3(s * 0.72, 2.1, 0.0), Vector3(s, 0.3, 0.2), Vector3(s * 0.3, 1.0, 0.3), 0.3, 0.055, c_head.bone if r == 2 else c_head.ivory)
+					_gem("head", Vector3(s * 0.55, 1.95, 0.16), Vector3(s, 0.1, 0.5), 0.06, g, e)
+			if r == 3:
+				_soul_ring()
 		"ranger":
 			_gunhat(r)
 
@@ -1029,6 +1069,20 @@ func _halo() -> void:
 		var d := xf.basis * Vector3(cos(a), 0, sin(a))
 		_blade("head", c + d * 0.74, c + d * (1.0 if i % 3 == 0 else 0.88), d.cross(xf.basis.y), 0.04, 0.02, c_head.metal if i % 3 else c_head.gem, 0.3)
 
+
+
+## Corona de llamas de alma que arde tras la cabeza del Nigromante legendario.
+func _soul_ring() -> void:
+	var c := Vector3(0, 2.0, -0.55)
+	var xf := Transform3D(Basis(Vector3.RIGHT, PI / 2.0 - 0.1), c)
+	_tube("head", _circle(xf, 0.66, 30, Vector2.ONE, -PI - 0.35, 0.35, false), _same(0.03, 31), c_head.metal2, 6)
+	for i in range(11):
+		var a := lerpf(-0.3, PI + 0.3, i / 10.0)
+		var d := xf.basis * Vector3(cos(a), 0, -sin(a))
+		if d.y < 0.0:
+			d = xf.basis * Vector3(cos(a), 0, sin(a))
+		var l := 0.34 if i % 2 == 0 else 0.2
+		_blade("head", c + d * 0.64, c + d * (0.68 + l) + Vector3(0, 0.05, 0), d.cross(xf.basis.y), 0.06, 0.03, c_head.gem, 0.3)
 
 
 ## Sombrero de ala ancha: copa hundida, ala curvada a los lados, cinta y adornos segun la rareza.
