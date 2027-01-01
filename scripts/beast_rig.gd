@@ -12,6 +12,7 @@ var model: Node3D             # cuerpo: aqui va el vuelo y el salto
 var fly := 0.0
 var tempo := 1.0              # las grandes se mueven mas pesado
 var alias := {}               # movimientos propios de cada bestia: {"cast": ["howl", 1.0]}
+var neck_k := 1.0             # cuanto baja el cuello al atacar (las de cuello erguido, poco)
 var rear_k := 1.0             # cuanto se empina
 var hoof := false             # con pezuñas no da zarpazos
 var droop := 0.0              # curva de la cola en reposo
@@ -101,7 +102,7 @@ func setup(s: Skeleton3D) -> void:
 		bs.append(hb)
 		# el modelo puede venir mirando de lado: se corrige para que mire al frente
 		var d: Vector3 = rp[s.find_bone(h[1] + "_end")] - rp[hb]
-		necks.append({"b": bs, "fix": wrapf(h[2] - atan2(d.x, d.z), -PI, PI), "delay": h[3]})
+		necks.append({"end": s.find_bone(h[1] + "_end"), "b": bs, "fix": wrapf(h[2] - atan2(d.x, d.z), -PI, PI), "delay": h[3]})
 	for n in ["tail", "trunk"]:
 		var bs: Array = []
 		for i in range(1, 9):
@@ -125,6 +126,26 @@ func setup(s: Skeleton3D) -> void:
 			bs.append(b)
 			arcs.append(Quaternion((rp[e] - rp[b]).normalized(), (aim[i] * Vector3(side[1], 1, 1)).normalized()))
 		wing.append({"b": bs, "arc": arcs, "side": side[1]})
+
+
+## Boca de la cabeza i, en el mundo y en este instante.
+func mouth(i := 0) -> Vector3:
+	var c: Dictionary = necks[mini(i, necks.size() - 1)]
+	var h: int = c.b[-1]
+	return skel.global_transform * ((pos[c.end] as Vector3) + (pos[c.end] - pos[h]).normalized() * 0.06)
+
+
+## Hasta donde llega la boca por delante del cuerpo (en el mundo) cuando estira el cuello para escupir.
+func reach() -> float:
+	return (absf(rp[necks[0].end].z) + 0.2 * ll) * skel.global_transform.basis.get_scale().x
+
+
+## Punta del ala (1 = izquierda, -1 = derecha).
+func wing_tip(side: float) -> Vector3:
+	for c in wing:
+		if c.side == side:
+			return skel.global_transform * (pos[c.b[3]] as Vector3)
+	return mouth()
 
 
 func has_animation(k: String) -> bool:
@@ -326,6 +347,8 @@ func _do_necks(delta: float, pitch: float, go: float, mv: Dictionary) -> void:
 		elif k > 0:
 			c["s"] = lerpf(c.get("s", 0.0), 0.0, 1.0 - exp(-8.0 * delta))
 			nk = c.s
+		if nk > 0.0:
+			nk *= neck_k
 		var wob := sin(t * 1.3 * tempo + k * 2.1) * 0.05
 		var prev: Quaternion = rot[ichest]
 		for i in range(n):

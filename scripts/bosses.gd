@@ -4,6 +4,7 @@ extends RefCounted
 ## Todo ataque se avisa en el suelo antes de golpear.
 
 const Data = preload("res://scripts/data.gd")
+const Muzzle = preload("res://scripts/muzzle.gd")
 
 const RED := Color(1.0, 0.18, 0.12, 0.95)
 
@@ -142,6 +143,68 @@ func _strike(z: Dictionary, kind: String, hit: float, speed: float) -> void:
 		_anim(z, "attack", speed)
 
 
+## Boca, punta del baston o mano del jefe en este instante.
+func _mz(z: Dictionary, i := 0) -> Vector3:
+	return Muzzle.point(z.c, i)
+
+
+func _xz(v: Vector3) -> Vector2:
+	return Vector2(v.x, v.z)
+
+
+## Direccion al heroe desde la boca; si esta debajo del jefe, desde el cuerpo.
+func _aim_from(z: Dictionary, m: Vector3) -> Vector2:
+	var d: Vector2 = g.pos - _xz(m)
+	return d.normalized() if d.length() > 1.2 and d.dot(_to_player(z)) > 0.0 else _to_player(z)
+
+
+## Gesto de escupir o lanzar que llega al golpe justo a los t segundos.
+func _spit(z: Dictionary, t: float) -> void:
+	_later(z, maxf(0.01, t - 0.21), func():
+		if Data.BOSSES[z.def].has("beast"):
+			_anim(z, "spit")
+		else:
+			_anim(z, "cast", 1.5))
+
+
+## Energia que se junta en la boca o el baston mientras se prepara. La sigue hasta que sale.
+func _charge(z: Dictionary, dur: float, col: Color, size := 0.5, i := 0, hold := 0.0) -> void:
+	var orb: Node3D = g.fx.fireball(size, col.lightened(0.6), col, 1.3)
+	g.add_child(orb)
+	orb.position = _mz(z, i)
+	orb.scale = Vector3.ONE * 0.05
+	var st := {"t": 0.0, "p": 0.0}
+	movers.append({"z": z, "fn": func(delta):
+		st.t += delta
+		st.p -= delta
+		if z.dead or z.has("ash") or st.t > dur + hold:
+			orb.queue_free()
+			return false
+		orb.position = _mz(z, i)
+		orb.scale = Vector3.ONE * (ease(minf(1.0, st.t / dur), 1.6) + 0.08 * sin(st.t * 40.0) + 0.05)
+		if st.p <= 0.0 and st.t < dur:
+			# chispas que acuden a la boca
+			st.p = 0.07
+			g.fx.burst(orb.position, col.lightened(0.3), 3, 1.6, 0.3, 0.3, 0.0, "fx_glow", true)
+		return true})
+
+
+## Lanza algo en arco desde a hasta b.
+func _lob(z: Dictionary, a: Vector3, b: Vector3, h: float, dur: float, col: Color, size := 0.35) -> void:
+	var orb: Node3D = g._enemy_orb(col, size)
+	g.add_child(orb)
+	orb.position = a
+	var st := {"t": 0.0}
+	movers.append({"z": z, "fn": func(delta):
+		st.t += delta
+		var k: float = minf(1.0, st.t / dur)
+		orb.position = a.lerp(b, k) + Vector3(0, sin(k * PI) * h, 0)
+		if k < 1.0:
+			return true
+		orb.queue_free()
+		return false})
+
+
 func _to_player(z: Dictionary) -> Vector2:
 	var d: Vector2 = g.pos - z.pos
 	return d.normalized() if d.length() > 0.01 else Vector2.RIGHT
@@ -230,35 +293,44 @@ func _start(z: Dictionary, move: String) -> float:
 				return false})
 			return 1.5
 		"volley_ring":
-			_anim(z, "cast")
+			_anim(z, "channel" if Data.BOSSES[z.def].has("beast") else "cast")
 			g.fx.runes_burst(z.pos, 3.0, col)
+			_charge(z, 0.55, col, 0.7, 0, 0.95)
 			for w in range(3):
 				_later(z, 0.55 + 0.45 * w, func():
+					var m := _mz(z)
+					g.fx.spark(m, 2.6, col.lightened(0.4), 0.15, 3.0)
 					for i in range(14):
-						var a := TAU * i / 14.0 + w * 0.22
-						g._enemy_shot(z.pos, Vector2.RIGHT.rotated(a), z.dmg * 0.45, "boss", 5.5, col)
+						var v := Vector2.RIGHT.rotated(TAU * i / 14.0 + w * 0.22)
+						g._enemy_shot(z.pos, v, z.dmg * 0.45, "boss", 5.5, col, m + Vector3(v.x, 0, v.y) * 0.5)
 					Sfx.play("spit", -4.0))
 			return 1.9
 		"fan":
-			_anim(z, "cast")
 			g.fx.line_warn(z.pos, d, 11.0, 0.55, 4.0)
+			_charge(z, 0.5, col, 0.55)
 			for w in range(3):
+				_spit(z, 0.55 + 0.4 * w)
 				_later(z, 0.55 + 0.4 * w, func():
-					var base := _to_player(z).angle()
+					var m := _mz(z)
+					var base := _aim_from(z, m).angle()
+					g.fx.spark(m, 2.0, col.lightened(0.4), 0.12, 3.0)
 					_face(z, _to_player(z))
 					for i in range(7):
-						g._enemy_shot(z.pos, Vector2.RIGHT.rotated(base + (i - 3) * 0.17 + (0.08 if w == 1 else 0.0)), z.dmg * 0.45, "boss", 8.0, col)
+						g._enemy_shot(z.pos, Vector2.RIGHT.rotated(base + (i - 3) * 0.17 + (0.08 if w == 1 else 0.0)), z.dmg * 0.45, "boss", 8.0, col, m)
 					Sfx.play("spit", -4.0))
 			return 1.8
 		"spiral":
-			_anim(z, "cast", 0.6)
+			_anim(z, "channel" if Data.BOSSES[z.def].has("beast") else "cast", 0.9 if Data.BOSSES[z.def].has("beast") else 0.6)
 			g.fx.runes_burst(z.pos, 3.0, col)
+			_charge(z, 0.5, col, 0.7, 0, 2.35)
 			var a0 := randf() * TAU
 			var sgn := 1.0 if randf() < 0.5 else -1.0
 			for i in range(26):
 				_later(z, 0.5 + 0.09 * i, func():
+					var m := _mz(z)
 					for k in range(2):
-						g._enemy_shot(z.pos, Vector2.RIGHT.rotated(a0 + sgn * i * 0.33 + PI * k), z.dmg * 0.4, "boss", 5.0, col))
+						var v := Vector2.RIGHT.rotated(a0 + sgn * i * 0.33 + PI * k)
+						g._enemy_shot(z.pos, v, z.dmg * 0.4, "boss", 5.0, col, m + Vector3(v.x, 0, v.y) * 0.45))
 			Sfx.play("spit")
 			return 3.0
 		"summon":
@@ -277,7 +349,10 @@ func _start(z: Dictionary, move: String) -> float:
 					g.fx.burst(_v3(q, 0.3), col, 10, 3.0, 0.8, 0.6, 0.0, "fx_glow", true))
 			return 1.3
 		"rain":
-			_anim(z, "cast")
+			# primero los lanza al cielo; luego caen
+			_anim(z, "channel" if Data.BOSSES[z.def].has("beast") else "cast", 1.1)
+			for k in range(3):
+				_later(z, 0.12 + 0.13 * k, func(): _lob(z, _mz(z), _mz(z) + Vector3(randf_range(-2, 2), 15, randf_range(-2, 1)), 0.0, 0.45, col, 0.5))
 			for i in range(10):
 				_later(z, 0.22 * i + 0.01, func():
 					var q: Vector2 = g.pos + (Vector2.ZERO if i % 3 == 0 else Vector2.RIGHT.rotated(randf() * TAU) * randf_range(2.0, 6.0))
@@ -334,11 +409,12 @@ func _start(z: Dictionary, move: String) -> float:
 						Sfx.play("boom", -5.0)))
 			return 2.4
 		"pools":
-			_anim(z, "cast")
+			_spit(z, 0.3)
 			var web: bool = Data.BOSSES[z.def].get("web", false)
 			for i in range(5):
 				var q: Vector2 = g.pos if i == 0 else g.pos + Vector2.RIGHT.rotated(TAU * i / 4.0 + randf()) * randf_range(3.0, 5.5)
 				g.fx.telegraph(q, 2.4, 0.9, RED)
+				_later(z, 0.3, func(): _lob(z, _mz(z), _v3(q, 0.2), 2.6, 0.6, col, 0.45))
 				_later(z, 0.9, func(): _zone(z, q, 2.4, 5.0, col, web))
 			return 1.4
 		"hook":
@@ -346,7 +422,7 @@ func _start(z: Dictionary, move: String) -> float:
 			var p: Vector2 = z.pos
 			g.fx.line_warn(p, d, 13.0, 0.7, 1.8)
 			_later(z, 0.7, func():
-				g.fx.beam(_v3(p, 1.4), _v3(p + d * 13.0, 1.4), 0.25, Color(0.85, 0.85, 0.9), 0.3)
+				g.fx.beam(_mz(z), _v3(p + d * 13.0, 1.0), 0.25, Color(0.85, 0.85, 0.9), 0.3)
 				Sfx.play("whoosh")
 				if _line_hit(p, d, 13.0, 0.9):
 					g._hurt(z.dmg * 0.6)
@@ -379,7 +455,12 @@ func _start(z: Dictionary, move: String) -> float:
 					g._hurt(z.dmg * 1.3))
 			return 1.5
 		"sweep":
-			_anim(z, "cast", 0.5)
+			if Data.BOSSES[z.def].has("beast"):
+				_anim(z, "breath", 0.85)
+			else:
+				_anim(z, "cast", 0.5)
+			_charge(z, 0.88, col, 0.55, 0, 2.2)
+			z["turn"] = 22.0
 			var p: Vector2 = z.pos
 			var sgn := 1.0 if randf() < 0.5 else -1.0
 			var a0 := d.angle() - sgn * 1.2
@@ -389,14 +470,19 @@ func _start(z: Dictionary, move: String) -> float:
 			movers.append({"z": z, "fn": func(delta):
 				st.t += delta
 				if z.dead or st.t > 3.1:
+					z.erase("turn")
 					beam.queue_free()
 					return false
 				beam.visible = st.t > 0.9
 				var a: float = a0 + sgn * maxf(0.0, st.t - 0.9) * 1.7
 				var dd := Vector2.RIGHT.rotated(a)
 				_face(z, dd)
-				beam.position = _v3(p + dd * 6.6, 1.1)
-				beam.rotation.y = -a
+				# de la boca (o el baston) al suelo
+				var m := _mz(z)
+				var e := _v3(p + dd * 12.6, 0.5)
+				beam.position = (m + e) * 0.5
+				beam.quaternion = Quaternion(Vector3.RIGHT, (e - m).normalized())
+				beam.scale = Vector3(m.distance_to(e) / 12.0, 1, 1)
 				if beam.visible and g.state == "play" and _line_hit(p, dd, 12.6, 0.45):
 					g._hurt(z.dmg * 0.9)
 				return true})
@@ -407,6 +493,8 @@ func _start(z: Dictionary, move: String) -> float:
 			_anim(z, "triple")
 			var p: Vector2 = z.pos
 			var a0 := d.angle()
+			for h in range(3):
+				_charge(z, 0.72, col, 0.38, h)
 			for w in range(3):
 				_later(z, 0.85 * w + 0.01, func():
 					var dirs: Array = []
@@ -415,30 +503,38 @@ func _start(z: Dictionary, move: String) -> float:
 					for dd in dirs:
 						g.fx.line_warn(p + dd * 1.6, dd, 13.5, 0.75, 1.9)
 					_later(z, 0.75, func():
-						for dd in dirs:
-							g.fx.beam(_v3(p + dd * 1.6, 2.2), _v3(p + dd * 15.0, 0.5), 0.42, col, 0.4)
-							g.fx.blast(p + dd * 13.0, 1.6, col.lightened(0.6), col)
-							if _line_hit(p, dd, 15.0, 0.9):
-								g._hurt(z.dmg * 0.9)
-						g.shake = maxf(g.shake, 0.7)
-						Sfx.play("bolt", -3.0)))
+						# cada rayo sale de la boca de su cabeza, una detras de otra
+						for h in range(3):
+							var dd: Vector2 = dirs[[1, 2, 0][h]]
+							_later(z, 0.01 + 0.1 * h, func():
+								g.fx.spark(_mz(z, h), 2.4, col.lightened(0.4), 0.14, 3.0)
+								g.fx.beam(_mz(z, h), _v3(p + dd * 15.0, 0.4), 0.42, col, 0.4)
+								g.fx.blast(p + dd * 13.0, 1.6, col.lightened(0.6), col)
+								if _line_hit(p, dd, 15.0, 0.9):
+									g._hurt(z.dmg * 0.9)
+								g.shake = maxf(g.shake, 0.6)
+								Sfx.play("bolt", -5.0))))
 			return 2.7
 		"fire_breath":
 			# chorro de fuego que te persigue despacio: hay que rodear al dragon
 			_anim(z, "breath", 0.8)
 			var p: Vector2 = z.pos
+			var far: float = z.c.anim.reach()
 			for i in range(-1, 2):
 				var e := Vector2.RIGHT.rotated(d.angle() + i * 0.3)
-				g.fx.line_warn(p + e * 1.5, e, 9.5, 0.85, 2.6)
+				g.fx.line_warn(p + d * far, e, 9.0, 0.85, 2.6)
 			Sfx.play("roar", -6.0)
+			_charge(z, 0.82, col, 0.6)
+			z["turn"] = 14.0
 			var st := {"t": 0.0, "a": d.angle(), "cone": null, "burn": 0.0}
 			movers.append({"z": z, "fn": func(delta):
 				st.t += delta
 				if z.dead or st.t > 2.9:
+					z.erase("turn")
 					if st.cone != null:
-						st.cone.queue_free()
+						g.fx.flame_stop(st.cone)
 					return false
-				if st.t < 0.85:
+				if st.t < 0.9:
 					return true
 				if st.cone == null:
 					st.cone = g.fx.flame_cone(9.5, 0.42)
@@ -447,14 +543,17 @@ func _start(z: Dictionary, move: String) -> float:
 				st.a = rotate_toward(st.a, (g.pos - p).angle(), 0.62 * delta)
 				var dd := Vector2.RIGHT.rotated(st.a)
 				_face(z, dd)
-				st.cone.position = _v3(p + dd * 2.0, 1.3)
-				st.cone.rotation.y = atan2(dd.x, dd.y)
+				# el fuego nace en la boca y va hacia el suelo, donde apunta el hocico
+				var m := _mz(z)
+				var o := _xz(m)
+				st.cone.position = m
+				st.cone.basis = Basis.looking_at(_v3(p + dd * (far + 7.5), 0.3) - m, Vector3.UP, true)
 				st.burn -= delta
 				if st.burn <= 0.0:
 					st.burn = 0.5
-					g.fx.scorch(p + dd * randf_range(4.0, 8.5), 1.5)
-				var rel: Vector2 = g.pos - p
-				if g.state == "play" and rel.length() < 10.5 and absf(dd.angle_to(rel)) < 0.4:
+					g.fx.scorch(o + dd * randf_range(4.0, 8.0), 1.5)
+				var rel: Vector2 = g.pos - o
+				if g.state == "play" and (rel.length() < 1.5 or (rel.length() < 9.3 and absf(dd.angle_to(rel)) < 0.4)):
 					g._hurt(z.dmg * 0.9)
 				g.shake = maxf(g.shake, 0.25)
 				return true})

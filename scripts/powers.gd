@@ -174,7 +174,7 @@ func mage_attack(lv: int) -> bool:
 	var mult := 1.0 + 0.3 * (lv - 1)
 	var dmg: float = g._dmg(17.0) * float(g.style.mult) * mult
 	var jumps := 0 if rank == 1 else (2 if rank < 4 else 3)
-	var staff := _v3(g.pos, 2.6) + Vector3(sin(g.facing), 0, cos(g.facing)) * 0.8
+	var staff: Vector3 = g.Muzzle.point(g.hero)      # punta del baston
 	var hit := {}
 	var strikes := 2 if rank >= 5 else 1
 	for k in range(strikes):
@@ -209,13 +209,14 @@ func _orb() -> bool:
 	var node: Node3D = g.fx.fireball(1.0, Color(0.9, 0.97, 1.0), Color(0.15, 0.35, 1.0), 1.3)
 	g.add_child(node)
 	g.fx.trail(node, Vector3.ZERO, 16, 0.6, Color(0.8, 0.95, 1.0), Color(0.15, 0.3, 1.0), 2.4)
-	var st := {"p": g.pos + dir, "t": 0.0, "tick": 0.0}
+	var tip: Vector3 = g.Muzzle.point(g.hero)
+	var st := {"p": Vector2(tip.x, tip.z), "t": 0.0, "tick": 0.0}
 	var dmg: float = g._dmg(9.0 + rank)
 	movers.append(func(delta):
 		st.t += delta
 		st.tick -= delta
 		st.p += dir * 4.5 * delta
-		node.position = _v3(st.p, 1.6 + sin(st.t * 9.0) * 0.15)
+		node.position = _v3(st.p, lerpf(tip.y, 1.6, minf(1.0, st.t * 3.0)) + sin(st.t * 9.0) * 0.15)
 		if st.tick <= 0.0:
 			st.tick = 0.28
 			var n := 0

@@ -46,6 +46,11 @@ func setup(a: AnimationPlayer, s: Skeleton3D) -> void:
 	ap.play("idle")
 
 
+func mouth(_i := 0) -> Vector3:
+	var b := skel.find_bone("headfront")
+	return skel.global_transform * skel.get_bone_global_pose(b if b >= 0 else skel.find_bone("Head")).origin
+
+
 func has_animation(k: String) -> bool:
 	return k in LOCO or ACTS.has(k)
 

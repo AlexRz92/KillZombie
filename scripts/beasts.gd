@@ -12,12 +12,12 @@ const DEFS := {
 	"wendigo": {"hoof": true, "embers": 10, "ember_col": Color("#50ff9a"), "rim": Color("#70ffb0"), "alias": {"cast": ["toss", 1.0], "bite": ["toss", 1.3]}},
 	"lobo": {"rim": Color("#90e0ff"), "glow": Color("#40c8ff"), "embers": 8, "ember_col": Color("#a0e8ff"), "alias": {"cast": ["howl", 1.1], "dance": ["howl", 0.9]}},
 	"licantropo": {"biped": true, "s": 0.84, "rim": Color("#c080ff")},
-	"corcel": {"hoof": true, "embers": 20, "ember_col": Color("#ff7a2a"), "rim": Color("#ff9040"), "alias": {"cast": ["attack", 1.7], "dance": ["attack", 1.0]}},
+	"corcel": {"hoof": true, "embers": 20, "ember_col": Color("#ff7a2a"), "rim": Color("#ff9040"), "alias": {"cast": ["toss", 1.1], "dance": ["attack", 1.0]}},
 	"hidra": {"rim": Color("#d080ff"), "rear": 0.5},
 	"dragon": {"embers": 18, "ember_col": Color("#ff7a2a"), "rim": Color("#ff8a40"), "rear": 0.8},
-	"guiverno": {"fly": 0.45, "rim": Color("#a8ff80"), "rear": 0.6},
+	"guiverno": {"fly": 0.45, "rim": Color("#a8ff80"), "rear": 0.6, "neck": 0.1},
 	"mamut": {"hoof": true, "rim": Color("#9fe0ff"), "rear": 0.6},
-	"fenix": {"fly": 0.5, "embers": 12, "ember_col": Color("#ffa04a"), "rim": Color("#ffb050"), "rear": 0.5},
+	"fenix": {"fly": 0.5, "embers": 12, "ember_col": Color("#ffa04a"), "rim": Color("#ffb050"), "rear": 0.5, "neck": 0.15},
 }
 
 
@@ -57,6 +57,7 @@ static func build(id: String, scale := 1.0) -> Dictionary:
 		rig.rear_k = d.get("rear", 1.0)
 		rig.alias = d.get("alias", {})
 		rig.fly = d.get("fly", 0.0)
+		rig.neck_k = d.get("neck", 1.0)
 		rig.droop = d.get("droop", 0.0)
 		rig.setup(inst.find_child("Skeleton3D", true, false))
 	rig.mats = [m]
