@@ -6,6 +6,7 @@ const FxScript = preload("res://scripts/fx.gd")
 const Data = preload("res://scripts/data.gd")
 const SIZE := 160
 const CACHE_VER := "v7"
+const BAKED := "res://assets/icons3d/%s.png"   # si cambia un icono hay que volver a hacerlos (borrar y copiar user://icons_*)
 
 signal finished
 
@@ -444,10 +445,13 @@ func build_all() -> void:
 		return
 	_glow_tex = load("res://assets/sprites/fx_glow.png")
 	var dir := "user://icons_%s" % CACHE_VER
-	DirAccess.make_dir_recursive_absolute(dir)
 	var defs := _defs()
 	var missing: Array = []
 	for n in defs.keys():
+		# los retratos vienen ya hechos: dibujarlos en el telefono tardaba y con algunos graficos cerraba el juego
+		if ResourceLoader.exists(BAKED % n):
+			tex[n] = load(BAKED % n)
+			continue
 		var path := "%s/%s.png" % [dir, n]
 		if FileAccess.file_exists(path):
 			var img := Image.load_from_file(path)
@@ -460,6 +464,7 @@ func build_all() -> void:
 		done = true
 		finished.emit()
 		return
+	DirAccess.make_dir_recursive_absolute(dir)
 	fx = FxScript.new()
 	add_child(fx)
 	await get_tree().process_frame
