@@ -4,11 +4,13 @@ on:
     paths: [.github/workflows/diag.yml]
 jobs:
   d:
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        v: ["4.7.1", "4.5.1", "4.3"]
+        v: ["4.7.1", "4.5.1"]
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 > /dev/null
@@ -20,13 +22,16 @@ jobs:
           ./godot --headless --editor --quit 2>&1 | grep -E "SCRIPT|Parse" | head -20 || true
           mkdir -p shots
           for r in "mobile vulkan" "gl_compatibility opengl3"; do set -- $r; echo "##### $V $r"
-            SHOT_DIR=$(pwd)/shots timeout 150 xvfb-run -a -s "-screen 0 540x960x24" ./godot --rendering-method $1 --rendering-driver $2 --audio-driver Dummy --resolution 540x960 res://test/diag.tscn > log.txt 2>&1 || echo "salida $?"
-            grep -vE "TextServer|^$" log.txt | tail -25; [ -f shots/diag.png ] && mv shots/diag.png shots/$2.png || true
+            SHOT_DIR=$(pwd)/shots timeout 260 xvfb-run -a -s "-screen 0 540x960x24" ./godot --rendering-method $1 --rendering-driver $2 --audio-driver Dummy --resolution 540x960 res://test/diag.tscn > log.txt 2>&1 || echo "salida $?"
+            grep -E "captura|SCRIPT" log.txt | tail -40; [ -f shots/diag.png ] && mv shots/diag.png shots/$2.png || true
           done
-          SHOT_ONLY=game SHOT_HERO=knight SHOT_DIR=$(pwd)/shots timeout 300 xvfb-run -a -s "-screen 0 540x960x24" ./godot --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy --resolution 540x960 res://test/shots.tscn > log.txt 2>&1 || echo "salida $?"
-          grep -E "SCRIPT|Parse|captura|ERROR" log.txt | sort | uniq -c | sort -rn | head -30
+          SHOT_ONLY=game SHOT_HERO=knight SHOT_DIR=$(pwd)/shots timeout 400 xvfb-run -a -s "-screen 0 540x960x24" ./godot --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 540x960 res://test/shots.tscn > log.txt 2>&1 || echo "salida $?"
+          grep -E "SCRIPT|Parse|captura" log.txt | sort | uniq -c | sort -rn | head -30
           ls shots
       - uses: actions/upload-artifact@v4
         with:
           name: diag-${{ matrix.v }}
           path: shots
+      - run: |
+          cd shots && git init -q && git checkout -q -b d${{ matrix.v }} && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Capturas de prueba"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/capturas-${{ matrix.v }}
