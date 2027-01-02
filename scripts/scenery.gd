@@ -278,3 +278,186 @@ static func citadel(w, k: Vector2i, root: Node3D, cells: Dictionary, rng: Random
 			put(w, root, "rocks", p, rng.randf() * TAU, rng.randf_range(0.2, 0.42), st.darkened(0.2))
 		else:
 			w._place(root, w.BONES[rng.randi() % 3], p, rng.randf() * TAU, rng.randf_range(0.6, 0.95), false, true, w.BONE_TINT)
+
+
+# ------------------------------------------------------------------ RIOS
+
+const WATER := {
+	"pradera": [Color(0.1, 0.42, 0.52), Color(0.3, 0.72, 0.78), Color(0.9, 1.0, 1.0)], "cementerio": [Color(0.05, 0.2, 0.17), Color(0.12, 0.42, 0.33), Color(0.4, 1.0, 0.7)],
+	"desierto": [Color(0.06, 0.42, 0.5), Color(0.2, 0.75, 0.75), Color(1.0, 0.98, 0.88)], "volcan": [Color(0.5, 0.05, 0.0), Color(1.0, 0.36, 0.04), Color(1.0, 0.8, 0.3)],
+	"cumbres": [Color(0.36, 0.62, 0.84), Color(0.62, 0.84, 0.98), Color(1.0, 1.0, 1.0)], "ciudadela": [Color(0.1, 0.05, 0.22), Color(0.28, 0.14, 0.5), Color(0.8, 0.45, 1.0)],
+}
+const HALF := 2.1
+static var _river_mats := {}
+
+
+static func is_river(w, row: int) -> bool:
+	return absi(row) >= 2 and posmod(row, 5) == 2 + w._hash(floori(row / 5.0), 3, 55) % 2
+
+
+## Centro del cauce a esa altura del mapa: serpentea sin cortes entre trozo y trozo.
+static func river_z(row: int, x: float) -> float:
+	return row * 16.0 + 8.0 + 2.0 * sin(x * 0.11 + row) + 0.9 * sin(x * 0.27 + row * 2.0)
+
+
+static func has_bridge(w, k: Vector2i) -> bool:
+	return w._hash(k.x, k.y, 91) % 2 == 0
+
+
+static func in_river(w, p: Vector2) -> bool:
+	var row := floori(p.y / 16.0)
+	if not is_river(w, row):
+		return false
+	if absf(p.y - river_z(row, p.x)) > HALF - 0.25:
+		return false
+	var k := Vector2i(floori(p.x / 16.0), row)
+	return not (has_bridge(w, k) and absf(p.x - k.x * 16.0 - 8.0) < 1.7)
+
+
+static func river(w, k: Vector2i, root: Node3D, cells: Dictionary, rng: RandomNumberGenerator) -> void:
+	var x0 := k.x * 16.0
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 16
+	for i in range(n):
+		var xa := x0 + 16.0 * i / n
+		var xb := x0 + 16.0 * (i + 1) / n
+		var za := river_z(k.y, xa)
+		var zb := river_z(k.y, xb)
+		for q in [[xa, za, -1.0], [xb, zb, -1.0], [xb, zb, 1.0], [xa, za, -1.0], [xb, zb, 1.0], [xa, za, 1.0]]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(q[0], q[2]))
+			st.add_vertex(Vector3(q[0], 0.035, q[1] + q[2] * (HALF + 0.35)))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _water(w)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	# orillas: piedras y matas
+	var tint: Color = {"desierto": w.SAND_ROCK, "volcan": Color(0.3, 0.22, 0.25), "cumbres": Color(0.5, 0.58, 0.74), "cementerio": Color(0.6, 0.64, 0.8), "ciudadela": Color(0.5, 0.46, 0.58)}.get(w.theme, Color.WHITE)
+	for i in range(11):
+		var x := x0 + rng.randf() * 16.0
+		var s := 1.0 if rng.randf() < 0.5 else -1.0
+		if has_bridge(w, k) and absf(x - x0 - 8.0) < 2.4:
+			continue
+		var p := Vector2(x, river_z(k.y, x) + s * (HALF + rng.randf_range(0.1, 0.7)))
+		var stone: bool = rng.randf() < 0.6 or w.theme in ["volcan", "ciudadela", "cumbres"]
+		var o: Node3D = w._place(root, w.ROCKS[rng.randi() % w.ROCKS.size()] if stone else w.BUSHES[rng.randi() % w.BUSHES.size()], p, rng.randf() * TAU, rng.randf_range(0.5, 1.15), true, true, tint)
+		if w.theme == "cumbres":
+			snow(o)
+	if w.theme == "volcan":
+		w._glow_at(root, Vector3(x0 + 8.0, 0.8, river_z(k.y, x0 + 8.0)), Color(1.0, 0.36, 0.06, 0.5), 12.0)
+	if has_bridge(w, k):
+		_bridge(w, root, Vector2(x0 + 8.0, river_z(k.y, x0 + 8.0)), cells)
+	for i in range(rng.randi_range(0, 2)):
+		breakable(w, root, k, Vector2(x0 + rng.randf_range(2, 14), k.y * 16.0 + (1.6 if rng.randf() < 0.5 else 14.4)), rng, 20 + i)
+
+
+static func _water(w) -> ShaderMaterial:
+	if _river_mats.has(w.theme):
+		return _river_mats[w.theme]
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode %s;
+uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
+uniform vec3 deep : source_color;
+uniform vec3 mid : source_color;
+uniform vec3 foam : source_color;
+uniform float flow = 1.0;
+uniform float ice = 0.0;
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float t = TIME * flow;
+	float a = texture(noise, wp.xz * vec2(0.05, 0.11) + vec2(-t * 0.035, t * 0.004)).r;
+	float b = texture(noise, wp.xz * vec2(0.09, 0.17) + vec2(-t * 0.06, -t * 0.006)).r;
+	float n = a * 0.55 + b * 0.45;
+	float side = abs(UV.y);
+	float e = side + (n - 0.5) * 0.28;
+	if (e > 0.97) discard;
+	vec3 c = mix(deep, mid, smoothstep(0.38, 0.62, n) * 0.8 + 0.35 * smoothstep(0.5, 0.95, side));
+	float line = smoothstep(0.585, 0.6, n) * (1.0 - smoothstep(0.625, 0.66, n));
+	c = mix(c, foam, line * 0.5);
+	c = mix(c, foam, smoothstep(0.84, 0.93, e) * 0.85);
+	ALBEDO = c;
+	ROUGHNESS = mix(0.25, 0.12, ice);
+}
+""" % ("unshaded" if w.theme == "volcan" else "specular_schlick_ggx")
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	var q: Array = WATER[w.theme]
+	m.set_shader_parameter("noise", w._noises["noise_big"])
+	m.set_shader_parameter("deep", q[0])
+	m.set_shader_parameter("mid", q[1])
+	m.set_shader_parameter("foam", q[2])
+	m.set_shader_parameter("flow", {"cumbres": 0.0, "volcan": 0.45, "ciudadela": 0.5, "cementerio": 0.45}.get(w.theme, 1.0))
+	m.set_shader_parameter("ice", 1.0 if w.theme == "cumbres" else 0.0)
+	_river_mats[w.theme] = m
+	return m
+
+
+## Puente de tablas con barandas; en los mapas de piedra, de losas.
+static func _bridge(w, root: Node3D, c: Vector2, cells: Dictionary) -> void:
+	var n := Node3D.new()
+	n.position = Vector3(c.x, 0, c.y)
+	root.add_child(n)
+	var rock: bool = w.theme in ["volcan", "ciudadela", "desierto"]
+	var st: Color = STONE[w.theme]
+	var plank: Color = Color(0.5, 0.35, 0.22) * WOOD[w.theme] if not rock else Color(0.44, 0.42, 0.46) * st
+	var len := HALF + 1.1
+	var count := 11 if not rock else 7
+	for i in range(count):
+		var u := (i + 0.5) / count * 2.0 - 1.0
+		var y := 0.16 + 0.12 * (1.0 - u * u)
+		var m: MeshInstance3D = w._shape(n, w._box(Vector3(3.3 + 0.12 * (i % 2), 0.16 if not rock else 0.24, 2.0 * len / count * 0.9)), plank.lightened(0.06 * (i % 3)), Vector3(0.04 * (i % 2), y, u * len), Vector3(-0.1 * u, 0, 0))
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for s in [-1.0, 1.0]:
+		for i in range(3):
+			var z := (i - 1) * len * 0.86
+			if rock:
+				put(w, root, "column", c + Vector2(1.85 * s, z), 0.0, 0.62, st)
+			else:
+				w._shape(n, w._box(Vector3(0.2, 1.15, 0.2)), plank.darkened(0.2), Vector3(1.72 * s, 0.65, z))
+			w._add_col(c + Vector2(1.95 * s, z), 0.3, cells)
+		if not rock:
+			for y in [0.62, 1.05]:
+				w._shape(n, w._box(Vector3(0.1, 0.1, len * 1.8)), plank.darkened(0.08), Vector3(1.72 * s, y, 0))
+		for i in range(5):
+			w._add_col(c + Vector2(1.95 * s, (i - 2) * 1.2), 0.28, cells)
+
+
+# ------------------------------------------------------------------ CAMARA SECRETA
+
+## Patio cerrado con la pared de delante agrietada: se rompe a golpes y dentro hay un cofre.
+static func vault(w, k: Vector2i, root: Node3D, cells: Dictionary, rng: RandomNumberGenerator) -> void:
+	var c := Vector2(k.x, k.y) * 16.0 + Vector2(8, 8)
+	var s := 0.82
+	var L := 4.0 * s
+	var st: Color = STONE[w.theme]
+	for i in range(3):
+		for j in range(2):
+			put(w, root, "floor_tile_large", c + Vector2((i - 1) * L, (j - 0.5) * L), 0.0, s, st.darkened(0.1), false).position.y = -0.04
+		wall(w, root, ["wall_arched", "wall_archedwindow_gated", "wall_arched"][i], c + Vector2((i - 1) * L, -L), 0.0, s, cells)
+	for sd in [-1.0, 1.0]:
+		for j in range(2):
+			wall(w, root, "wall", c + Vector2(1.5 * L * sd, (j - 0.5) * L), PI / 2.0, s, cells)
+		wall(w, root, "wall", c + Vector2(sd * L, L), 0.0, s, cells)
+		put(w, root, "pillar_decorated", c + Vector2(2.7 * sd, -1.9), 0.0, 0.62, st)
+		w._add_col(c + Vector2(2.7 * sd, -1.9), 0.5, cells)
+		torch(w, root, Vector3(c.x + 1.64 * sd, 1.9, c.y - L + 0.45), 0.0)
+	var key := "vault:%d:%d" % [k.x, k.y]
+	if not w.smashed.has(key):
+		var front := c + Vector2(0, L)
+		var n := put(w, root, "wall_cracked", front, 0.0, s, st.lightened(0.08))
+		w.tall.append([front, Models.meshes(n), 0.0, n])
+		w._glow_at(n, Vector3(0, 1.4, 0.6), Color(1.0, 0.8, 0.3, 0.6), 2.6)
+		var cols: Array = []
+		for q in [-1.5, -0.5, 0.5, 1.5]:
+			cols.append(front + Vector2(q * s, 0))
+			w._add_col(front + Vector2(q * s, 0), 0.55 * s, cells)
+		w.props.append({"pos": front, "node": n, "key": key, "gone": false, "col": st * Color(0.6, 0.6, 0.64), "reach": 2.3, "cols": cols})
+	if not w.smashed.has(key + ":c"):
+		var ch := put(w, root, "chest_large_gold", c + Vector2(0, -0.9), 0.0, 1.15)
+		w._glow_at(root, Vector3(c.x, 1.2, c.y - 0.9), Color(1.0, 0.8, 0.3, 0.7), 5.0)
+		w.chest = {"pos": c + Vector2(0, -0.9), "node": ch, "key": key + ":c"}

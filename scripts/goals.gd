@@ -15,6 +15,8 @@ const DAILY := {
 	"chest": {"text": "Abre 2 cofres", "key": "chest", "n": 2, "icon": "chest_2"},
 	"upgrade": {"text": "Mejora tu equipo 4 veces", "key": "upgrade", "n": 4, "icon": "i_hammer"},
 	"fuse": {"text": "Fusiona 1 pieza", "key": "fuse", "n": 1, "icon": "u_fuse"},
+	"mission": {"text": "Cumple 2 misiones en los mapas", "key": "missions", "n": 2, "icon": "u_quest"},
+	"run": {"text": "Completa 1 reto", "key": "challenges", "n": 1, "icon": "u_danger"},
 	"win": {"text": "Gana 1 partida", "key": "wins", "n": 1, "icon": "u_trophy"},
 }
 const DAILY_GOLD := 250
@@ -35,6 +37,9 @@ const ACH := {
 	"fuse": {"name": "Herrero", "text": "Fusiona %s piezas", "key": "fuse", "n": [3, 20, 80, 250], "icon": "u_fuse"},
 	"chest": {"name": "Buscatesoros", "text": "Abre %s cofres", "key": "chest", "n": [10, 50, 200, 600], "icon": "chest_3"},
 	"pets": {"name": "Amigo fiel", "text": "Consigue %s mascotas distintas", "one": "Consigue 1 mascota", "key": "=pets", "n": [1, 3, 5, 6], "icon": "u_paw"},
+	"missions": {"name": "Héroe del pueblo", "text": "Cumple %s misiones en los mapas", "one": "Cumple 1 misión en un mapa", "key": "missions", "n": [1, 9, 30, 100], "icon": "u_quest"},
+	"challenges": {"name": "Retador", "text": "Completa %s retos", "one": "Completa 1 reto", "key": "challenges", "n": [1, 5, 20, 60], "icon": "u_danger"},
+	"secrets": {"name": "Explorador", "text": "Encuentra %s cámaras secretas", "one": "Encuentra 1 cámara secreta", "key": "secrets", "n": [1, 5, 20, 60], "icon": "chest_3"},
 	"level": {"name": "Leyenda", "text": "Lleva a tu héroe al nivel %s", "key": "=level", "n": [10, 20, 35, 50], "icon": "u_star"},
 }
 const ACH_REWARD := [{"gold": 400}, {"gold": 1000, "eggs": 1}, {"gold": 3000, "chest": "gold"}, {"gold": 8000, "eggs": 3}]
@@ -48,7 +53,7 @@ func _init(save) -> void:
 
 
 static func blank() -> Dictionary:
-	return {"day": 0, "login": 0, "login_day": 0, "daily": [], "bonus": false, "stats": {}, "ach": {}}
+	return {"day": 0, "login": 0, "login_day": 0, "daily": [], "bonus": false, "stats": {}, "ach": {}, "runs": {}}
 
 
 ## Lee lo guardado sin fiarse de su forma.
@@ -63,7 +68,7 @@ static func read(d: Variant) -> Dictionary:
 		for q in d.daily:
 			if typeof(q) == TYPE_DICTIONARY and DAILY.has(str(q.get("id", ""))):
 				g.daily.append({"id": str(q.id), "p": maxi(0, int(q.get("p", 0))), "got": bool(q.get("got", false))})
-	for k in ["stats", "ach"]:
+	for k in ["stats", "ach", "runs"]:
 		if typeof(d.get(k)) == TYPE_DICTIONARY:
 			for i in d[k]:
 				g[k][str(i)] = maxi(0, int(d[k][i]))
@@ -195,6 +200,15 @@ func claim_bonus() -> Dictionary:
 		return {}
 	s.goals.bonus = true
 	return _give(BONUS)
+
+
+## Premio del reto superado. {} si ya se habia cobrado en este periodo.
+func claim_run(k: String, stamp: int, r: Dictionary) -> Dictionary:
+	if int(s.goals.runs.get(k, -1)) == stamp:
+		return {}
+	s.goals.runs[k] = stamp
+	track("challenges", 1)
+	return _give(r)
 
 
 func claim_login() -> Dictionary:

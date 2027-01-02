@@ -241,6 +241,17 @@ I['p_bones'] = ('#c8ffb0', lambda: out(''.join(P(d, BONE()) for d in ('M30 226 C
 I['p_drain'] = ('#2affa0', lambda: L('M34 48 C90 40 60 130 128 128 M222 48 C166 40 196 130 128 128 M34 214 C80 226 70 140 128 128 M222 214 C176 226 186 140 128 128', '#1fae6a', 22, 'opacity=".9"') + L('M34 48 C90 40 60 130 128 128 M222 48 C166 40 196 130 128 128 M34 214 C80 226 70 140 128 128 M222 214 C176 226 186 140 128 128', '#c8ffe0', 8) + out(T(P(HEART, g('#8affc8', '#12c878', '#05603a')), 60, 62, 0, .54)) + shine(100, 102, 12) + ''.join(out(T(skull(BONE(), '#3aff9a'), x, y, 0, .25)) for x, y in ((4, 12), (190, 12), (4, 180), (190, 180))))
 I['p_reaper'] = ('#3affa8', lambda: out(L('M70 236 L188 40', '#5a3a2a', 17) + P('M196 48 C150 -6 58 8 20 84 C74 52 128 56 176 84 Z', STEEL())) + L('M40 68 C76 36 130 30 172 56', '#eafff4', 7, 'opacity=".8"') + out(P('M58 236 C44 160 74 102 136 98 C196 102 224 160 210 236 C190 222 176 240 160 226 C146 242 124 242 110 226 C94 240 76 222 58 236 Z', g('#3a4a5a', '#16202a', '#05080c')) + P('M92 176 C88 132 108 116 136 116 C164 116 182 132 176 176 C168 206 104 206 92 176 Z', '#04120c', '')) + T(skull(BONE(), '#4affa8'), 82, 112, 0, .42))
 
+# --- disco de sierra
+def sawd(a, hub, n=12):
+    pts = []
+    for i in range(n):
+        for q, r in ((0, 78), (.62, 106), (.7, 78)): t = 2 * math.pi * (i + q) / n; pts.append('%.1f %.1f' % (128 + r * math.sin(t), 128 - r * math.cos(t)))
+    return P('M' + ' L'.join(pts) + ' Z', a) + C(128, 128, 54, 'none', '', extra='stroke="#1c0638" stroke-width="6" stroke-opacity=".35"') + ''.join(C(128 + 50 * math.cos(k * 1.571 + .6), 128 + 50 * math.sin(k * 1.571 + .6), 9, '#2a1a44', '') for k in range(4)) + C(128, 128, 24, hub, 's') + C(128, 128, 9, '#2a1a44', '')
+I['s_saw'] = ('#ffb04a', lambda: L('M8 150 Q40 220 120 246', '#ffd98a', 12, 'opacity=".7"') + L('M28 120 Q34 186 84 226', '#ffd98a', 8, 'opacity=".5"') + out(sawd(STEEL(), GOLD())) + ''.join(spark(x, y, r, '#ffe8a8') for x, y, r in ((226, 214, 20), (202, 238, 13), (240, 180, 12))))
+I['e_saw'] = ('#ff4a1a', lambda: rays(14, 74, 126, 11, '#ffb03a', .7) + out(sawd(g('#fff3a6', '#ff7a1a', '#a81208', rad=True), g('#ffffff', '#ff4a5a', '#8a0a2c'))) + ''.join(spark(x, y, r, '#fff3c8') for x, y, r in ((226, 210, 20), (30, 52, 16), (214, 34, 13))))
+
+I['u_suit'] = ('#b46aff', lambda: out(P('M88 40 C70 90 42 150 26 226 C60 238 92 232 112 220 L128 96 L144 220 C164 232 196 238 230 226 C214 150 186 90 168 40 Z', g('#b46aff', '#6a1fd0', '#2f0a78')) + P('M104 54 L128 96 L152 54 L144 220 C132 226 124 226 112 220 Z', g('#4a1a90', '#200848'), 's') + P('M26 226 C60 238 92 232 112 220 L110 202 C88 214 58 218 30 208 Z M230 226 C196 238 164 232 144 220 L146 202 C168 214 198 218 226 208 Z', GOLD(), 's') + P('M82 44 C98 70 158 70 174 44 L166 26 C148 42 108 42 90 26 Z', GOLD(), 's') + C(128, 66, 15, g('#ffffff', '#ff6a8a', '#b8102a', rad=True), 's')) + spark(206, 70, 15, '#f0d8ff'))
+
 FILT = '''
 <filter id="v" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
  <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/>

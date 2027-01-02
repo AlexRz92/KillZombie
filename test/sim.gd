@@ -71,6 +71,10 @@ func _ready() -> void:
 		pe.lvl = 8
 		for k in Data.POINT_ORDER:
 			pe.pts[k] = 0 if OS.has_environment("SIM_SHORT") else info.req.get(k, 0)
+	# SIM_MODS: reto a medida, p. ej. "vidrio,jefes" (SIM_LAST = oleada final)
+	var md := OS.get_environment("SIM_MODS")
+	if md != "":
+		Save.challenge = {"kind": "dia", "mods": Array(md.split(",")), "map": Save.chapter, "wave": int(OS.get_environment("SIM_LAST"))}
 	Save.ensure_weapon()
 	super._ready()
 

@@ -14,6 +14,7 @@ const WorldScript = preload("res://scripts/world.gd")
 const FxScript = preload("res://scripts/fx.gd")
 const Abilities = preload("res://scripts/abilities.gd")
 
+const Gfx := preload("res://scripts/gfx.gd")
 const MAX_GEMS := 160
 const CELL := 2.0
 const CAM_OFFSET := Vector3(0, 13.5, 12.0)
@@ -89,10 +90,17 @@ var frames_run := 0
 static var _sh := {}         # efectos de pantalla compartidos entre partidas
 var diff: Dictionary
 var chapter: Dictionary
+var gfx := Gfx.new()
+var phase := preload("res://scripts/phase.gd").new()
 var falls := preload("res://scripts/falls.gd").new()
 var legend := preload("res://scripts/legend.gd").new()
 var weather := preload("res://scripts/weather.gd").new()
 var events := preload("res://scripts/events.gd").new()
+var rules := preload("res://scripts/mutators.gd").new()
+var missions := preload("res://scripts/missions.gd").new()
+var missions_n := 0
+var diff_i := 0                    # dificultad de esta partida
+var goal_wave := Data.FINAL_WAVE   # oleada en que se gana
 var hazards := preload("res://scripts/hazards.gd").new()
 var prewarm: Array = []        # modelos de enemigos que se crean de a poco, para que no tironeen al salir
 var vortices: Array = []
@@ -122,6 +130,7 @@ var hp_bar: ProgressBar
 var boss_panel: Control
 var banner_node: Control
 var boss_bar: ProgressBar
+var boss_pip: ProgressBar          # la segunda barra del jefe, mientras no se use
 var boss_name: Label
 var skill_row: HFlowContainer
 var joy_draw: Control
@@ -171,10 +180,14 @@ var hurt_vig: ColorRect
 func _ready() -> void:
 	bosses.setup(self)
 	guns.setup(self)
+	Gfx.apply(get_viewport())
 	falls.setup(self)
 	legend.setup(self)
 	randomize()
-	chapter = Data.CHAPTERS[0 if Save.trial != "" else Save.chapter]
+	rules.setup(self)
+	if rules.kind != "":
+		goal_wave = Save.challenge.wave
+	chapter = Data.CHAPTERS[0 if Save.trial != "" else (int(Save.challenge.map) if rules.kind != "" else Save.chapter)]
 	world = WorldScript.new()
 	world.theme = chapter.id
 	add_child(world)
@@ -197,7 +210,14 @@ func _ready() -> void:
 	sets = Save.set_counts()
 	if trial != "":
 		trial_rank = maxi(1, Save.trial_rank(trial))
-	diff = Data.DIFFICULTY[0 if trial != "" else Save.difficulty]
+	# los retos se juegan en la primera dificultad que aun no se ha ganado en ese mapa
+	if trial != "":
+		diff_i = 0
+	elif rules.kind != "":
+		diff_i = clampi(int(Save.cleared[int(Save.challenge.map)]), 0, 2)
+	else:
+		diff_i = Save.difficulty
+	diff = Data.DIFFICULTY[diff_i]
 	hdef = Data.HEROES[hero_id]
 	style = hdef.style.duplicate()
 	if Data.RANKS.has(hero_id):
@@ -218,6 +238,7 @@ func _ready() -> void:
 	Models.apply_gear_fx(hero, Save.weapon_item(), Save.body_tier(), Save.body_rarity(), Save.full_stars())
 	if trial != "":
 		skills = {"slash": 3}
+	rules.start()
 	_build_hud()
 	ability.setup(self)
 	powers.setup(self)
@@ -225,6 +246,13 @@ func _ready() -> void:
 	pet.setup(self)
 	_build_atmosphere()
 	_refresh_skills()
+	if trial == "" and not warm:
+		# la camara secreta cambia de sitio en cada partida
+		for i in range(40):
+			var sk := Vector2i(roundi(cos(i * 2.4 + randf()) * 3.4), roundi(sin(i * 2.4 + randf()) * 3.4))
+			if maxi(absi(sk.x), absi(sk.y)) >= 3 and not WorldScript.Scenery.is_river(world, sk.y):
+				world.secret = sk
+				break
 	world.update(pos)
 	# precarga de enemigos para evitar tirones
 	for m in chapter.normal:
@@ -234,8 +262,10 @@ func _ready() -> void:
 		for i in range(2):
 			prewarm.append(Data.ENEMIES[k].models[0])
 	hazards.setup(self)
+	phase.setup(self)
 	weather.setup(self)
 	events.setup(self)
+	missions.setup(self)
 	if warm:
 		return
 	Sfx.start_music(chapter.id)
@@ -244,6 +274,8 @@ func _ready() -> void:
 		opening = "PRUEBA DE ASCENSO"
 	elif endless:
 		opening = "SIN FIN"
+	elif rules.kind != "":
+		opening = rules.KINDS[rules.kind].name
 	else:
 		opening = chapter.name.to_upper()
 	_banner(opening, Color("#ffcf3a"))
@@ -389,6 +421,8 @@ func _process(delta: float) -> void:
 		hazards.update(delta)
 		legend.update(delta)
 		events.update(delta)
+		missions.update(delta)
+		rules.update(delta)
 		_smash_props()
 		if not prewarm.is_empty() and frames_run % 12 == 0:
 			var pm: String = prewarm.pop_front()
@@ -400,6 +434,8 @@ func _process(delta: float) -> void:
 		_update_hud()
 	elif state == "intro":
 		_update_intro(delta)
+	phase.update(delta)
+	gfx.watch(self, delta)
 	_update_dying(delta)
 	falls.update(delta)
 	weather.update(delta)
@@ -408,6 +444,8 @@ func _process(delta: float) -> void:
 	var target := Vector3(pos.x, 0, pos.y) + CAM_OFFSET
 	if state == "intro":
 		target = intro.cam
+	elif phase.active():
+		target = phase.cam()
 	elif not falls.finale.is_empty() and not falls.finale.done:
 		target = Vector3(falls.finale.z.pos.x, 0, falls.finale.z.pos.y) + CAM_OFFSET * 0.6 + Vector3(0, 0.8, 0)
 	var fin: bool = not falls.finale.is_empty() and not falls.finale.done
@@ -510,7 +548,6 @@ func _update_intro(delta: float) -> void:
 	if not intro.roar and t > 0.55:
 		intro.roar = true
 		bosses._anim(z, "attack", 0.75)
-		Sfx.play("roar", 2.0)
 		Sfx.buzz(260)
 		shake = 1.8
 		fx.ring(z.pos, 5.5, intro.b.color, 0.7, 0.1, 0.35)
@@ -534,7 +571,9 @@ func _update_player(delta: float) -> void:
 	var v := joy_vec
 	moving = v.length() > 0.1
 	player_slow = maxf(0.0, player_slow - delta)
-	pos += v * speed * (1.3 if ability.buff_t > 0.0 else 1.0) * (0.55 if player_slow > 0.0 else 1.0) * delta
+	var soaked := world.wet(pos)
+	_wade(soaked, delta)
+	pos += v * speed * ((0.7 if chapter.id != "cumbres" else 1.18) if soaked else 1.0) * (1.3 if ability.buff_t > 0.0 else 1.0) * (0.55 if player_slow > 0.0 else 1.0) * delta
 	pos = world.push_out(pos, 0.6)
 	aim_lock = maxf(0.0, aim_lock - delta)
 	if moving and aim_lock <= 0.0:
@@ -548,6 +587,81 @@ func _update_player(delta: float) -> void:
 	if hurt_cd <= 0.0 and hero.meshes[0].material_overlay != null:
 		Models.set_overlay(hero.meshes, null)
 	orbit_ang += delta
+
+
+var wade_t := 0.0
+var prints: Array = []          # huellas: [malla, tiempo]
+var step_i := 0
+var step_at := Vector2.ZERO
+
+
+## Chapotear en los rios (la lava quema) y dejar huellas donde el suelo es blando.
+func _wade(soaked: bool, delta: float) -> void:
+	wade_t -= delta
+	if soaked and wade_t <= 0.0:
+		wade_t = 0.2
+		var at := Vector3(pos.x, 0.15, pos.y)
+		match chapter.id:
+			"volcan":
+				wade_t = 0.45
+				fx.burst(at, Color(1.0, 0.45, 0.08), 8, 3.4, 0.5, 0.5, 4.0, "fx_puff", true)
+				_hurt(9.0 * Data.wave_dmg(maxi(wave, 1)) * diff.dmg * chapter.dmg * 0.6)
+				Sfx.play("fire", -10.0)
+			"cumbres":
+				if moving:
+					fx.burst(at, Color(0.92, 0.98, 1.0, 0.8), 3, 1.8, 0.35, 0.35, 0.5)
+			_:
+				var c: Color = WorldScript.Scenery.WATER[chapter.id][2]
+				fx.ring(pos, 1.1, c, 0.45, 0.08, 0.05)
+				if moving:
+					fx.burst(at, Color(c, 0.8), 6, 3.6, 0.22, 0.4, -12.0, "fx_spark")
+					Sfx.play("splash", -10.0)
+	if sim_mode or warm or not (chapter.id in ["cumbres", "desierto"]):
+		return
+	for q in prints:
+		if q[1] > 0.0:
+			q[1] -= delta
+			(q[0].material_override as StandardMaterial3D).albedo_color.a = 0.6 * clampf(q[1] / 2.5, 0.0, 1.0)
+			q[0].visible = q[1] > 0.0
+	if soaked or pos.distance_to(step_at) < 0.95:
+		return
+	var d := (pos - step_at).normalized()
+	step_at = pos
+	step_i += 1
+	if prints.size() < 34:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _step_mesh()
+		mi.material_override = mi.mesh.material.duplicate()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fx.add_child(mi)
+		prints.append([mi, 0.0])
+	var s: Array = prints[(step_i - 1) % prints.size()]
+	var o := d.orthogonal() * (0.2 if step_i % 2 == 0 else -0.2)
+	s[0].position = Vector3(pos.x + o.x, 0.03, pos.y + o.y)
+	s[0].rotation.y = atan2(d.x, d.y)
+	s[1] = 7.0
+
+
+func _step_mesh() -> Mesh:
+	if not _mesh_cache.has("step"):
+		var q := QuadMesh.new()
+		q.size = Vector2(0.44, 0.7)
+		q.orientation = PlaneMesh.FACE_Y
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		# suela y tacon, con el borde suave
+		var img := Image.create(32, 48, false, Image.FORMAT_RGBA8)
+		for y in range(48):
+			for x in range(32):
+				var sole := Vector2((x - 15.5) / 11.0, (y - 30.0) / 15.0).length()
+				var heel := Vector2((x - 15.5) / 8.5, (y - 8.0) / 7.0).length()
+				img.set_pixel(x, y, Color(1, 1, 1, clampf((1.0 - minf(sole, heel)) * 3.5, 0.0, 1.0)))
+		m.albedo_texture = ImageTexture.create_from_image(img)
+		m.albedo_color = Color(0.3, 0.44, 0.72, 0.6) if chapter.id == "cumbres" else Color(0.42, 0.22, 0.08, 0.6)
+		q.material = m
+		_mesh_cache["step"] = q
+	return _mesh_cache["step"]
 
 
 func _hp_scale() -> float:
@@ -589,7 +703,7 @@ func _update_waves(delta: float) -> void:
 		spawn_acc += delta * (3.5 + wave * 0.25)
 		while spawn_acc >= 1.0 and wave_left > 0:
 			spawn_acc -= 1.0
-			if enemies.size() >= Data.MAX_ALIVE:
+			if enemies.size() >= Gfx.max_alive():
 				spawn_acc = 0.0
 				break
 			_spawn(Data.pick_kind(wave_mix), _spawn_point())
@@ -604,7 +718,7 @@ func _update_waves(delta: float) -> void:
 		if boss_reinf_t <= 0.0 and wave_left == 0:
 			boss_reinf_t = 14.0
 			wave_left = 6
-	if wave_left == 0 and boss == null and wave_t >= Data.wave_min_time(wave) * (0.6 if endless else 1.0) and (alive <= maxi(2, int(wave_total * 0.15)) or wave_t > Data.WAVE_MAX_TIME):
+	if wave_left == 0 and boss == null and missions.idle() and wave_t >= Data.wave_min_time(wave) * (0.6 if endless else 1.0) and (alive <= maxi(2, int(wave_total * 0.15)) or wave_t > Data.WAVE_MAX_TIME):
 		_finish_wave()
 
 
@@ -613,9 +727,15 @@ func _start_wave(w: int) -> void:
 	wave_state = "active"
 	wave_t = 0.0
 	spawn_acc = 0.0
-	wave_total = int(round(Data.wave_count(w) * diff.count))
+	wave_total = int(round(Data.wave_count(w) * diff.count * rules.count()))
 	wave_mix = Data.wave_mix(w, wave_mix.map(func(k): return k[0]), chapter.special)
 	var bi: int = (w / 4 - 1 if w % 4 == 0 else -1) if endless else Data.BOSS_WAVES.get(w, -1)
+	if rules.kind != "":
+		bi = -1
+		if rules.on.has("jefes") and w % 3 == 0:
+			bi = w / 3 - 1
+		elif w == goal_wave:
+			bi = 2 if goal_wave < 12 else 3
 	if bi >= 0:
 		wave_total = int(wave_total * 0.5)
 		boss_reinf_t = 12.0
@@ -625,17 +745,17 @@ func _start_wave(w: int) -> void:
 	else:
 		_banner("OLEADA %d" % w, Color("#ffcf3a"))
 		if w > 1:
-			Sfx.play("roar", -10.0)
+			Sfx.play("horn", -6.0)
 
 
 func _finish_wave() -> void:
-	if wave >= Data.FINAL_WAVE and not endless:
+	if wave >= goal_wave and not endless:
 		_end(true)
 		return
 	var bonus := int(round((8 + wave * 2) * gold_mult))
 	run_gold += bonus
 	fx.number(Vector3(pos.x, 3.6, pos.y), "+%d" % bonus, Color("#ffd84a"), 1.3)
-	var heal := max_hp * 0.10
+	var heal := max_hp * 0.10 if not rules.on.has("sequia") else 0.0
 	hp = minf(max_hp, hp + heal)
 	Sfx.play("coin")
 	wave_state = "break"
@@ -697,6 +817,7 @@ func _spawn(kind: String, p: Vector2) -> Dictionary:
 		Models.set_overlay(c.meshes, Models.glow_mat)
 	next_id += 1
 	enemies.append(z)
+	rules.spawned(z)
 	_place_enemy(z)
 	return z
 
@@ -729,7 +850,6 @@ func _spawn_boss(bi: int, forced := -1) -> void:
 	boss_serial = bi + 1
 	boss_name.text = b.name
 	boss_panel.visible = true
-	Sfx.play("roar")
 	shake = 1.6
 	fx.ring(p, 4.5, Color(1, 0.35, 0.25), 0.6)
 	fx.pillar(p, 1.3, b.color, 10.0, 0.9)
@@ -737,6 +857,7 @@ func _spawn_boss(bi: int, forced := -1) -> void:
 	if sim_mode or warm:
 		return
 	Sfx.start_music("jefe")
+	Sfx.play("boss_in", 3.0)
 	if trial == "":
 		_start_intro(z, b)
 
@@ -794,7 +915,7 @@ func _update_enemies(delta: float) -> void:
 			z.pos = _spawn_point()
 			continue
 		var dir: Vector2 = to_p / maxf(dist, 0.001)
-		var sp: float = z.speed * (0.35 if z.slow > 0.0 else 1.0)
+		var sp: float = z.speed * (0.35 if z.slow > 0.0 else 1.0) * (0.72 if world.wet(z.pos) else 1.0) * (0.0 if z.has("flee") else 1.0)
 		var vel := dir * sp
 		if z.get("vuln", 0.0) > 0.0:
 			z["vuln"] = z.vuln - delta
@@ -1122,7 +1243,7 @@ func _hurt(dmg: float) -> void:
 		fx.number(Vector3(pos.x, 3.0, pos.y), "¡ESQUIVA!", Color("#8dffc8"), 1.1)
 		fx.ring(pos, 1.6, Color(0.5, 1.0, 0.75), 0.25, 0.08, 0.15)
 		return
-	var d := dmg * 30.0 / (30.0 + defense)
+	var d := dmg * 30.0 / (30.0 + defense) * rules.taken()
 	hp -= d
 	hurt_cd = 0.55
 	shake = maxf(shake, 0.6)
@@ -1203,7 +1324,7 @@ func _update_skills(delta: float) -> void:
 		if id == "fire":
 			_orbit(lv)
 			continue
-		if id == "guardian" or id == "barrier" or id == "mines":
+		if id == "saw" or id == "barrier" or id == "mines":
 			continue
 		timers[id] -= delta
 		if timers[id] > 0.0:
@@ -1230,7 +1351,7 @@ func _base_cd(id: String, lv: int) -> float:
 		"frost": return 4.0 - 0.3 * lv
 		"meteor": return 3.4 - 0.25 * lv
 		"poison": return 3.8
-		"vortex": return 6.0 - 0.3 * lv
+		"vortex": return 9.0 - 0.3 * lv
 		"arrows": return 4.4
 		"dragon": return 3.8 - (0.8 if lv >= 4 else 0.0)
 	return 1.0
@@ -1326,13 +1447,24 @@ func _slow(k: float) -> void:
 
 ## Barriles, cajas y vasijas: se rompen al pasar, al golpear cerca o con un disparo.
 func _smash_props() -> void:
+	if not world.chest.is_empty() and is_instance_valid(world.chest.node) and pos.distance_to(world.chest.pos) < 1.9:
+		world.smashed[world.chest.key] = true
+		world.chest.node.queue_free()
+		var cp: Vector2 = world.chest.pos
+		world.chest = {}
+		world.secret = Vector2i(9999, 9999)
+		Save.goal.track("secrets", 1)
+		fx.explosion(cp, 2.6, Color(1.0, 0.9, 0.5), Color(1.0, 0.7, 0.2))
+		for i in range(14):
+			_pickup("coin", cp + Vector2.RIGHT.rotated(TAU * i / 14.0) * randf_range(1.0, 2.6), 3 + wave / 5)
+		_open_chest(cp, 1)
 	for q in world.props:
 		if q.gone:
 			continue
 		var d: float = q.pos.distance_to(pos)
 		if d > 14.0:
 			continue
-		var hit: bool = d < 1.35 or (d < float(style.get("range", 3.0)) * 0.9 and not sweeps.is_empty() and style.type == "melee")
+		var hit: bool = d < q.get("reach", 1.35) or (d < float(style.get("range", 3.0)) * 0.9 and not sweeps.is_empty() and style.type == "melee")
 		if not hit:
 			for s in shots:
 				if s.pos.distance_to(q.pos) < 1.0:
@@ -1347,6 +1479,16 @@ func _smash_props() -> void:
 func _smash(q: Dictionary) -> void:
 	q.gone = true
 	world.smashed[q.key] = true
+	if q.has("cols"):
+		# la pared agrietada se viene abajo y deja el paso libre
+		for p in q.cols:
+			var ck := Vector2i(int(floor(p.x / 4.0)), int(floor(p.y / 4.0)))
+			if world.colliders.has(ck):
+				world.colliders[ck] = world.colliders[ck].filter(func(c): return (c[0] as Vector2).distance_to(p) > 0.05)
+			fx.debris(Vector3(p.x, 1.4, p.y), q.col, 9, 9.0)
+		_banner("¡CÁMARA SECRETA!", Color("#ffd84a"))
+		Sfx.play("boom")
+		shake = 1.2
 	if is_instance_valid(q.node):
 		q.node.queue_free()
 	var at := Vector3(q.pos.x, 0.7, q.pos.y)
@@ -1616,16 +1758,13 @@ func _do_vortex(lv: int) -> bool:
 		return false
 	_aim(t.pos - pos)
 	_add_vortex(t.pos, lv)
-	if lv >= 5:
-		var other = _nearest(pos + (pos - t.pos), 12.0)
-		_add_vortex(other.pos if other != null and other.pos.distance_to(t.pos) > 4.0 else t.pos + Vector2(5.0, 0).rotated(randf() * TAU), lv)
-	Sfx.play("rumble", -4.0)
+	Sfx.play("vortex", -2.0)
 	return true
 
 
 func _add_vortex(p: Vector2, lv: int) -> void:
 	var evo := lv >= Data.EVOLVED
-	var pull := 5.0 + (1.6 if lv >= 2 else 0.0) + (2.2 if evo else 0.0)
+	var pull := 3.4 + (0.6 if lv >= 2 else 0.0) + (1.2 if evo else 0.0)
 	var node: Node3D = fx.black_hole(pull)
 	node.position = Vector3(p.x, 0.0, p.y)
 	if evo:
@@ -1633,8 +1772,8 @@ func _add_vortex(p: Vector2, lv: int) -> void:
 		for k in ["core", "ring0", "ring1", "ring2"]:
 			node.get_node(k).position.y = 2.1
 	add_child(node)
-	vortices.append({"node": node, "pos": p, "t": 0.0, "tick": 0.0, "pull": pull, "lv": lv,
-		"dur": 2.0 + (0.7 if lv >= 4 else 0.0), "dmg": _dmg(5.0) * (1.4 if lv >= 3 else 1.0) * (1.4 if evo else 1.0)})
+	vortices.append({"node": node, "pos": p, "t": 0.0, "tick": 0.0, "pull": pull, "lv": lv, "held": {}, "cap": 5 + lv + (5 if evo else 0),
+		"dur": 1.5 + (0.4 if lv >= 4 else 0.0), "dmg": _dmg(5.0) * (1.4 if lv >= 3 else 1.0) * (1.4 if evo else 1.0)})
 
 
 func _update_vortices(delta: float) -> void:
@@ -1651,15 +1790,21 @@ func _update_vortices(delta: float) -> void:
 			var dist: float = z.pos.distance_to(v.pos)
 			if dist > v.pull + z.r:
 				continue
-			if not z.boss:
-				z.pos = z.pos.move_toward(v.pos + (z.pos - v.pos).rotated(1.0).limit_length(0.6), 7.5 * delta)
+			# arrastra a unos pocos y nunca dos veces seguidas: el resto de la horda sigue viniendo
+			if not z.boss and not z.has("elite"):
+				if not v.held.has(z.id) and v.held.size() < v.cap and time > z.get("free_t", 0.0):
+					v.held[z.id] = true
+					z["free_t"] = time + 7.0
+				if v.held.has(z.id):
+					var heavy := 0.45 if z.r >= 0.85 else 1.0
+					z.pos = z.pos.move_toward(v.pos + (z.pos - v.pos).rotated(1.0).limit_length(1.1), 4.2 * heavy * delta)
 			if tick:
 				_hit(z, v.dmg, Vector2.ZERO, false)
 		if v.t >= v.dur:
 			var rad := 3.6 + (1.2 if v.lv >= 4 else 0.0) + (2.0 if v.lv >= Data.EVOLVED else 0.0)
 			for z in enemies:
 				if not z.dead and z.pos.distance_to(v.pos) < rad + z.r:
-					_hit(z, v.dmg * 6.0, (z.pos - v.pos).normalized() * 9.0, true)
+					_hit(z, v.dmg * (6.0 if v.lv < 5 else 8.0), (z.pos - v.pos).normalized() * 12.0, true)
 			fx.blast(v.pos, rad, Color(0.85, 0.6, 1.0), Color(0.45, 0.1, 0.9))
 			fx.ring(v.pos, rad * 1.6, Color(0.7, 0.35, 1.0), 0.5, 0.12, 0.35)
 			shake = maxf(shake, 0.8)
@@ -1767,7 +1912,7 @@ func _orb_mesh(color: Color, r: float) -> MeshInstance3D:
 
 
 func _hit(z: Dictionary, dmg: float, knock: Vector2, can_crit := true) -> void:
-	if z.dead or z.has("ash"):
+	if z.dead or z.has("ash") or z.has("morph"):
 		return
 	if z.get("vuln", 0.0) > 0.0:
 		dmg *= 1.3
@@ -1794,7 +1939,7 @@ func _hit(z: Dictionary, dmg: float, knock: Vector2, can_crit := true) -> void:
 	# aplastamiento al recibir el golpe
 	if not z.boss:
 		var m: Node3D = z.c.model
-		var base_s: float = float(Data.MODELS[z.m].get("scale", 1.0))
+		var base_s: float = float(Data.MODELS[z.m].get("scale", 1.0)) * float(z.get("big", 1.0))
 		m.scale = Vector3(1.18, 0.82, 1.18) * base_s
 		var tw := m.create_tween()
 		tw.tween_property(m, "scale", Vector3.ONE * base_s, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -1852,6 +1997,7 @@ func _kill(z: Dictionary) -> void:
 	var d := {"c": c, "m": z.m, "t": 0.0, "boss": z.boss}
 	dying.append(d)
 	falls.drop(d, z)
+	rules.died(z)
 	_drop(z)
 
 
@@ -1890,7 +2036,7 @@ func _drop(z: Dictionary) -> void:
 	if r < coin_ch or z.kind == "brute":
 		var v := int(round((randi_range(1, 3) + (3 if z.kind == "brute" else 0)) * gold_mult))
 		_pickup("coin", z.pos + Vector2(0.5, 0.3), maxi(1, v))
-	elif r < coin_ch + 0.008:
+	elif r < coin_ch + 0.008 and not rules.on.has("sequia"):
 		_pickup("meat", z.pos, 0)
 	elif r < coin_ch + 0.011:
 		_pickup("magnet", z.pos, 0)
@@ -1958,6 +2104,7 @@ func _boss_dead(z: Dictionary) -> void:
 	boss_kills += 1
 	Sfx.buzz(180)
 	boss_panel.visible = false
+	phase.stop()
 	falls.boss_end(z)
 
 
@@ -2119,8 +2266,8 @@ func _update_timed(delta: float) -> void:
 	timed = timed.filter(func(t): return t.t > 0.0)
 
 
-func _open_chest(p: Vector2) -> void:
-	var it := Data.random_item(Data.boss_odds(maxi(0, boss_serial - 1), Save.difficulty if trial == "" else 0), 0, hero_id)
+func _open_chest(p: Vector2, least := 0) -> void:
+	var it := Data.random_item(Data.boss_odds(maxi(0, boss_serial - 1), diff_i), least, hero_id)
 	run_loot.append(it)
 	run_gold += int(40 * gold_mult)
 	hp = max_hp
@@ -2366,7 +2513,11 @@ func _end(win: bool) -> void:
 	var gold := int((run_gold + kills / 5 + reached * 10 + deep + (250 if win else 0)) * diff.gold * chapter.gold)
 	var hxp := int((kills * 0.5 + reached * 18 + (250 if win else 0)) * diff.xp)
 	var opened := ""
-	if win:
+	var prize := {}
+	if win and rules.kind != "":
+		prize = Save.goal.claim_run(rules.kind, rules.stamp(rules.kind), rules.KINDS[rules.kind].reward)
+		Save.goals.runs[rules.kind] = rules.stamp(rules.kind)
+	elif win:
 		if Save.chapter + 1 < Data.CHAPTERS.size() and not Save.map_open(Save.chapter + 1):
 			Save.new_map = Save.chapter + 1
 		opened = Save.clear_map(Save.chapter, Save.difficulty)
@@ -2385,7 +2536,8 @@ func _end(win: bool) -> void:
 	for it in run_loot:
 		Save.add_item(it)
 	Save.last_run = {"win": win, "wave": reached, "kills": kills, "time": time, "gold": gold, "xp": hxp, "lv_from": lv.from,
-		"lv_to": lv.to, "points": lv.points, "level": level, "loot": run_loot.duplicate(), "opened": opened, "endless": endless, "record": record}
+		"lv_to": lv.to, "points": lv.points, "level": level, "loot": run_loot.duplicate(), "opened": opened, "endless": endless, "record": record, "challenge": rules.kind, "prize": prize, "missions": missions_n, "last": goal_wave}
+	Save.challenge = {}
 	Save.save_game()
 	if sim_mode:
 		return
@@ -2532,6 +2684,10 @@ func _build_hud() -> void:
 	boss_panel.add_child(boss_name)
 	boss_bar = UI.bar("red", 28)
 	boss_panel.add_child(boss_bar)
+	boss_pip = UI.bar("gold" if UI.BAR_COLORS.has("gold") else "purple", 12)
+	boss_pip.max_value = 1.0
+	boss_pip.value = 1.0
+	boss_panel.add_child(boss_pip)
 
 	skill_row = HFlowContainer.new()
 	skill_row.add_theme_constant_override("h_separation", 6)
@@ -2638,13 +2794,15 @@ func _update_hud() -> void:
 		lbl_wave.text = "PRUEBA"
 		wave_bar.value = 0.0
 	elif wave > 0:
-		lbl_wave.text = ("OLEADA %d" % wave if endless else "OLEADA %d/%d" % [wave, Data.FINAL_WAVE]) if wave_state == "active" else "¡SUPERADA!"
+		lbl_wave.text = ("OLEADA %d" % wave if endless else "OLEADA %d/%d" % [wave, goal_wave]) if wave_state == "active" else "¡SUPERADA!"
 		var rem := float(wave_alive + wave_left) / maxf(1.0, float(wave_total))
 		wave_bar.max_value = 1.0
 		wave_bar.value = clampf(rem, 0.0, 1.0) if wave_state == "active" else 0.0
 	if boss != null:
-		boss_bar.max_value = boss.maxhp
-		boss_bar.value = maxf(0.0, boss.hp)
+		# dos barras: al vaciar la primera llega la segunda fase con otra llena
+		boss_bar.max_value = boss.maxhp * 0.5
+		boss_bar.value = clampf(boss.hp - (0.0 if boss.has("enraged") else boss.maxhp * 0.5), 0.0, boss.maxhp * 0.5)
+		boss_pip.visible = not boss.has("enraged")
 
 
 func _banner(text: String, color: Color) -> void:
@@ -2864,7 +3022,7 @@ func _show_pause() -> void:
 	var t := UI.label("PAUSA", 52, Color.WHITE, 10)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(t)
-	var wl := UI.label("Sin Fin · Oleada %d · Nivel %d" % [wave, level] if endless else "Oleada %d de %d · Nivel %d" % [wave, Data.FINAL_WAVE, level], 20, Color("#ffd84a"), 5)
+	var wl := UI.label("Sin Fin · Oleada %d · Nivel %d" % [wave, level] if endless else "Oleada %d de %d · Nivel %d" % [wave, goal_wave, level], 20, Color("#ffd84a"), 5)
 	wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(wl)
 	var g := GridContainer.new()
@@ -2896,7 +3054,7 @@ func _show_pause() -> void:
 func _show_results(win: bool, gold: int) -> void:
 	var r: Dictionary = Save.last_run
 	var v := _open_overlay(Color(0.25, 0.02, 0.05, 0.62) if not win else Color(0.02, 0.15, 0.05, 0.62))
-	var t := UI.label("¡VICTORIA!" if win else ("¡NUEVO RÉCORD!" if r.get("record", false) else ("OLEADA %d" % r.wave if r.get("endless", false) else "¡TE ATRAPARON!")), 54, Color("#ffcf3a") if win or r.get("record", false) else Color("#ff6a6a"), 12)
+	var t := UI.label(("¡RETO SUPERADO!" if r.get("challenge", "") != "" else "¡VICTORIA!") if win else ("¡NUEVO RÉCORD!" if r.get("record", false) else ("OLEADA %d" % r.wave if r.get("endless", false) else "¡TE ATRAPARON!")), 54, Color("#ffcf3a") if win or r.get("record", false) else Color("#ff6a6a"), 12)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
 	UI.pop.call_deferred(t)
@@ -2904,7 +3062,7 @@ func _show_results(win: bool, gold: int) -> void:
 	v.add_child(p)
 	var pv := UI.vbox(8)
 	p.add_child(pv)
-	for row in [["u_trophy", "Oleada alcanzada", str(r.wave) if r.get("endless", false) else "%d / %d" % [r.wave, Data.FINAL_WAVE]], ["s_clock", "Tiempo", UI.fmt_time(time)], ["u_skull", "Enemigos", str(kills)], ["coin", "Oro ganado", "+%s" % UI.fmt_num(gold)]]:
+	for row in [["u_trophy", "Oleada alcanzada", str(r.wave) if r.get("endless", false) else "%d / %d" % [r.wave, goal_wave]], ["s_clock", "Tiempo", UI.fmt_time(time)], ["u_skull", "Enemigos", str(kills)], ["coin", "Oro ganado", "+%s" % UI.fmt_num(gold)]]:
 		var h := UI.hbox(10)
 		h.add_child(UI.icon(row[0], 34))
 		var l := UI.label(row[1], 22, Color("#e8dcff"), 5)
@@ -2937,6 +3095,13 @@ func _show_results(win: bool, gold: int) -> void:
 		ol.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		ol.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		pv.add_child(ol)
+	if r.get("missions", 0) > 0:
+		var ml := UI.label("Misiones cumplidas: %d" % r.missions, 19, Color("#8dff8d"), 5)
+		ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pv.add_child(ml)
+	if not r.get("prize", {}).is_empty():
+		var pr: HBoxContainer = preload("res://scripts/page_kit.gd").reward_row(rules.KINDS[r.challenge].reward, 44.0)
+		pv.add_child(pr)
 	if run_loot.size() > 0:
 		pv.add_child(UI.label("Botín:", 20, Color("#e8dcff"), 5))
 		var lh := UI.hbox(8)

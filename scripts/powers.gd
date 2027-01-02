@@ -480,7 +480,7 @@ func _holy() -> bool:
 			g.fx.burst(_v3(q, 0.3), gold, 16, 3.0, 0.3, 0.9, 5.0, "fx_spark", true)
 			g.fx.flash_light(_v3(q, 2.0), gold, 1.5, 5.0, 0.3)
 			_area(q, 2.2, g._dmg(40.0), 3.0, 1.0))
-	Sfx.play("levelup", -8.0)
+	Sfx.play("holy", -3.0)
 	return true
 
 

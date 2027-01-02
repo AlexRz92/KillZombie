@@ -200,7 +200,7 @@ func boss_end(z: Dictionary) -> void:
 	g._slow(0.3)
 	g.fx.spark(Vector3(z.pos.x, 2.4, z.pos.y), 7.0, Color.WHITE, 0.2, 6.0)
 	g.fx.ring(z.pos, 6.0, b.color, 0.5, 0.06, 0.2)
-	Sfx.play("roar", 0.0)
+	Sfx.play("boss_die", 2.0)
 
 
 func _finale(delta: float) -> void:
@@ -249,6 +249,7 @@ func _burst() -> void:
 	g.shake = 2.6
 	Sfx.buzz(260)
 	Sfx.play("boom", 2.0)
+	Sfx.music.pitch_scale = 1.0
 	var col: Color = f.col
 	g.fx.pillar(p, 1.7, col, 16.0, 0.9)
 	g.fx.ring(p, 11.0, col, 0.8, 0.07, 0.25)

@@ -11,6 +11,8 @@ const AttrsPanel = preload("res://scripts/attrs_panel.gd")
 const GoalsPage = preload("res://scripts/goals_page.gd")
 const Legend = preload("res://scripts/legend.gd")
 const PetsPage = preload("res://scripts/pets_page.gd")
+const SkinsPage = preload("res://scripts/skins_page.gd")
+const Rules = preload("res://scripts/mutators.gd")
 const PageKit = preload("res://scripts/page_kit.gd")
 
 var page_area: Control
@@ -48,6 +50,8 @@ var chest_tw: Tween
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	preload("res://scripts/gfx.gd").apply(get_viewport())
+	Save.challenge = {}
 	_build()
 	_goto("home", true)
 	Sfx.start_music("menu")
@@ -317,12 +321,30 @@ func _fill_home() -> void:
 	logo.mouse_filter = Control.MOUSE_FILTER_PASS
 	logo.add_child(_side_button("u_quest", "MISIONES", Save.goal.ready_n(), false, func(): _open_goals()))
 	logo.add_child(_side_button("u_paw", "MASCOTAS", Save.eggs, true, _open_pets))
-	var who := UI.button("PERSONAJE %d DE %d  ·  CAMBIAR" % [Save.slot + 1, Save.SLOTS], "dark", 16, Vector2(300, 46))
-	who.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var who := UI.button("PERSONAJE %d DE %d  ·  CAMBIAR" % [Save.slot + 1, Save.SLOTS], "dark", 15, Vector2(0, 50))
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	who.pressed.connect(func():
 		Sfx.play("click")
 		_popup_heroes(Save.slot))
-	v.add_child(who)
+	var wr := UI.hbox(8)
+	v.add_child(wr)
+	var ch := UI.button("RETOS", "red", 16, Vector2(112, 50))
+	ch.icon = UI.tex("u_danger")
+	ch.add_theme_constant_override("icon_max_width", 26)
+	ch.pressed.connect(func(): _open_goals("runs"))
+	var todo := PageKit.dot(int(not Rules.done("dia")) + int(not Rules.done("semana")), 26.0)
+	todo.position = Vector2(-6, -8)
+	ch.add_child(todo)
+	wr.add_child(ch)
+	wr.add_child(who)
+	var su := UI.button("TRAJES", "purple", 16, Vector2(112, 50))
+	su.icon = UI.tex("u_suit")
+	su.add_theme_constant_override("icon_max_width", 26)
+	su.pressed.connect(func():
+		var sp := SkinsPage.new()
+		sp.closed.connect(_close_page)
+		_open_full(sp))
+	wr.add_child(su)
 	# escenario 3D
 	var holder := Control.new()
 	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1992,6 +2014,21 @@ func _popup_settings() -> void:
 		Save.save_game()
 		_popup_settings())
 	c.add_child(vib)
+	var gq := UI.button("GRÁFICOS: " + ["AUTOMÁTICO", "BAJOS", "MEDIOS", "ALTOS"][Save.gfx], "purple", 24, Vector2(0, 66))
+	gq.pressed.connect(func():
+		Save.gfx = (Save.gfx + 1) % 4
+		if Save.gfx == 0:
+			Save.gfx_auto = 3
+		Save.save_game()
+		preload("res://scripts/gfx.gd").apply(get_viewport())
+		_popup_settings())
+	c.add_child(gq)
+	var gt := UI.label(["Se ajusta solo si el juego va lento", "Sin sombras ni brillos. Para teléfonos sencillos", "Sombras simples y menos partículas", "Todo encendido"][Save.gfx], 15, Color("#cfc4f0"), 4)
+	gt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(gt)
+	var mv := UI.button("PASAR PARTIDA A OTRO TELÉFONO", "green", 20, Vector2(0, 58))
+	mv.pressed.connect(_popup_transfer)
+	c.add_child(mv)
 	var rs := UI.button("REINICIAR ESTE PERSONAJE" if not confirm_reset else "¿SEGURO? TOCA OTRA VEZ", "red", 20, Vector2(0, 58))
 	rs.pressed.connect(func():
 		if not confirm_reset:
@@ -2003,13 +2040,55 @@ func _popup_settings() -> void:
 		_close_overlay()
 		_goto("home", true))
 	c.add_child(rs)
-	var ver := UI.label("KillZone 7.0.2 · Gráficos 3D: KayKit, Quaternius, Kenney y Grab3D (CC0)", 13, Color(1, 1, 1, 0.5), 3)
+	var ver := UI.label("KillZone 8.0 · Gráficos 3D: KayKit, Quaternius, Kenney y Grab3D (CC0)", 13, Color(1, 1, 1, 0.5), 3)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(ver)
 	var cl := UI.button("CERRAR", "orange", 26, Vector2(0, 66))
 	cl.pressed.connect(func():
 		confirm_reset = false
 		_close_overlay())
+	c.add_child(cl)
+
+
+## Copiar la partida como texto y pegarla en otro telefono (o en la version de la tienda).
+func _popup_transfer(note := "", sure := false) -> void:
+	var v := _open_overlay()
+	var pn := UI.panel("dark")
+	v.add_child(pn)
+	var c := UI.vbox(12)
+	pn.add_child(c)
+	var t := UI.label("PASAR PARTIDA", 32, Color("#ffd84a"), 8)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(t)
+	for s in ["1. Toca COPIAR y guarda el código: mándatelo por WhatsApp o correo.", "2. En el otro teléfono copia ese mensaje, abre KillZone y toca PEGAR."]:
+		var l := UI.label(s, 19, Color("#ece6ff"), 4)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(420, 0)
+		c.add_child(l)
+	var cp := UI.button("COPIAR MI PARTIDA", "green", 24, Vector2(0, 70))
+	cp.pressed.connect(func():
+		DisplayServer.clipboard_set(Save.export_code())
+		Sfx.play("upgrade")
+		_popup_transfer("Copiada. Ya puedes pegarla en un mensaje."))
+	c.add_child(cp)
+	var ps := UI.button("PEGAR UNA PARTIDA" if not sure else "¿SEGURO? REEMPLAZA LA DE AQUÍ", "purple" if not sure else "red", 24 if not sure else 20, Vector2(0, 70))
+	ps.pressed.connect(func():
+		if not sure:
+			_popup_transfer("Se reemplazan los personajes de este teléfono.", true)
+		elif Save.import_code(DisplayServer.clipboard_get()):
+			Sfx.play("legend")
+			get_tree().reload_current_scene()
+		else:
+			_popup_transfer("Lo copiado no es una partida completa. Cópiala otra vez entera."))
+	c.add_child(ps)
+	if note != "":
+		var n := UI.label(note, 18, Color("#ffe27a"), 4)
+		n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		n.custom_minimum_size = Vector2(420, 0)
+		c.add_child(n)
+	var cl := UI.button("CERRAR", "orange", 26, Vector2(0, 66))
+	cl.pressed.connect(_close_overlay)
 	c.add_child(cl)
 
 

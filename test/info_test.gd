@@ -18,12 +18,12 @@ func shut() -> void:
 func _ready() -> void:
 	Save.tips = {"intro": true, "evolve": true}
 	super._ready()
-	skills = {"slash": 2, "guardian": 5, "heart": 1, "boots": 2}
+	skills = {"slash": 2, "saw": 5, "heart": 1, "boots": 2}
 	_refresh_skills()
 	for i in range(8): await get_tree().process_frame
 	var at: Array = skill_row.get_children().map(func(s): return s.get_global_rect().get_center())
 	await press(at[1])
-	ck("abre", info != null and state == "info" and info.id == "guardian" and joy_finger == -1)
+	ck("abre", info != null and state == "info" and info.id == "saw" and joy_finger == -1)
 	var t0 := time
 	for i in range(10): await get_tree().process_frame
 	ck("pausa", time == t0)

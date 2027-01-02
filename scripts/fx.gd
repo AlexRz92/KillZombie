@@ -2,6 +2,7 @@ extends Node3D
 ## Efectos visuales 3D con shaders propios: cortes con barrido, estelas, fuego, rayos,
 ## anillos de energia, avisos de ataque, chispas de impacto, luces y particulas.
 
+const Gfx = preload("res://scripts/gfx.gd")
 const SPR := "res://assets/sprites/"
 
 # ------------------------------------------------------------------ SHADERS
@@ -626,7 +627,7 @@ func sword(blade: Color, glow := 0.0, trim := Color(0.95, 0.72, 0.22)) -> Node3D
 ## Emisor continuo de llamas/brillos que deja rastro en el mundo.
 func emitter(color: Color, amount := 14, life := 0.4, size := 0.35, up := 2.5) -> CPUParticles3D:
 	size = size * 1.25 + 0.15
-	amount = int(ceil(amount * 1.3))
+	amount = maxi(1, int(ceil(amount * 1.3 * Gfx.k())))
 	var p := CPUParticles3D.new()
 	p.amount = amount
 	p.lifetime = life
@@ -857,7 +858,7 @@ func crescent(radius: float, color: Color) -> Node3D:
 func burst(pos: Vector3, color: Color, amount := 12, speed := 3.0, size := 0.6, life := 0.6, gravity := 0.0, t := "fx_puff", additive := false) -> void:
 	# las particulas pequeñas casi no se veian en un celular: se agrandan y se suman mas
 	size = size * 1.3 + 0.22
-	amount = int(ceil(amount * 1.3))
+	amount = maxi(1, int(ceil(amount * 1.3 * Gfx.k())))
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.emitting = false
@@ -899,7 +900,7 @@ func burst(pos: Vector3, color: Color, amount := 12, speed := 3.0, size := 0.6, 
 func debris(pos: Vector3, color: Color, amount := 8, speed := 6.0) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
-	p.amount = amount
+	p.amount = maxi(2, int(ceil(amount * Gfx.k())))
 	p.lifetime = 0.9
 	p.explosiveness = 1.0
 	p.direction = Vector3.UP

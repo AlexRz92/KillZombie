@@ -29,6 +29,8 @@ var difficulty := 0
 var chapter := 0             # mapa elegido
 var cleared: Array = [0, 0, 0, 0, 0, 0]   # por mapa, cuantas dificultades seguidas se han ganado (0..3)
 var endless: Array = [0, 0, 0, 0, 0, 0]   # por mapa, mejor oleada en Sin Fin
+var missions: Array = [0, 0, 0, 0, 0, 0]  # por mapa, misiones cumplidas (un bit por cada una)
+var challenge := {}          # reto que se va a jugar (no se guarda)
 var endless_run := false     # la proxima partida es Sin Fin (no se guarda)
 var goals := {}              # misiones, logros y premio diario (ver goals.gd)
 var goal: Goals              # la logica de lo anterior
@@ -36,9 +38,12 @@ var eggs := 0                # huevos de mascota sin abrir
 var pets := {}               # {id: {lvl, dup}}
 var pet := ""                # mascota que acompaña al heroe
 var egg_pity := 0
+var skin := ""               # traje puesto ("" = los colores del equipo)
 var music_on := true
 var sfx_on := true
 var vib_on := true
+var gfx := 0                 # graficos: 0 automatico, 1 bajo, 2 medio, 3 alto
+var gfx_auto := 3            # lo que ha decidido el automatico en este telefono
 
 # Resultado de la ultima partida (para mostrar en el menu)
 var last_loot: Array = []
@@ -73,11 +78,13 @@ func reset_defaults() -> void:
 	chapter = 0
 	cleared = [0, 0, 0, 0, 0, 0]
 	endless = [0, 0, 0, 0, 0, 0]
+	missions = [0, 0, 0, 0, 0, 0]
 	goals = Goals.blank()
 	eggs = 0
 	pets = {}
 	pet = ""
 	egg_pity = 0
+	skin = ""
 	progress = _new_hero_entry()
 	pity = {}
 	best_time = 0.0
@@ -121,6 +128,8 @@ func load_game() -> void:
 	music_on = bool(d.get("music_on", true))
 	sfx_on = bool(d.get("sfx_on", true))
 	vib_on = bool(d.get("vib_on", true))
+	gfx = clampi(int(d.get("gfx", 0)), 0, 3)
+	gfx_auto = clampi(int(d.get("gfx_auto", 3)), 1, 3)
 	tips = d.tips if typeof(d.get("tips")) == TYPE_DICTIONARY else {}
 	var sl = d.get("slots", null)
 	if typeof(sl) == TYPE_ARRAY:
@@ -205,6 +214,10 @@ func _read_slot(d: Dictionary) -> void:
 	if not map_open(chapter):
 		chapter = 0
 	difficulty = mini(difficulty, top_diff(chapter))
+	var ms = d.get("missions", [])
+	if typeof(ms) == TYPE_ARRAY:
+		for i in range(mini(missions.size(), ms.size())):
+			missions[i] = clampi(int(ms[i]), 0, 7)
 	var en = d.get("endless", [])
 	if typeof(en) == TYPE_ARRAY:
 		for i in range(mini(endless.size(), en.size())):
@@ -225,6 +238,9 @@ func _read_slot(d: Dictionary) -> void:
 	pet = Data.PET_OLD.get(pet, pet)
 	if not pets.has(pet):
 		pet = ""
+	skin = str(d.get("skin", ""))
+	if not Data.SKINS.has(skin):
+		skin = ""
 	var pt = d.get("pity", {})
 	if typeof(pt) == TYPE_DICTIONARY:
 		for k in pt.keys():
@@ -275,8 +291,8 @@ func _dump() -> Dictionary:
 	return {"gold": gold, "items": items.duplicate(true), "equipped": equipped.duplicate(), "best_time": best_time,
 		"best_kills": best_kills, "best_wave": best_wave, "games": games, "hero": hero, "ranks": ranks.duplicate(),
 		"progress": progress.duplicate(true), "pity": pity.duplicate(), "difficulty": difficulty,
-		"chapter": chapter, "cleared": cleared.duplicate(), "endless": endless.duplicate(),
-		"goals": goals.duplicate(true), "eggs": eggs, "egg_pity": egg_pity, "pets": pets.duplicate(true), "pet": pet, "power": power()}
+		"chapter": chapter, "cleared": cleared.duplicate(), "endless": endless.duplicate(), "missions": missions.duplicate(),
+		"goals": goals.duplicate(true), "eggs": eggs, "egg_pity": egg_pity, "pets": pets.duplicate(true), "pet": pet, "skin": skin, "power": power()}
 
 
 func save_game() -> void:
@@ -286,7 +302,38 @@ func save_game() -> void:
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string(JSON.stringify({"v": 2, "slot": slot, "slots": slots, "music_on": music_on, "sfx_on": sfx_on, "vib_on": vib_on, "tips": tips}))
+	f.store_string(JSON.stringify({"v": 2, "slot": slot, "slots": slots, "music_on": music_on, "sfx_on": sfx_on, "vib_on": vib_on, "gfx": gfx, "gfx_auto": gfx_auto, "tips": tips}))
+
+
+## Toda la partida en un texto para llevarla a otro telefono: cabecera, suma de control y datos comprimidos.
+func export_code() -> String:
+	save_game()
+	var raw := JSON.stringify({"v": 2, "slot": slot, "slots": slots, "tips": tips}).to_utf8_buffer()
+	var z := raw.compress(FileAccess.COMPRESSION_GZIP)
+	return "KZ1.%d.%s.%s" % [raw.size(), Marshalls.raw_to_base64(z).md5_text().left(8), Marshalls.raw_to_base64(z)]
+
+
+## Lee el texto de export_code. Si esta incompleto o tocado no cambia nada y devuelve false.
+func import_code(text: String) -> bool:
+	var p := text.replace("\n", "").replace("\r", "").replace(" ", "").split(".")
+	if p.size() != 4 or p[0] != "KZ1" or p[3].md5_text().left(8) != p[2]:
+		return false
+	var size := int(p[1])
+	if size <= 0 or size > 4000000:
+		return false
+	var raw := Marshalls.base64_to_raw(p[3]).decompress(size, FileAccess.COMPRESSION_GZIP)
+	var d = JSON.parse_string(raw.get_string_from_utf8())
+	if typeof(d) != TYPE_DICTIONARY or typeof(d.get("slots")) != TYPE_ARRAY:
+		return false
+	for k in [["music_on", music_on], ["sfx_on", sfx_on], ["vib_on", vib_on], ["gfx", gfx], ["gfx_auto", gfx_auto]]:
+		d[k[0]] = k[1]
+	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(d))
+	f.close()
+	load_game()
+	return true
 
 
 ## Vuelve a empezar SOLO el espacio activo.
@@ -425,8 +472,21 @@ func look_for(id: String, worn: Dictionary) -> Dictionary:
 	for s in ["casco", "armadura", "guantes", "botas"]:
 		var it = worn.get(s)
 		g[s] = clampi(int(it.r), 0, 3) if it != null else -1
-	out["outfit"] = {"cls": id, "gear": g}
+	out["outfit"] = {"cls": id, "gear": g, "skin": skin if id == hero else ""}
 	return out
+
+
+## Cuanto lleva hecho de lo que pide un traje: [hecho, total].
+func skin_progress(id: String) -> Array:
+	var n: Array = Data.SKINS[id].need
+	match n[0]:
+		"map": return [mini(int(cleared[n[1]]), n[2]), n[2]]
+		_: return [mini(goal.value(n[0]), n[1]), n[1]]
+
+
+func skin_open(id: String) -> bool:
+	var q := skin_progress(id)
+	return q[0] >= q[1]
 
 
 func equip(index: int) -> void:

@@ -2,7 +2,11 @@ extends Node
 ## Sonidos y musica. Uso: Sfx.play("hit")
 
 const NAMES := ["slash", "hit", "kunai", "bolt", "frost", "boom", "gem", "coin", "levelup", "hurt", "die", "roar",
-	"click", "upgrade", "chest", "gameover", "spit", "whoosh", "rumble", "fire", "gun", "shotgun", "tab", "open", "epic", "legend"]
+	"click", "upgrade", "chest", "gameover", "spit", "whoosh", "rumble", "fire", "gun", "shotgun", "tab", "open", "epic", "legend",
+	"boss_in", "boss_rage", "boss_die", "horn", "ab_knight", "ab_barbarian", "ab_rogue", "ab_mage", "ab_ranger", "ab_necro",
+	"vortex", "saw", "meteor", "holy", "dark", "shield", "splash"]
+## estos mandan: bajan la musica mientras suenan
+const BIG := {"boss_in": 3.2, "boss_rage": 2.8, "boss_die": 3.4, "ab_knight": 1.4, "ab_barbarian": 1.3, "ab_rogue": 1.1, "ab_mage": 1.7, "ab_ranger": 1.2, "ab_necro": 1.9}
 
 var streams := {}
 var muted := false
@@ -12,6 +16,7 @@ var music: AudioStreamPlayer      # la que suena; la otra se usa para cruzar una
 var music_b: AudioStreamPlayer
 var track := "menu"
 const MUSIC_DB := -8.0
+var duck_tw: Tween
 
 
 func _ready() -> void:
@@ -20,7 +25,7 @@ func _ready() -> void:
 		var s = load("res://assets/sfx/%s.wav" % n)
 		if s:
 			streams[n] = s
-	for i in range(10):
+	for i in range(16):
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		players.append(p)
@@ -37,6 +42,9 @@ func play(n: String, vol_db := 0.0, pitch_var := 0.08) -> void:
 	if now - int(last_play.get(n, 0)) < 45:
 		return
 	last_play[n] = now
+	if BIG.has(n):
+		_duck(BIG[n])
+		pitch_var = 0.0
 	for p in players:
 		if not p.playing:
 			p.stream = streams[n]
@@ -44,6 +52,18 @@ func play(n: String, vol_db := 0.0, pitch_var := 0.08) -> void:
 			p.pitch_scale = 1.0 + randf_range(-pitch_var, pitch_var)
 			p.play()
 			return
+
+
+## La musica se aparta un momento y vuelve sola.
+func _duck(t: float) -> void:
+	if not music.playing:
+		return
+	if duck_tw != null and duck_tw.is_valid():
+		duck_tw.kill()
+	duck_tw = create_tween()
+	duck_tw.tween_property(music, "volume_db", MUSIC_DB - 11.0, 0.08)
+	duck_tw.tween_interval(t)
+	duck_tw.tween_property(music, "volume_db", MUSIC_DB, 0.9)
 
 
 ## Vibracion corta del telefono (en milisegundos).
@@ -71,6 +91,7 @@ func start_music(name := "") -> void:
 	music = music_b
 	music_b = old
 	music.stream = st
+	music.pitch_scale = 1.0
 	music.volume_db = -40.0
 	music.play()
 	var tw := create_tween().set_parallel()

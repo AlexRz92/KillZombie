@@ -195,6 +195,7 @@ const LEGS := {
 
 
 var cls := ""
+var skin := {}               # traje elegido (Data.SKINS): manda sobre los colores del equipo
 var tier := {}               # casco, armadura, guantes, botas -> rareza (-1 si no hay)
 var skel: Skeleton3D
 var shadow := true
@@ -216,10 +217,10 @@ func dress(skeleton: Skeleton3D, hero: String, gear: Dictionary, with_shadow := 
 	var tb: int = tier.armadura
 	var ta: int = tier.guantes
 	var tl: int = tier.botas
-	c_head = colors(cls, tier.casco)
-	c_body = colors(cls, tb)
-	c_arm = colors(cls, ta)
-	c_leg = colors(cls, tl)
+	c_head = _suit(colors(cls, tier.casco))
+	c_body = _suit(colors(cls, tb))
+	c_arm = _suit(colors(cls, ta))
+	c_leg = _suit(colors(cls, tl))
 	if only == "" or only == "armadura":
 		_part(BODY[cls][tb + 1], "Body", c_body, _body_over(tb))
 		if tb >= 1:
@@ -248,6 +249,40 @@ func dress(skeleton: Skeleton3D, hero: String, gear: Dictionary, with_shadow := 
 		_helmet(tier.casco, only == "")
 	_flush()
 	return out
+
+
+## Colores del traje encima de los del equipo; la forma sigue siendo la de cada pieza.
+func _suit(c: Dictionary) -> Dictionary:
+	if skin.is_empty():
+		return c
+	for k in skin.col:
+		if c.has(k):
+			c[k] = [hx(skin.col[k]), c[k][1] if k != "gem" else GEM]
+	return c
+
+
+## La capa bordada se tiñe: la tela toma el color del traje y el bordado, el del ribete.
+func _cape_tex(r: int) -> Texture2D:
+	var src: Texture2D = load(CAPES % [cls, r])
+	if skin.is_empty():
+		return src
+	var key := "cape_%s_%d_%s" % [cls, r, skin.name]
+	if not _cache.has(key):
+		var img: Image = src.get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		img.resize(128, 128, Image.INTERPOLATE_BILINEAR)
+		var cloth := hx(skin.col.cloth)
+		var trim := hx(skin.col.trim)
+		for y in range(128):
+			for x in range(128):
+				var p := img.get_pixel(x, y)
+				var base := cloth if p.a < 0.25 else trim
+				var v := clampf(p.v / (0.66 if p.a < 0.25 else 0.9), 0.55, 1.15)
+				img.set_pixel(x, y, Color(base.r * v, base.g * v, base.b * v, p.a))
+		_cache[key] = ImageTexture.create_from_image(img)
+	return _cache[key]
 
 
 func _body_over(r: int) -> Dictionary:
@@ -375,7 +410,7 @@ func _cape(r: int) -> void:
 	mi.skin = src.skin
 	skel.add_child(mi)
 	mi.skeleton = NodePath("..")
-	_finish(mi, material(load(CAPES % [cls, r]), true))
+	_finish(mi, material(_cape_tex(r), true))
 
 
 # ------------------------------------------------------------------ GEOMETRIA EXTRA

@@ -52,7 +52,7 @@ func run() -> void:
 	progress = 0.35
 	# la bestia que se lleva puesta
 	if Data.PETS.has(Save.pet):
-		var c: Dictionary = Minis.build(Save.pet)
+		var c: Dictionary = Minis.build(Save.pet, 1.0, Data.pet_form(Save.pets[Save.pet].lvl if Save.pets.has(Save.pet) else 1))
 		c.root.position = Vector3(g.pos.x + 2.5, 0, g.pos.y)
 		g.add_child(c.root)
 		keep.append(c.meshes[0].material_override)

@@ -29,8 +29,9 @@ func setup(game) -> void:
 		id = ""
 		return
 	def = Data.PETS[id]
-	mult = Data.pet_mult(Save.pets[id].lvl)
-	c = Minis.build(id, SIZE)
+	var form := Data.pet_form(Save.pets[id].lvl)
+	mult = Data.pet_mult(Save.pets[id].lvl) * Data.PET_FORM_DMG[form - 1]
+	c = Minis.build(id, SIZE, form)
 	var sh: MeshInstance3D = g.fx.flat("fx_shadow", Vector3.ZERO, 1.0, Color(0, 0, 0, 0.45), false)
 	sh.reparent(c.root, false)
 	sh.position = Vector3(0, 0.03, 0)

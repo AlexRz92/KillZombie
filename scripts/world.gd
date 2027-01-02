@@ -1,9 +1,12 @@
 extends Node3D
 ## Escenario 3D infinito: suelo sin costuras, luz y decoracion por zonas. theme elige el mapa.
 
+const Gfx = preload("res://scripts/gfx.gd")
 const Scenery = preload("res://scripts/scenery.gd")
 var theme := "pradera"
 var props: Array = []          # objetos que se rompen: {pos, node, key, gone, col}
+var secret := Vector2i(9999, 9999)   # trozo donde esta la camara secreta de esta partida
+var chest := {}                # su cofre: {pos, node}
 var smashed := {}              # los ya rotos, para que no vuelvan al pasar otra vez
 
 ## Luz y colores del suelo de cada mapa.
@@ -84,7 +87,7 @@ func _setup_env() -> void:
 	env.ambient_light_energy = k.amb_e
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 0.92
-	env.glow_enabled = true
+	env.glow_enabled = Gfx.level() >= 2
 	env.glow_intensity = 0.35
 	env.glow_strength = 0.9
 	env.glow_bloom = 0.0
@@ -101,12 +104,12 @@ func _setup_env() -> void:
 	sun.rotation_degrees = k.rot
 	sun.light_color = k.sun
 	sun.light_energy = k.sun_e
-	sun.shadow_enabled = true
+	sun.shadow_enabled = Gfx.level() >= 2
 	sun.shadow_bias = 0.04
 	sun.shadow_blur = 1.4
 	sun.shadow_opacity = 0.85
 	sun.directional_shadow_max_distance = 40.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if Gfx.level() >= 3 else DirectionalLight3D.SHADOW_ORTHOGONAL
 	add_child(sun)
 
 
@@ -282,7 +285,14 @@ func _build_chunk(k: Vector2i) -> Dictionary:
 	var o := Vector2(k.x * CHUNK, k.y * CHUNK)
 	# uno de cada tantos trozos es una ruina; nunca al lado del punto de salida
 	var ruined := theme != "ciudadela" and maxi(absi(k.x), absi(k.y)) >= 1 and k != Vector2i(-1, -1) and k != Vector2i(0, -1) and k != Vector2i(-1, 0) and _hash(k.x, k.y, 77) % 7 == 0
-	if ruined:
+	var stream := Scenery.is_river(self, k.y)
+	if k == secret:
+		ruined = true
+		Scenery.vault(self, k, root, cells, rng)
+	elif stream:
+		ruined = true
+		Scenery.river(self, k, root, cells, rng)
+	elif ruined:
 		Scenery.ruin(self, k, root, cells, rng)
 	match theme if not ruined else "ruina":
 		"ruina": pass
@@ -299,12 +309,15 @@ func _build_chunk(k: Vector2i) -> Dictionary:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = grass_meshes[gi][0]
-		var n: int = LOOK[theme].blades
+		var n: int = int(LOOK[theme].blades * (1.0 if Gfx.level() >= 3 else (0.7 if Gfx.level() == 2 else 0.35)))
 		mm.instance_count = n
 		var gsz: float = grass_meshes[gi][2]
 		for i in range(n):
 			var p := o + Vector2(rng.randf() * CHUNK, rng.randf() * CHUNK)
 			var s := rng.randf_range(0.45, 0.75) / gsz
+			# ni en el agua, ni en los puentes, ni entre las losas de la camara
+			if (stream and absf(p.y - Scenery.river_z(k.y, p.x)) < Scenery.HALF + 1.2) or (k == secret and absf(p.x - o.x - 8.0) < 5.2 and absf(p.y - o.y - 8.0) < 3.6):
+				s = 0.0001
 			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(p.x, 0, p.y)))
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
@@ -767,6 +780,11 @@ func _build_meadow(k: Vector2i, root: Node3D, cells: Dictionary, rng: RandomNumb
 		if safe and p.length() < 4.0:
 			continue
 		_place(root, SMALL[rng.randi() % SMALL.size()], p, rng.randf() * TAU, rng.randf_range(0.7, 1.0), false, true)
+
+
+## Dentro del agua y fuera de los puentes.
+func wet(p: Vector2) -> bool:
+	return Scenery.in_river(self, p)
 
 
 ## Empuja un circulo fuera de arboles y rocas.

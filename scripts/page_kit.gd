@@ -10,6 +10,9 @@ const UI = preload("res://scripts/ui.gd")
 var body: VBoxContainer
 var gold_l: Label
 var pop: Control
+var view: SubViewportContainer      # pedestal 3D (ver _stage)
+var vp: SubViewport
+var spin: Node3D
 
 
 func page(title: String) -> void:
@@ -201,3 +204,65 @@ func back() -> bool:
 		close_pop()
 		return true
 	return false
+
+
+## Pedestal 3D con camara y luces; el modelo se cuelga de spin.
+func _stage(tall := 236.0, eye := Vector3(0, 1.75, 5.2), look := 0.62) -> void:
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(0, tall)
+	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	holder.size_flags_stretch_ratio = 1.4
+	body.add_child(holder)
+	view = SubViewportContainer.new()
+	view.stretch = true
+	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	holder.add_child(view)
+	vp = SubViewport.new()
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.msaa_3d = Viewport.MSAA_2X
+	view.add_child(vp)
+	var env := Environment.new()
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#c8d0ff")
+	env.ambient_light_energy = 0.42
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var we := WorldEnvironment.new()
+	we.environment = env
+	vp.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-42, 34, 0)
+	sun.light_energy = 0.72
+	sun.shadow_enabled = true
+	vp.add_child(sun)
+	var base := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.25
+	cm.bottom_radius = 1.38
+	cm.height = 0.24
+	cm.radial_segments = 36
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = Color("#2b2142")
+	bm.roughness = 0.5
+	cm.material = bm
+	base.mesh = cm
+	base.position.y = -0.12
+	vp.add_child(base)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 1.2
+	tm.outer_radius = 1.29
+	var rm := StandardMaterial3D.new()
+	rm.albedo_color = Color("#ffc93a")
+	rm.emission_enabled = true
+	rm.emission = Color("#ff9a20")
+	tm.material = rm
+	ring.mesh = tm
+	vp.add_child(ring)
+	spin = Node3D.new()
+	vp.add_child(spin)
+	var cam := Camera3D.new()
+	cam.fov = 30
+	cam.transform = Transform3D(Basis(), eye).looking_at(Vector3(0, look, 0))
+	vp.add_child(cam)

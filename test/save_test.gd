@@ -110,5 +110,12 @@ func _ready() -> void:
 	Save.load_game()
 	Save.save_game()
 	ok(Save.hero == Data.NOVICE and Save.weapon_item() != null, "archivo raro no rompe el juego")
+	# llevar la partida a otro telefono
+	Save.gold = 4321
+	var code := Save.export_code()
+	Save.gold = 1
+	ok(not Save.import_code(code.left(code.length() - 6)) and Save.gold == 1, "un codigo cortado no toca nada")
+	ok(not Save.import_code("hola") and Save.gold == 1, "un texto cualquiera no toca nada")
+	ok(Save.import_code(" " + code + "\n") and Save.gold == 4321, "el codigo devuelve la partida")
 	print("SAVE bad=", bad)
 	get_tree().quit()

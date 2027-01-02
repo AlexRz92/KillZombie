@@ -3,7 +3,9 @@ extends Node
 const Data = preload("res://scripts/data.gd")
 const Minis = preload("res://scripts/minis.gd")
 func _ready() -> void:
-	for id in (OS.get_environment("IDS").split(",") if OS.has_environment("IDS") else PackedStringArray(Data.PETS.keys())):
+	for key in (OS.get_environment("IDS").split(",") if OS.has_environment("IDS") else PackedStringArray(Data.PETS.keys())):
+		var id: String = key.get_slice("_", 0)
+		var form := int(key.get_slice("_", 1)) if key.contains("_") else 1
 		var vp := SubViewport.new()
 		vp.size = Vector2i(768, 768)
 		vp.own_world_3d = true
@@ -27,8 +29,11 @@ func _ready() -> void:
 			li.light_color = l[1]
 			li.light_energy = l[2]
 			vp.add_child(li)
-		var c: Dictionary = Minis.build(id)
+		var c: Dictionary = Minis.build(id, 1.0, form)
 		vp.add_child(c.root)
+		for q in c.root.get_children():
+			if q is MeshInstance3D and q.mesh is QuadMesh:
+				q.visible = false
 		for em in c.root.find_children("*", "CPUParticles3D", true, false):
 			em.visible = false
 		c.root.rotation.y = 0.4
@@ -64,6 +69,6 @@ func _ready() -> void:
 		var sq := Image.create(side, side, false, img.get_format())
 		sq.blit_rect(img, used, (Vector2i(side, side) - used.size) / 2)
 		sq.resize(256, 256, Image.INTERPOLATE_LANCZOS)
-		sq.save_png(OS.get_environment("BAKE_DIR") + "/pet_%s.png" % id)
+		sq.save_png(OS.get_environment("BAKE_DIR") + "/pet_%s.png" % key)
 		vp.queue_free()
 	get_tree().quit()

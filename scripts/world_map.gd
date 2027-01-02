@@ -9,6 +9,7 @@ const Data = preload("res://scripts/data.gd")
 const UI = preload("res://scripts/ui.gd")
 const ISLE := Vector2(500, 470)          # tamaño de las imagenes
 const PANEL_H := 264.0
+const Missions = preload("res://scripts/missions.gd")
 const SIDE := [0.29, 0.71, 0.29, 0.72, 0.3, 0.7]   # zigzag: posicion horizontal de cada isla
 
 var t := 0.0
@@ -440,9 +441,31 @@ func _fill_panel() -> void:
 	panel_box.add_child(pn)
 	var v := UI.vbox(7)
 	pn.add_child(v)
-	var tl := UI.label(m.name.to_upper(), 25, m.color.lightened(0.35), 7)
-	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var tl := UI.label(m.name.to_upper(), 23, m.color.lightened(0.35), 7)
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	v.add_child(tl)
+	# medallas de las tres misiones del mapa
+	var md := UI.hbox(5)
+	md.position = Vector2(24, 14)
+	md.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for i in range(3):
+		var k: String = Missions.KINDS[i]
+		var got: bool = (int(Save.missions[sel]) >> i) & 1 == 1
+		var c := Control.new()
+		c.custom_minimum_size = Vector2(36, 36)
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var col: Color = Missions.INFO[k].col
+		c.draw.connect(func():
+			c.draw_circle(Vector2(18, 18), 18.0, UI.OUTLINE)
+			c.draw_circle(Vector2(18, 18), 15.5, Color("#ffc93a") if got else Color("#3a3360"))
+			c.draw_circle(Vector2(18, 18), 12.5, col.darkened(0.45) if got else Color("#221b40")))
+		var ic := UI.icon(Missions.INFO[k].icon, 24)
+		ic.position = Vector2(6, 5)
+		ic.size = Vector2(24, 24)
+		ic.modulate = Color.WHITE if got else Color(0.5, 0.48, 0.7)
+		c.add_child(ic)
+		md.add_child(c)
+	panel_box.add_child(md)
 	var info := UI.hbox(6)
 	info.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(info)

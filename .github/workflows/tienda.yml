@@ -1,0 +1,98 @@
+name: Paquete para Google Play
+
+# Construye el .aab. Usa Godot 4.7 porque la tienda exige Android 16 (API 36) y paginas de 16 KB,
+# que Godot 4.3 no tiene. Sin los secretos de la firma sale un paquete de PRUEBA que no se puede publicar.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - export_presets.cfg
+      - .github/workflows/tienda.yml
+
+jobs:
+  aab:
+    name: AAB
+    runs-on: ubuntu-24.04
+    container:
+      image: barichello/godot-ci:4.7
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preparar Godot
+        run: |
+          godot --version
+          V=$(ls /root/.local/share/godot/export_templates | head -1)
+          echo "PLANTILLA=$V" >> $GITHUB_ENV
+          mkdir -p ~/.local/share/godot/export_templates ~/.config
+          [ -d ~/.config/godot ] || cp -r /root/.config/godot ~/.config/godot
+          [ -d ~/.local/share/godot/export_templates/$V ] || cp -r /root/.local/share/godot/export_templates/$V ~/.local/share/godot/export_templates/
+          mkdir -p android/build
+          unzip -q ~/.local/share/godot/export_templates/$V/android_source.zip -d android/build
+          echo "$V" > android/.build_version
+          touch android/build/.gdignore
+          head -40 android/build/config.gradle
+
+      - name: Firma
+        env:
+          LLAVE: ${{ secrets.KEYSTORE_BASE64 }}
+          CLAVE: ${{ secrets.KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+        run: |
+          if [ -n "$LLAVE" ]; then
+            echo "$LLAVE" | base64 -d > /tmp/firma.keystore
+            echo "SALIDA=KillZone-tienda" >> $GITHUB_ENV
+          else
+            CLAVE=solo-prueba; ALIAS=prueba
+            keytool -genkeypair -keystore /tmp/firma.keystore -alias $ALIAS -storepass $CLAVE -keypass $CLAVE -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Prueba"
+            echo "SALIDA=PRUEBA-no-publicar" >> $GITHUB_ENV
+          fi
+          echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=/tmp/firma.keystore" >> $GITHUB_ENV
+          echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=$ALIAS" >> $GITHUB_ENV
+          echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$CLAVE" >> $GITHUB_ENV
+
+      - name: Importar proyecto
+        run: godot --headless --import 2>&1 | grep -E "ERROR|WARN" | sort | uniq -c | sort -rn | head -30 || true
+
+      - name: Revisar que los scripts abren en esta version
+        run: |
+          godot --headless --path . res://test/save_test.tscn 2>&1 | grep -E "SCRIPT|Parse|bad=|FALLO" | head -30 || true
+          godot --headless --path . res://test/menu_test.tscn 2>&1 | grep -E "SCRIPT|Parse|MENU OK|FALLO" | head -30 || true
+
+      - name: Exportar AAB
+        run: |
+          unset GODOT_ANDROID_KEYSTORE_DEBUG_PATH GODOT_ANDROID_KEYSTORE_DEBUG_USER GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD
+          mkdir -p build
+          godot --headless --export-release "Tienda" "$(pwd)/build/KillZone.aab" 2>&1 | tail -80
+          ls -la build
+          test -s build/KillZone.aab
+
+      - name: Comprobar lo que pide la tienda
+        run: |
+          mkdir x && cd x && unzip -q ../build/KillZone.aab && find . -name "*.so" -exec ls -la {} \;
+          for f in base/lib/arm64-v8a/*.so; do echo "$f"; readelf -lW "$f" | awk '/LOAD/{print $NF}' | sort | uniq -c; done || true
+          grep -nE "targetSdk|minSdk" ../android/build/config.gradle | head
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.SALIDA }}
+          path: build/KillZone.aab
+
+  ver:
+    name: Capturas con la version de la tienda
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 > /dev/null
+      - run: |
+          wget -q https://github.com/godotengine/godot-builds/releases/download/4.7.1-stable/Godot_v4.7.1-stable_linux.x86_64.zip
+          unzip -q Godot_*.zip && mv Godot_v4.7.1-stable_linux.x86_64 godot
+          ./godot --headless --import > /dev/null 2>&1 || true
+          mkdir -p shots
+          SHOT_HERO=knight SHOT_DIR=$(pwd)/shots timeout 900 xvfb-run -a -s "-screen 0 540x960x24" \
+            ./godot --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 540x960 res://test/shots.tscn 2>&1 | grep -E "SCRIPT|ERROR|Parse" | sort | uniq -c | sort -rn | head -40 || true
+          ls shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: capturas-tienda
+          path: shots

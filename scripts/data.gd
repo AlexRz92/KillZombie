@@ -79,13 +79,13 @@ const AFFINITY_BONUS := 1.25
 
 # Poderes que pueden salir al subir de nivel en la partida, segun la rama (las mejoras pasivas salen a todos).
 const SKILL_POOL := {
-	"novato": ["slash", "kunai", "guardian", "barrier", "mines"],
-	"knight": ["slash", "fire", "barrier", "guardian", "bolt", "vortex"],
-	"barbarian": ["slash", "meteor", "mines", "dragon", "guardian", "vortex"],
-	"rogue": ["slash", "fire", "mines", "guardian", "vortex", "barrier"],
-	"mage": ["slash", "frost", "meteor", "mines", "barrier", "guardian"],
-	"ranger": ["slash", "arrows", "poison", "frost", "barrier", "guardian"],
-	"necro": ["slash", "poison", "bolt", "vortex", "guardian", "barrier"],
+	"novato": ["slash", "kunai", "saw", "barrier", "mines"],
+	"knight": ["slash", "fire", "barrier", "saw", "bolt", "vortex"],
+	"barbarian": ["slash", "meteor", "mines", "dragon", "saw", "vortex"],
+	"rogue": ["slash", "fire", "mines", "saw", "vortex", "barrier"],
+	"mage": ["slash", "frost", "meteor", "mines", "barrier", "saw"],
+	"ranger": ["slash", "arrows", "poison", "frost", "barrier", "saw"],
+	"necro": ["slash", "poison", "bolt", "vortex", "saw", "barrier"],
 }
 
 # Texto del ataque basico en la subida de nivel.
@@ -143,7 +143,7 @@ const EVOLVE := {
 	"bolt": {"with": "clover", "name": "Juicio del trueno", "desc": "Tres rayos encadenados que estallan al caer"},
 	"frost": {"with": "clock", "name": "Cero absoluto", "desc": "Una nova enorme que congela por completo a los enemigos"},
 	"meteor": {"with": "fury", "name": "Lluvia apocalíptica", "desc": "Ocho meteoros que dejan el suelo en llamas"},
-	"guardian": {"with": "heart", "name": "Legión ancestral", "desc": "Tres guardianes dorados con golpes más fuertes"},
+	"saw": {"with": "heart", "name": "Sierra infernal", "desc": "Cuatro discos al rojo vivo que no paran y te curan al cortar"},
 	"barrier": {"with": "shield", "name": "Égida divina", "desc": "Bloquea 4 golpes y cada bloqueo estalla en luz"},
 	"mines": {"with": "greed", "name": "Campo minado dorado", "desc": "Las minas atraen, estallan en cadena y sueltan oro"},
 	"poison": {"with": "regen", "name": "Pantano vampírico", "desc": "Charcos gigantes que te devuelven vida"},
@@ -179,8 +179,8 @@ const SKILLS := {
 		"desc": ["Onda que daña y congela", "Onda más grande", "+40% daño", "Congela más tiempo", "Onda gigante"]},
 	"meteor": {"name": "Meteoros", "icon": "s_meteor", "type": "weapon", "color": Color("#ff5a1a"),
 		"desc": ["Cae un meteoro sobre los enemigos", "+1 meteoro", "Explosión más grande", "+1 meteoro y más daño", "Lluvia de meteoros"]},
-	"guardian": {"name": "Guardián espiritual", "icon": "s_guardian", "type": "weapon", "color": Color("#5ad8ff"),
-		"desc": ["Un espíritu guerrero pelea a tu lado", "+40% daño del guardián", "Ataca más rápido", "Su corte llega más lejos", "Un segundo guardián"]},
+	"saw": {"name": "Disco de sierra", "icon": "s_saw", "type": "weapon", "color": Color("#ffb04a"),
+		"desc": ["Un disco rueda y rebota en los bordes de la pantalla", "+40% daño del disco", "+1 disco", "Más grande y dura más", "+1 disco y más veloz"]},
 	"barrier": {"name": "Barrera sagrada", "icon": "s_barrier", "type": "weapon", "color": Color("#ffd35a"),
 		"desc": ["Una cúpula bloquea 1 golpe y se recarga", "Se recarga más rápido", "Bloquea 2 golpes", "Se recarga más rápido", "Bloquea 3 golpes"]},
 	"mines": {"name": "Minas rúnicas", "icon": "s_mines", "type": "weapon", "color": Color("#ff6a3a"),
@@ -188,7 +188,7 @@ const SKILLS := {
 	"poison": {"name": "Charco tóxico", "icon": "s_poison", "type": "weapon", "color": Color("#7ae03a"),
 		"desc": ["Lanza un frasco que deja un charco venenoso", "+1 frasco", "Charco más grande", "+40% daño y ralentiza más", "+1 frasco y dura el doble"]},
 	"vortex": {"name": "Agujero negro", "icon": "s_vortex", "type": "weapon", "color": Color("#b06aff"),
-		"desc": ["Un agujero negro atrae a los enemigos y explota", "Atrae desde más lejos", "+40% daño", "Dura más y explota más grande", "+1 agujero negro"]},
+		"desc": ["Atrapa a unos pocos enemigos, los tritura y explota", "Alcanza más lejos", "+40% daño", "Dura más y explota más grande", "El colapso pega mucho más fuerte"]},
 	"arrows": {"name": "Lluvia de plomo", "icon": "s_arrows", "type": "weapon", "color": Color("#ffe08a"),
 		"desc": ["Marca una zona y llueven balas", "+1 zona", "Más balas", "+40% daño", "+1 zona y lluvia doble"]},
 	"dragon": {"name": "Aliento de dragón", "icon": "s_dragon", "type": "weapon", "color": Color("#ff7a2a"),
@@ -805,6 +805,23 @@ static func give_set(it: Dictionary) -> Dictionary:
 	return it
 
 
+# ------------------------------------------------------------------ TRAJES
+## Cambian los colores de toda la ropa sin tocar las estadisticas. need = lo que hay que hacer para ganarlos:
+## ["map", mapa, dificultades ganadas] o [contador de goals.gd, cantidad].
+const SKINS := {
+	"bosque": {"name": "Guardabosques", "need": ["map", 0, 1], "how": "Gana en la Pradera Maldita", "col": {"cloth": "3f7a34", "cloth2": "2c3a20", "leather": "6a4526", "metal": "a8b48a", "metal2": "4e5c3a", "trim": "e0c878", "gem": "9aff5a", "fur": "8a7a50"}},
+	"tumba": {"name": "Sepulturero", "need": ["map", 1, 1], "how": "Gana en el Cementerio Olvidado", "col": {"cloth": "3c4a5c", "cloth2": "20262e", "leather": "3a3038", "metal": "b8c8c4", "metal2": "4a5a62", "trim": "7affd0", "gem": "3affb0", "fur": "6a7478"}},
+	"arena": {"name": "Faraón", "need": ["map", 2, 1], "how": "Gana en las Dunas Ardientes", "col": {"cloth": "f0e4c4", "cloth2": "1c6a8a", "leather": "a8743a", "metal": "ffc83a", "metal2": "b8801c", "trim": "2ab0d0", "gem": "ff5a3a", "fur": "e8d8a8"}},
+	"brasa": {"name": "Hijo del Volcán", "need": ["map", 3, 1], "how": "Gana en el Corazón del Volcán", "ember": "ff6a1a", "col": {"cloth": "8a1c10", "cloth2": "1c0e10", "leather": "2a1614", "metal": "3a2c30", "metal2": "1e1418", "trim": "ff7a1a", "gem": "ffb03a", "fur": "4a2018"}},
+	"glaciar": {"name": "Señor del Hielo", "need": ["map", 4, 1], "how": "Gana en las Cumbres Heladas", "ember": "9ae0ff", "col": {"cloth": "d8ecff", "cloth2": "4a7ab0", "leather": "5a7088", "metal": "a8dcff", "metal2": "4a8ac8", "trim": "ffffff", "gem": "3ac8ff", "fur": "ffffff"}},
+	"sangre": {"name": "Cazador de Vampiros", "need": ["map", 5, 1], "how": "Gana en la Ciudadela Caída", "ember": "ff2a4a", "col": {"cloth": "16121a", "cloth2": "5a0a18", "leather": "1e1618", "metal": "5a5664", "metal2": "28242e", "trim": "e01a34", "gem": "ff1a3a", "fur": "3a0a14"}},
+	"sombra": {"name": "Sombra", "need": ["kills", 10000], "how": "Elimina 10.000 enemigos", "ember": "a84aff", "col": {"cloth": "1a1428", "cloth2": "0e0a18", "leather": "1c1626", "metal": "3a2c5a", "metal2": "1c1430", "trim": "b05aff", "gem": "d08aff", "fur": "2a1e40"}},
+	"jade": {"name": "Dragón de Jade", "need": ["bosses", 40], "how": "Derrota a 40 jefes", "ember": "5affb0", "col": {"cloth": "0e5a48", "cloth2": "0a2a28", "leather": "3a2a1a", "metal": "3ac88a", "metal2": "147a58", "trim": "ffd86a", "gem": "ff4a5a", "fur": "c8f0d8"}},
+	"reto": {"name": "Retador", "need": ["challenges", 5], "how": "Completa 5 retos", "ember": "ffd23a", "col": {"cloth": "1a2a7a", "cloth2": "101638", "leather": "2a2238", "metal": "f0f4ff", "metal2": "8a98c8", "trim": "ffd23a", "gem": "3a9aff", "fur": "e8ecff"}},
+	"rey": {"name": "Rey Dorado", "need": ["=stars", 18], "how": "Consigue las 18 estrellas del mapa", "ember": "ffe27a", "col": {"cloth": "fff0c8", "cloth2": "c8901c", "leather": "8a5a1c", "metal": "ffd24a", "metal2": "d0901c", "trim": "ffffff", "gem": "ff3a8a", "fur": "fff6dc"}},
+}
+
+
 # ------------------------------------------------------------------ MASCOTAS
 ## perk = bono fijo para el heroe a nivel 1 (crece 6 % por nivel). dmg = golpe base; ver pets.gd
 const PETS := {
@@ -840,6 +857,19 @@ static func pet_cost(id: String, lvl: int) -> int:
 
 static func pet_mult(lvl: int) -> float:
 	return 1.0 + 0.06 * (lvl - 1)
+
+
+## Nivel en que la mascota pasa a su segunda y tercera forma.
+const PET_FORMS := [1, 10, 20]
+const PET_FORM_DMG := [1.0, 1.3, 1.7]
+
+
+static func pet_form(lvl: int) -> int:
+	return 1 + int(lvl >= PET_FORMS[1]) + int(lvl >= PET_FORMS[2])
+
+
+static func pet_pic(id: String, form: int) -> String:
+	return "pet_" + id + ("" if form <= 1 else "_%d" % form)
 
 
 static func pet_perk(id: String, lvl: int) -> Dictionary:

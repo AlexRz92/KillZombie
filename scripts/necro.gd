@@ -343,7 +343,7 @@ func drain() -> bool:
 	pw._later(1.1, func():
 		g.fx.burst(pw._v3(g.pos, 1.2), SOUL, 14, 2.4, 0.5, 0.7, 2.0, "fx_glow", true)
 		g.fx.number(pw._v3(g.pos, 3.0), "+%d" % int(g.max_hp * 0.0175 * list.size()), Color("#7dff8a"), 1.1))
-	Sfx.play("frost", -10.0)
+	Sfx.play("dark", -3.0)
 	return true
 
 
@@ -409,7 +409,7 @@ func reaper() -> bool:
 			return true
 		c.root.queue_free()
 		return false)
-	Sfx.play("roar", -6.0)
+	Sfx.play("dark", 1.0)
 	return true
 
 
@@ -431,4 +431,3 @@ func legion(power: float) -> void:
 	g.fx.runes_burst(g.pos, 5.0, SOUL)
 	for i in range(5 + int(pw.rank / 2)):
 		pw._later(0.12 + 0.07 * i, func(): summon(true))
-	Sfx.play("roar", -2.0)

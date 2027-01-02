@@ -5,10 +5,8 @@ const Minis = preload("res://scripts/minis.gd")
 
 var sel := ""
 var content: VBoxContainer
-var view: SubViewportContainer
-var vp: SubViewport
-var spin: Node3D
 var shown := ""
+var view_form := 0            # forma que se mira sin tenerla (0 = la actual)
 var model: Dictionary = {}
 var t := 0.0
 
@@ -16,72 +14,12 @@ var t := 0.0
 func _ready() -> void:
 	sel = Save.pet if Save.pet != "" else (Save.pets.keys()[0] if not Save.pets.is_empty() else "raptor")
 	page("MASCOTAS")
-	_stage()
+	_stage(236.0, Vector3(0, 1.85, 6.0), 0.66)
+	vp.get_camera_3d().h_offset = 0.28
 	content = UI.vbox(10)
 	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(content)
 	fill()
-
-
-func _stage() -> void:
-	var holder := Control.new()
-	holder.custom_minimum_size = Vector2(0, 236)
-	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	holder.size_flags_stretch_ratio = 1.4
-	body.add_child(holder)
-	view = SubViewportContainer.new()
-	view.stretch = true
-	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	view.set_anchors_preset(Control.PRESET_FULL_RECT)
-	holder.add_child(view)
-	vp = SubViewport.new()
-	vp.own_world_3d = true
-	vp.transparent_bg = true
-	vp.msaa_3d = Viewport.MSAA_2X
-	view.add_child(vp)
-	var env := Environment.new()
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#c8d0ff")
-	env.ambient_light_energy = 0.42
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	var we := WorldEnvironment.new()
-	we.environment = env
-	vp.add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-42, 34, 0)
-	sun.light_energy = 0.72
-	sun.shadow_enabled = true
-	vp.add_child(sun)
-	var base := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 1.25
-	cm.bottom_radius = 1.38
-	cm.height = 0.24
-	cm.radial_segments = 36
-	var bm := StandardMaterial3D.new()
-	bm.albedo_color = Color("#2b2142")
-	bm.roughness = 0.5
-	cm.material = bm
-	base.mesh = cm
-	base.position.y = -0.12
-	vp.add_child(base)
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 1.2
-	tm.outer_radius = 1.29
-	var rm := StandardMaterial3D.new()
-	rm.albedo_color = Color("#ffc93a")
-	rm.emission_enabled = true
-	rm.emission = Color("#ff9a20")
-	tm.material = rm
-	ring.mesh = tm
-	vp.add_child(ring)
-	spin = Node3D.new()
-	vp.add_child(spin)
-	var cam := Camera3D.new()
-	cam.fov = 30
-	cam.transform = Transform3D(Basis(), Vector3(0, 1.75, 5.2)).looking_at(Vector3(0, 0.62, 0))
-	vp.add_child(cam)
 
 
 func _process(delta: float) -> void:
@@ -90,11 +28,12 @@ func _process(delta: float) -> void:
 
 
 func _show_model() -> void:
-	if shown == sel:
+	var form := view_form if view_form > 0 else (Data.pet_form(Save.pets[sel].lvl) if Save.pets.has(sel) else 1)
+	if shown == "%s%d" % [sel, form]:
 		return
-	shown = sel
+	shown = "%s%d" % [sel, form]
 	clear(spin)
-	model = Minis.build(sel)
+	model = Minis.build(sel, 1.0, form)
 	model.model.scale = Vector3.ONE * Data.PETS[sel].get("view", 1.0)
 	spin.add_child(model.root)
 	model.anim.play("idle")
@@ -112,6 +51,7 @@ func fill() -> void:
 	var rcol: Color = UI.RARITY_COL[d.r]
 	# a las que faltan se las ve en sombra
 	view.modulate = Color.WHITE if have else Color(0.1, 0.08, 0.22)
+	_forms(lv if have else 0)
 	var pn := UI.panel("dark")
 	content.add_child(pn)
 	var v := UI.vbox(5)
@@ -152,7 +92,13 @@ func fill() -> void:
 			up.icon = UI.tex("coin")
 		up.disabled = maxed or Save.gold < Save.pet_cost(sel)
 		up.pressed.connect(func():
+			var before := Data.pet_form(Save.pets[sel].lvl)
 			if Save.pet_up(sel):
+				view_form = 0
+				if Data.pet_form(Save.pets[sel].lvl) > before:
+					fill()
+					_evolved(Data.pet_form(Save.pets[sel].lvl))
+					return
 				Sfx.play("levelup", -4.0)
 				model.anim.play("dance", 0.15)
 				model.root.scale = Vector3(1.15, 0.85, 1.15)
@@ -207,6 +153,121 @@ func fill() -> void:
 	eb.add_child(bu)
 
 
+## Las tres formas de la mascota, arriba a la derecha: tocar una la enseña en el pedestal.
+func _forms(lv: int) -> void:
+	var holder: Control = view.get_parent()
+	if holder.has_node("forms"):
+		var old := holder.get_node("forms")
+		holder.remove_child(old)
+		old.queue_free()
+	var box := UI.vbox(5)
+	box.name = "forms"
+	box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	box.offset_left = -74
+	box.offset_top = 6
+	holder.add_child(box)
+	var now := Data.pet_form(maxi(lv, 1))
+	for f in range(1, 4):
+		var got := lv > 0 and f <= now
+		var b := UI.tap_area()
+		b.custom_minimum_size = Vector2(74, 74)
+		var fr := UI.ui_image("ui_slot_%d" % ([0, 2, 3][f - 1]) if got else "ui_slot_empty", Vector2.ZERO)
+		fr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		fr.stretch_mode = TextureRect.STRETCH_SCALE
+		b.add_child(fr)
+		var ic := UI.ui_image(Data.pet_pic(sel, f), Vector2.ZERO)
+		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+		ic.offset_left = 7
+		ic.offset_right = -7
+		ic.offset_top = 5
+		ic.offset_bottom = -9
+		ic.modulate = Color.WHITE if got else Color(0.16, 0.12, 0.32)
+		b.add_child(ic)
+		if not got:
+			var l := UI.label("Nv %d" % Data.PET_FORMS[f - 1], 15, Color("#ffe27a"), 5)
+			l.set_anchors_preset(Control.PRESET_FULL_RECT)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+			l.offset_bottom = -6
+			b.add_child(l)
+		if (view_form if view_form > 0 else now) == f:
+			var s := UI.ui_image("ui_slot_sel", Vector2.ZERO)
+			s.set_anchors_preset(Control.PRESET_FULL_RECT)
+			s.stretch_mode = TextureRect.STRETCH_SCALE
+			b.add_child(s)
+		b.disabled = lv <= 0
+		b.pressed.connect(func():
+			Sfx.play("click")
+			view_form = f
+			_show_model()
+			_forms(lv))
+		box.add_child(b)
+
+
+## Cambio de forma: destello blanco, la silueta nueva y a celebrar.
+func _evolved(form: int) -> void:
+	close_pop()
+	pop = Control.new()
+	pop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(pop)
+	var d: Dictionary = Data.PETS[sel]
+	var col := Color.html(Minis.EVO[sel][form - 2].glow)
+	var dim := ColorRect.new()
+	dim.color = Color(col.darkened(0.88), 0.95)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pop.add_child(dim)
+	var mid := size / 2.0 - Vector2(0, 80)
+	var rays := Control.new()
+	rays.position = mid
+	rays.draw.connect(func():
+		for i in range(16):
+			var a := TAU * i / 16.0
+			rays.draw_polygon(PackedVector2Array([Vector2.RIGHT.rotated(a - 0.02) * 60.0, Vector2.RIGHT.rotated(a - 0.09) * 620.0, Vector2.RIGHT.rotated(a + 0.09) * 620.0, Vector2.RIGHT.rotated(a + 0.02) * 60.0]), PackedColorArray([Color(col, 0.55), Color(col, 0.0), Color(col, 0.0), Color(col, 0.55)])))
+	pop.add_child(rays)
+	rays.create_tween().set_loops().tween_property(rays, "rotation", TAU, 12.0).from(0.0)
+	var pics: Array = []
+	for f in [form - 1, form]:
+		var im := UI.ui_image(Data.pet_pic(sel, f), Vector2(320, 320))
+		im.size = Vector2(320, 320)
+		im.position = mid - Vector2(160, 160)
+		im.pivot_offset = Vector2(160, 160)
+		pop.add_child(im)
+		pics.append(im)
+	pics[1].modulate.a = 0.0
+	var flash := ColorRect.new()
+	flash.color = Color(1, 1, 1, 0)
+	flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pop.add_child(flash)
+	var ok := UI.button("¡GENIAL!", "green", 30, Vector2(400, 78))
+	ok.position = Vector2(size.x / 2.0 - 200, size.y - 170)
+	ok.visible = false
+	ok.pressed.connect(close_pop)
+	pop.add_child(ok)
+	Sfx.play("open")
+	var tw := pop.create_tween()
+	# la forma vieja late cada vez mas blanca
+	for i in range(6):
+		tw.tween_property(pics[0], "scale", Vector2.ONE * (1.06 + 0.03 * i), 0.13)
+		tw.parallel().tween_property(pics[0], "modulate", Color(1.5 + i, 1.5 + i, 1.5 + i), 0.13)
+		tw.tween_property(pics[0], "scale", Vector2.ONE * 0.95, 0.1)
+	tw.tween_property(flash, "color:a", 1.0, 0.12)
+	tw.tween_callback(func():
+		pics[0].visible = false
+		pics[1].modulate.a = 1.0
+		UI.pop(pics[1])
+		Sfx.play("boss_rage" if form == 3 else "ab_mage", -2.0)
+		Sfx.buzz(160)
+		for q in [["¡%s HA EVOLUCIONADO!" % d.name.to_upper(), 32, col.lightened(0.5), 190], ["Forma %s  ·  +%d%% de daño" % ["final" if form == 3 else "feroz", roundi((Data.PET_FORM_DMG[form - 1] - 1.0) * 100.0)], 21, Color("#ffe27a"), 240]]:
+			var l := UI.label(q[0], q[1], q[2], 8)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			l.position = Vector2(0, mid.y + q[3])
+			l.size = Vector2(size.x, 50)
+			pop.add_child(l)
+		ok.visible = true)
+	tw.tween_property(flash, "color:a", 0.0, 0.5)
+
+
 func _amount_text(k: String, v: float) -> String:
 	return "%.1f" % (v / 100.0) if k == "def" else "%.1f%%" % v
 
@@ -221,7 +282,7 @@ func _tile(id: String) -> Control:
 	fr.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fr.stretch_mode = TextureRect.STRETCH_SCALE
 	b.add_child(fr)
-	var ic := UI.ui_image("pet_" + id, Vector2.ZERO)
+	var ic := UI.ui_image(Data.pet_pic(id, Data.pet_form(Save.pets[id].lvl) if have else 1), Vector2.ZERO)
 	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ic.offset_left = 7
 	ic.offset_right = -7
@@ -242,6 +303,7 @@ func _tile(id: String) -> Control:
 	b.pressed.connect(func():
 		Sfx.play("click")
 		sel = id
+		view_form = 0
 		fill())
 	return b
 
@@ -303,7 +365,7 @@ func _hatch() -> void:
 		rays.create_tween().set_loops().tween_property(rays, "rotation", TAU, 14.0).from(0.0)
 		Sfx.play("legend" if d.r == 3 else ("epic" if d.r == 2 else "chest"))
 		Sfx.buzz(60 + 40 * d.r)
-		var im := UI.ui_image("pet_" + r.id, Vector2(290, 290))
+		var im := UI.ui_image(Data.pet_pic(r.id, Data.pet_form(Save.pets[r.id].lvl)), Vector2(290, 290))
 		im.size = Vector2(290, 290)
 		im.position = mid - Vector2(145, 145)
 		im.pivot_offset = Vector2(145, 145)

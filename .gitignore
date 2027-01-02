@@ -1,3 +1,6 @@
 .godot/
 *.import
 export/
+android/
+build/
+__pycache__/

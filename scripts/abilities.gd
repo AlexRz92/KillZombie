@@ -103,6 +103,7 @@ func use() -> void:
 	g.fx.ring(p, 3.0, col.lightened(0.3), 0.4, 0.12, 0.35)
 	g.shake = maxf(g.shake, 1.0)
 	g._banner(def.name.to_upper(), col.lightened(0.3))
+	Sfx.play("ab_" + g.hero_id, 1.0)
 	match g.hero_id:
 		"knight":
 			g.hurt_cd = maxf(g.hurt_cd, 3.5)
@@ -110,20 +111,17 @@ func use() -> void:
 			g.fx.debris(Vector3(p.x, 0.3, p.y), Color(0.6, 0.75, 1.0), 18, 10.0)
 			_area(p, 6.0, g._dmg(45.0) * power, 16.0, 2.5)
 			g.fx.burst(at, Color(0.6, 0.85, 1.0), 30, 6.0, 0.5, 1.0, -2.0, "fx_spark", true)
-			Sfx.play("boom")
 		"barbarian":
 			buff_t = 7.0
 			g.fx.scorch(p, 3.5)
 			g.fx.debris(Vector3(p.x, 0.3, p.y), Color(0.45, 0.33, 0.25), 22, 11.0)
 			_area(p, 5.0, g._dmg(40.0) * power, 12.0, 1.0)
-			Sfx.play("roar")
 		"rogue":
 			g.hurt_cd = maxf(g.hurt_cd, 1.6)
 			var seen := {}
 			_home = p
 			for i in range(8 + Save.rank_of("rogue")):
 				queue.append([0.02 + i * 0.09, seen])
-			Sfx.play("slash")
 		"mage":
 			g.fx.frost_nova(p, 7.0)
 			_area(p, 7.0, g._dmg(20.0) * power, 6.0, 3.0)
@@ -135,7 +133,6 @@ func use() -> void:
 				var dur := 0.55 + 0.14 * i
 				g.fx.telegraph(target, 2.6, dur, Color(0.75, 0.35, 1.0, 0.9))
 				g.timed.append({"t": dur, "dur": dur, "k": "meteor", "pos": target, "r": 2.6, "node": ball, "dmg": g._dmg(38.0) * power})
-			Sfx.play("frost")
 		"necro":
 			g.powers.necro.legion(power)
 		"ranger":

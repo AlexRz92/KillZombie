@@ -285,7 +285,9 @@ func character(def: Dictionary, shadow := true) -> Dictionary:
 	# algun modelo llama distinto a su esqueleto y las animaciones no lo encontrarian
 	skel.get_parent().name = "Rig_Large" if def.get("rig", "M") == "L" else "Rig_Medium"
 	if dressed:
-		body_ms = Outfit.new().dress(skel, def.outfit.cls, def.outfit.gear, shadow, def.outfit.get("only", ""))
+		var suit := Outfit.new()
+		suit.skin = Data.SKINS.get(def.outfit.get("skin", ""), {})
+		body_ms = suit.dress(skel, def.outfit.cls, def.outfit.gear, shadow, def.outfit.get("only", ""))
 		ms.append_array(body_ms)
 	for side in ["r", "l"]:
 		var w = def.get("weapon_" + side, "")
@@ -312,6 +314,10 @@ func character(def: Dictionary, shadow := true) -> Dictionary:
 		ms.append_array(meshes(cr))
 	var ap: AnimationPlayer = BossAnim.new() if def.get("boss", false) else AnimationPlayer.new()
 	model.add_child(ap)
+	if dressed and Data.SKINS.get(def.outfit.get("skin", ""), {}).has("ember"):
+		var se := _glow_emitter(Color.html(Data.SKINS[def.outfit.skin].ember), 12, 1.2, 0.22, 1.5, 0.75)
+		se.position = Vector3(0, 0.15, 0)
+		root.add_child(se)
 	if def.has("embers"):
 		var em := _glow_emitter(def.embers, 12, 1.3, 0.34, 1.4, 1.1)
 		em.position = Vector3(0, 0.3, 0)

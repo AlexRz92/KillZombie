@@ -45,7 +45,7 @@ func setup(game) -> void:
 
 func _base(n: int, life: float) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
-	p.amount = n
+	p.amount = maxi(4, int(n * g.Gfx.k()))
 	p.lifetime = life
 	p.local_coords = false
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX

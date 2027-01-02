@@ -27,6 +27,22 @@ func setup(game) -> void:
 	g.hud.add_child(arrow)
 
 
+var near_secret := false
+var told := false
+
+
+## Al acercarse a la camara secreta sale un aviso y la flecha señala hacia ella.
+func _hint() -> void:
+	var was := near_secret
+	near_secret = g.world.secret.x < 9000 and g.pos.distance_to(Vector2(g.world.secret) * 16.0 + Vector2(8, 11)) < 34.0
+	if near_secret and not told and not g.sim_mode and g.boss == null:
+		told = true
+		g._banner("ALGO BRILLA CERCA…", Color("#ffe27a"))
+		Sfx.play("holy", -8.0)
+	if arrow != null and (near_secret or was or not g.missions.idle()):
+		arrow.queue_redraw()
+
+
 func _v3(p: Vector2, y := 0.0) -> Vector3:
 	return Vector3(p.x, y, p.y)
 
@@ -35,10 +51,11 @@ func update(delta: float) -> void:
 	if g.trial != "" or g.warm:
 		return
 	_buff(delta)
+	_hint()
 	if cur.is_empty():
 		var w: int = g.wave
 		var due: bool = WHEN.has(w) or (w > 20 and w % 4 == 2)
-		if due and w != done_wave and g.wave_state == "active" and g.wave_t > 4.0 and g.boss == null:
+		if due and w != done_wave and g.missions.idle() and g.wave_state == "active" and g.wave_t > 4.0 and g.boss == null:
 			done_wave = w
 			var opts := KINDS.filter(func(k): return k != last)
 			if g.sim_mode:
@@ -306,10 +323,15 @@ func _buff(delta: float) -> void:
 
 ## Señala el suceso cuando queda fuera de la pantalla.
 func _draw_arrow() -> void:
-	if cur.is_empty() or not cur.has("pos") or g.state != "play":
+	if g.state != "play":
+		return
+	var who: Dictionary = cur if cur.has("pos") else (g.missions.cur if g.missions.cur.has("pos") else {})
+	if who.is_empty() and near_secret:
+		who = {"pos": Vector2(g.world.secret) * 16.0 + Vector2(8, 11), "col": Color(1.0, 0.82, 0.3)}
+	if who.is_empty():
 		return
 	var vs := arrow.size
-	var at: Vector2 = g.cam.unproject_position(_v3(cur.pos, 1.0))
+	var at: Vector2 = g.cam.unproject_position(_v3(who.pos, 1.0))
 	var box := Rect2(Vector2(46, 190), vs - Vector2(92, 190 + 150))
 	if box.has_point(at):
 		return
@@ -318,7 +340,7 @@ func _draw_arrow() -> void:
 	var k := minf(box.size.x * 0.5 / maxf(absf(d.x), 0.001), box.size.y * 0.5 / maxf(absf(d.y), 0.001))
 	var p := c + d * (k + sin(g.time * 6.0) * 5.0)
 	var s := d.orthogonal()
-	var col: Color = cur.col
+	var col: Color = who.col
 	arrow.draw_circle(p, 25.0, Color(0.08, 0.03, 0.15, 0.85))
 	arrow.draw_arc(p, 25.0, 0, TAU, 32, col, 4.0, true)
 	arrow.draw_colored_polygon(PackedVector2Array([p + d * 15.0, p - d * 9.0 + s * 11.0, p - d * 4.0, p - d * 9.0 - s * 11.0]), col.lightened(0.35))

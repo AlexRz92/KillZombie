@@ -56,27 +56,16 @@ def seq(notes, step, wave_='square', vol=1.0, power=1.5):
     return out
 
 
-save('slash', mix(noise(0.16, 2.5, 0.35), tone(0.12, 900, 300, 'tri')), 0.6)
-save('hit', mix(noise(0.08, 3, 0.6), tone(0.08, 220, 90, 'square')), 0.55)
-save('kunai', tone(0.09, 1800, 700, 'tri', noise=0.2), 0.4)
-save('bolt', mix(noise(0.28, 1.5, 0.9), tone(0.25, 1200, 200, 'saw', noise=0.4)), 0.55)
-save('frost', mix(tone(0.5, 1600, 500, 'sine', 1.2), tone(0.5, 2400, 800, 'tri', 1.6), noise(0.4, 2, 0.2)), 0.5)
-save('boom', mix(noise(0.6, 1.6, 0.12, 0.001), tone(0.5, 120, 40, 'sine', 1.5)), 0.85)
 save('gem', tone(0.08, 1400, 2200, 'sine', 1.5), 0.35)
 save('coin', seq([1318, 1976], 0.06, 'square', 1.0, 1.2), 0.3)
 save('levelup', seq([523, 659, 784, 1046, 1318], 0.08, 'square', 1.0, 1.0), 0.45)
 save('hurt', mix(tone(0.2, 300, 120, 'square', 1.6), noise(0.15, 2, 0.4)), 0.55)
 save('die', mix(tone(0.25, 260, 80, 'saw', 2), noise(0.2, 2, 0.3)), 0.4)
-save('roar', mix(tone(1.0, 110, 60, 'saw', 1.2, noise=0.3), tone(1.0, 165, 80, 'square', 1.5), noise(1.0, 1.2, 0.15)), 0.9)
 save('click', tone(0.05, 900, 700, 'square', 2), 0.3)
 save('upgrade', seq([784, 988, 1175, 1568], 0.07, 'tri', 1.0, 1.2), 0.5)
 save('chest', seq([523, 659, 784, 1046, 784, 1046, 1318], 0.09, 'square', 1.0, 1.0), 0.45)
 save('gameover', seq([392, 370, 349, 262], 0.22, 'tri', 1.0, 0.8), 0.5)
-save('spit', mix(noise(0.15, 2, 0.5), tone(0.12, 500, 200, 'sine')), 0.4)
 
-save('whoosh', mix(noise(0.7, 0.8, 0.12, 0.15), tone(0.7, 220, 520, 'sine', 0.6, noise=0.5)), 0.5)
-save('rumble', mix(noise(0.7, 1.4, 0.06, 0.01), tone(0.7, 70, 38, 'sine', 1.2), tone(0.5, 110, 50, 'saw', 2.5, noise=0.2)), 0.85)
-save('fire', mix(noise(0.9, 0.9, 0.35, 0.05), tone(0.8, 180, 120, 'saw', 1.0, noise=0.6)), 0.55)
 save('tab', tone(0.06, 520, 760, 'tri', 2), 0.35)
 save('open', seq([392, 523, 659], 0.07, 'tri', 1.0, 1.2), 0.4)
 save('epic', seq([523, 659, 784, 1046, 1318, 1568], 0.07, 'square', 1.0, 1.0), 0.5)

@@ -4,6 +4,7 @@ extends "res://scripts/page_kit.gd"
 var tab := "daily"
 var tabs := {}
 var area: Control
+const Rules = preload("res://scripts/mutators.gd")
 
 
 func _ready() -> void:
@@ -11,7 +12,7 @@ func _ready() -> void:
 	page("MISIONES")
 	var row := UI.hbox(6)
 	body.add_child(row)
-	for d in [["daily", "DIARIAS", "u_quest"], ["ach", "LOGROS", "u_trophy"], ["login", "PREMIO", "u_gift"]]:
+	for d in [["daily", "DIARIAS", "u_quest"], ["runs", "RETOS", "u_danger"], ["ach", "LOGROS", "u_trophy"], ["login", "PREMIO", "u_gift"]]:
 		var b := UI.tap_area()
 		b.custom_minimum_size = Vector2(0, 62)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -23,8 +24,8 @@ func _ready() -> void:
 		h.set_anchors_preset(Control.PRESET_FULL_RECT)
 		h.alignment = BoxContainer.ALIGNMENT_CENTER
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_child(UI.icon(d[2], 36))
-		var l := UI.label(d[1], 17, Color.WHITE, 5)
+		h.add_child(UI.icon(d[2], 27))
+		var l := UI.label(d[1], 14, Color.WHITE, 5)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		h.add_child(l)
 		b.add_child(h)
@@ -42,7 +43,7 @@ func _ready() -> void:
 
 func fill() -> void:
 	refresh_gold()
-	var counts := {"daily": Save.goal.daily_ready(), "ach": Save.goal.ach_ready_n(), "login": int(Save.goal.login_ready())}
+	var counts := {"daily": Save.goal.daily_ready(), "ach": Save.goal.ach_ready_n(), "login": int(Save.goal.login_ready()), "runs": 0}
 	for k in tabs:
 		tabs[k].bg.texture = UI.ui("ui_tab_on" if k == tab else "ui_tab_off")
 		if tabs[k].dot != null:
@@ -59,6 +60,7 @@ func fill() -> void:
 	match tab:
 		"daily": _daily()
 		"ach": _achs(keep)
+		"runs": _runs()
 		"login": _login()
 
 
@@ -187,6 +189,68 @@ func _achs(keep: int) -> void:
 		h.add_child(_claim_btn(Save.goal.ACH_REWARD[mini(tr, 3)], Save.goal.ach_ready(id), full, Save.goal.claim_ach.bind(id)))
 	UI.touch_scroll(sc)
 	sc.set_deferred("scroll_vertical", keep)
+
+
+## Reto del dia y de la semana: mapa, reglas especiales y premio.
+func _runs() -> void:
+	var v := UI.vbox(12)
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	area.add_child(v)
+	for k in ["dia", "semana"]:
+		var pl: Dictionary = Rules.plan(k)
+		var inf: Dictionary = Rules.KINDS[k]
+		var map: Dictionary = Data.CHAPTERS[pl.map]
+		var done: bool = Rules.done(k)
+		var pn := UI.panel("dark")
+		v.add_child(pn)
+		var c := UI.vbox(7)
+		pn.add_child(c)
+		var h := UI.hbox(8)
+		c.add_child(h)
+		var t := UI.label(inf.name, 24, Color("#ff8a6a") if k == "dia" else Color("#d08aff"), 7)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(t)
+		var lf := UI.label(Rules.left_text(k), 14, Color("#bba8ff"), 4)
+		lf.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		h.add_child(lf)
+		var mid := UI.hbox(10)
+		c.add_child(mid)
+		var im := UI.ui_image("isle_" + map.id, Vector2(150, 140))
+		im.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mid.add_child(im)
+		var mv := UI.vbox(5)
+		mv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mid.add_child(mv)
+		mv.add_child(UI.label("%s · hasta la oleada %d" % [map.name, pl.wave], 15, map.color.lightened(0.4), 4))
+		for m in pl.mods:
+			var d: Dictionary = Rules.MODS[m]
+			var r := UI.hbox(7)
+			var ic := UI.icon(d.icon, 36)
+			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			r.add_child(ic)
+			var tv := UI.vbox(-2)
+			tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tv.add_child(UI.label(d.name, 16, Color("#ffd84a"), 4))
+			var dl := UI.label(d.desc, 13, Color("#ece6ff"), 3)
+			dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			dl.custom_minimum_size = Vector2(240, 0)
+			tv.add_child(dl)
+			r.add_child(tv)
+			mv.add_child(r)
+		var b := UI.hbox(10)
+		c.add_child(b)
+		var rw := reward_row(inf.reward, 38.0)
+		rw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if done:
+			rw.modulate = Color(1, 1, 1, 0.35)
+		b.add_child(rw)
+		var go := UI.button("REPETIR" if done else "¡ACEPTAR!", "gray" if done else "orange", 22, Vector2(190, 64))
+		go.pressed.connect(func():
+			Sfx.play("horn")
+			Save.challenge = pl
+			Save.endless_run = false
+			get_tree().change_scene_to_file("res://scenes/game.tscn"))
+		b.add_child(go)
 
 
 func _login() -> void:

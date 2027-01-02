@@ -34,7 +34,7 @@ func update(z: Dictionary, dir: Vector2, dist: float, delta: float) -> Vector2:
 			_anim(z, "walk")
 			g.shake = maxf(g.shake, 0.8)
 		return z.dir * 17.0
-	if z.busy > 0.0:
+	if z.busy > 0.0 or z.has("morph"):
 		return Vector2.ZERO
 	if z.atk <= 0.0:
 		_pick_move(z, dist)
@@ -59,7 +59,7 @@ func tick(delta: float) -> void:
 			due.append(j)
 	jobs = jobs.filter(func(j): return j.t > 0.0)
 	for j in due:
-		if not j.z.dead and g.state == "play":
+		if not j.z.dead and g.state == "play" and not j.z.has("morph"):
 			(j.fn as Callable).call()
 	var cur := movers
 	movers = []
@@ -73,11 +73,7 @@ func tick(delta: float) -> void:
 func _enrage(z: Dictionary) -> void:
 	z["enraged"] = true
 	z.speed *= 1.25
-	g._banner("¡%s SE ENFURECE!" % String(z.name).to_upper(), Color("#ff4a3a"))
-	Sfx.play("roar")
-	g.shake = 1.6
-	g.fx.ring(z.pos, 6.0, Color(1.0, 0.2, 0.1), 0.6)
-	g.fx.pillar(z.pos, 1.2, Color(1.0, 0.2, 0.05), 9.0, 0.8)
+	g.phase.begin(z)
 
 
 func _moves(z: Dictionary) -> Array:
@@ -85,6 +81,7 @@ func _moves(z: Dictionary) -> Array:
 	var out: Array = b.moves.duplicate()
 	if z.has("enraged"):
 		out.append_array(b.rage)
+		out.append_array(b.rage)      # los de la segunda fase salen mas
 	return out
 
 
