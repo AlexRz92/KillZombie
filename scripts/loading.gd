@@ -104,25 +104,39 @@ func _model_paths() -> Array:
 	return out
 
 
+var keep: Array = []          # los modelos no se sueltan hasta acabar la carga
+
+
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	status.text = "Cargando personajes y escenarios..."
 	var paths := _model_paths()
-	for p in paths:
-		ResourceLoader.load_threaded_request(p)
 	var total := maxi(1, paths.size())
-	while true:
-		var n := 0
+	if Engine.get_version_info().hex >= 0x040400:
+		# desde Godot 4.4, pedir tantos modelos a la vez en hilos deja la carga bloqueada con Vulkan: se cargan
+		# uno a uno, dejando pasar un cuadro cada pocos milisegundos para que la barra siga viva
+		var t := Time.get_ticks_msec()
+		for i in range(paths.size()):
+			keep.append(load(paths[i]))
+			if Time.get_ticks_msec() - t > 24:
+				target = float(i) / total * 0.55
+				await get_tree().process_frame
+				t = Time.get_ticks_msec()
+	else:
 		for p in paths:
-			var st := ResourceLoader.load_threaded_get_status(p)
-			if st != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-				n += 1
-		target = float(n) / total * 0.55
-		if n >= paths.size():
-			break
-		await get_tree().process_frame
-	for p in paths:
-		ResourceLoader.load_threaded_get(p)
+			ResourceLoader.load_threaded_request(p)
+		while true:
+			var n := 0
+			for p in paths:
+				var st := ResourceLoader.load_threaded_get_status(p)
+				if st != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+					n += 1
+			target = float(n) / total * 0.55
+			if n >= paths.size():
+				break
+			await get_tree().process_frame
+		for p in paths:
+			keep.append(ResourceLoader.load_threaded_get(p))
 	status.text = "Preparando animaciones..."
 	target = 0.6
 	await get_tree().process_frame
