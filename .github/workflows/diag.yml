@@ -27,7 +27,7 @@ jobs:
           done
           SHOT_ONLY=game SHOT_HERO=knight SHOT_DIR=$(pwd)/shots timeout 400 xvfb-run -a -s "-screen 0 540x960x24" ./godot --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 540x960 res://test/shots.tscn > log.txt 2>&1 || echo "salida $?"
           grep -E "SCRIPT|Parse|captura" log.txt | sort | uniq -c | sort -rn | head -30
-          ls shots
+          ls shots #2
       - uses: actions/upload-artifact@v4
         with:
           name: diag-${{ matrix.v }}
